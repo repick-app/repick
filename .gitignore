@@ -8,3 +8,10 @@
 Thumbs.db
 .idea/
 .vscode/
+
+# Local evaluation originals (third-party captures; kept on this machine only, see issue #30)
+repick_samples/
+
+# Python
+__pycache__/
+*.pyc
