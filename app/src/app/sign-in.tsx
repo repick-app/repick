@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { session } from '../core/expo';
 import type { Result } from '../core/session';
@@ -63,7 +63,7 @@ export default function SignIn() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={styles.body} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.body} behavior="padding">
         <View style={styles.intro}>
           <Text style={styles.logo}>repick</Text>
           <Text style={styles.title}>저장한 관심 정보를{'\n'}필요할 때 다시 찾아요</Text>
@@ -134,8 +134,8 @@ export default function SignIn() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  body: { flex: 1, paddingHorizontal: 16, justifyContent: 'space-between', paddingBottom: 16 },
-  intro: { marginTop: 160, gap: 12 },
+  body: { flex: 1, paddingHorizontal: 16, paddingBottom: 16 },
+  intro: { flex: 1, justifyContent: 'center', gap: 12 },
   logo: { fontSize: 22, fontWeight: '800', color: colors.text },
   title: { fontSize: 24, fontWeight: '700', color: colors.text, lineHeight: 34 },
   subtitle: { fontSize: 15, color: colors.muted, lineHeight: 22 },
