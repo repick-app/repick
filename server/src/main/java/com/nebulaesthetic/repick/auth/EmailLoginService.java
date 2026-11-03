@@ -5,9 +5,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
@@ -19,7 +19,6 @@ import java.util.regex.Pattern;
 public class EmailLoginService {
 
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final JdbcClient db;
     private final AuthMailSender mail;
@@ -49,7 +48,7 @@ public class EmailLoginService {
                 throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "resend_too_soon", seconds);
             }
         }
-        var code = "%06d".formatted(RANDOM.nextInt(1_000_000));
+        var code = Tokens.newCode();
         // 새 코드는 이전 코드를 대신한다.
         db.sql("""
                 insert into email_login_codes (email, code_hash, created_at, expires_at, attempts, consumed_at)
@@ -57,7 +56,7 @@ public class EmailLoginService {
                 on conflict (email) do update set code_hash = excluded.code_hash, created_at = excluded.created_at,
                     expires_at = excluded.expires_at, attempts = 0, consumed_at = null
                 """)
-                .param("email", email).param("hash", Tokens.sha256(code))
+                .param("email", email).param("hash", codeHash(email, code))
                 .param("now", ts(now)).param("expires", ts(now.plus(props.codeTtl())))
                 .update();
         mail.send(email, code);
@@ -70,6 +69,9 @@ public class EmailLoginService {
     @Transactional(noRollbackFor = ApiException.class)
     public NewSession verify(String rawEmail, String code, String deviceInstallId) {
         var email = normalize(rawEmail);
+        if (deviceInstallId == null || deviceInstallId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "deviceInstallId is required");
+        }
         var now = clock.instant();
         var row = db.sql("""
                         select code_hash, expires_at, attempts, consumed_at
@@ -86,7 +88,7 @@ public class EmailLoginService {
         if (row.attempts() >= props.codeMaxAttempts()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "code_attempts_exceeded");
         }
-        if (code == null || !MessageDigest.isEqual(Tokens.sha256(code).getBytes(), row.codeHash().getBytes())) {
+        if (code == null || !MessageDigest.isEqual(codeHash(email, code).getBytes(), row.codeHash().getBytes())) {
             db.sql("update email_login_codes set attempts = attempts + 1 where email = :email")
                     .param("email", email).update();
             throw new ApiException(HttpStatus.BAD_REQUEST, "code_invalid");
@@ -110,6 +112,11 @@ public class EmailLoginService {
                 .param("device", deviceInstallId).param("now", ts(now))
                 .update();
         return new NewSession(token, accountId);
+    }
+
+    // 6자리 코드는 일반 해시로는 바로 되돌릴 수 있어 서버 비밀키로 HMAC한다.
+    private String codeHash(String email, String code) {
+        return Tokens.hmacSha256(props.codeHashSecret(), email + ":" + code);
     }
 
     private static String normalize(String email) {

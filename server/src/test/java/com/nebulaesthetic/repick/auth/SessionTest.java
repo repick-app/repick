@@ -20,7 +20,11 @@ class SessionTest extends S1Test {
     }
 
     void assertSessionInvalid(String token) {
-        var res = get("/api/me", token);
+        assertSessionInvalid(token, "/api/me");
+    }
+
+    void assertSessionInvalid(String token, String path) {
+        var res = get(path, token);
         assertThat(res.getStatusCode().value()).isEqualTo(401);
         assertThat(res.getBody()).containsEntry("error", "session_invalid");
     }
@@ -28,6 +32,21 @@ class SessionTest extends S1Test {
     @Test
     void apiWithoutTokenIsRejected() {
         assertSessionInvalid(null);
+    }
+
+    @Test
+    void everyApiPathRequiresSessionByDefault() {
+        assertSessionInvalid(null, "/api/anything-new");
+    }
+
+    @Test
+    void missingDeviceInstallIdIsABadRequest() {
+        var email = "user-" + UUID.randomUUID() + "@example.com";
+        post("/api/auth/email/code", Map.of("email", email));
+
+        var res = post("/api/auth/email/session", Map.of("email", email, "code", mail.lastCodeFor(email)));
+
+        assertThat(res.getStatusCode().value()).isEqualTo(400);
     }
 
     @Test

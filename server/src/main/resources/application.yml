@@ -16,3 +16,5 @@ repick:
     code-max-attempts: 5
     code-resend-interval: 60s
     session-ttl: 90d
+    # 로컬 개발용 값. 배포 환경에서는 REPICK_AUTH_CODE_HASH_SECRET로 바꾼다.
+    code-hash-secret: ${REPICK_AUTH_CODE_HASH_SECRET:local-dev-only-secret}
