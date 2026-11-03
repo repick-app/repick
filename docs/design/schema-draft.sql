@@ -236,6 +236,7 @@ CREATE TABLE targets (
 -- 항목 ↔ 대상의 모든 관계: 후보·현재 연결·거절·해제·대상 삭제를 한 표의 상태로.
 -- 같은 근거 억제: (item_id, target_id, input_fingerprint)에 rejected·unlinked가 있으면 다시 붙이거나 제안하지 않는다.
 --                대상이 삭제되면 행은 target_deleted로 남고 target_id는 비워진다.
+--                (item_id, input_fingerprint)에 target_deleted가 있으면 어느 대상에도 같은 근거로 다시 붙이지 않는다.
 CREATE TABLE item_links (
     id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     account_id          uuid NOT NULL,

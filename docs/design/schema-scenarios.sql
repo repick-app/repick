@@ -134,9 +134,12 @@ SELECT pg_temp.rejects('02 보관함 경계: 다른 계정의 같은 자료 ID �
 -- ---------------------------------------------------------------------------
 -- 2. 연결 (5)
 -- ---------------------------------------------------------------------------
+-- 같은 사진의 두 항목 I1·I2가 모두 T1에 연결
 INSERT INTO item_links (account_id, item_id, target_id, status, origin, input_fingerprint)
 VALUES ('aaaaaaaa-0000-0000-0000-000000000000', '20000000-0000-0000-0000-000000000001',
-        '30000000-0000-0000-0000-000000000001', 'linked', 'auto', 'fp1');
+        '30000000-0000-0000-0000-000000000001', 'linked', 'auto', 'fp1'),
+       ('aaaaaaaa-0000-0000-0000-000000000000', '20000000-0000-0000-0000-000000000002',
+        '30000000-0000-0000-0000-000000000001', 'linked', 'auto', 'fp1b');
 
 SELECT pg_temp.rejects('03 연결: 항목당 현재 연결 하나', $q$
     INSERT INTO item_links (account_id, item_id, target_id, status, origin, input_fingerprint)
@@ -162,7 +165,9 @@ SELECT pg_temp.ok('06 연결: 해제한 대상도 새 지문이면 허용',
     NOT pg_temp.suppressed('20000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 'fp2'));
 
 SELECT pg_temp.ok('07 연결: 같은 사진의 다른 항목은 영향 없음',
-    NOT pg_temp.suppressed('20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001', 'fp1b')
+    EXISTS (SELECT 1 FROM item_links WHERE item_id = '20000000-0000-0000-0000-000000000002'
+            AND target_id = '30000000-0000-0000-0000-000000000001' AND status = 'linked')
+    AND NOT pg_temp.suppressed('20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001', 'fp1b')
     AND NOT pg_temp.suppressed('20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001', 'fp1'));
 
 -- ---------------------------------------------------------------------------
@@ -309,7 +314,7 @@ SELECT pg_temp.ok('21 확인할 내용: 나중에 확인은 배지에서 빠지�
     AND (SELECT bool_and(deferred) AND count(*) = 2 FROM review_items
          WHERE material_id = '10000000-0000-0000-0000-000000000005'));
 
--- '다시 시도': 입력이 같아 같은 지문
+-- '다시 시도': 재분석 결과를 적용해도 입력이 같아 지문이 그대로다
 UPDATE items SET input_fingerprint = 'r1' WHERE id = '20000000-0000-0000-0000-000000000007';
 SELECT pg_temp.ok('22 확인할 내용: 같은 지문이면 미룬 상태 유지', pg_temp.badge() = 0);
 
@@ -395,7 +400,7 @@ SELECT pg_temp.ok('29 삭제: 자료를 지우면 항목·정보값·연결도 �
 SELECT pg_temp.ok('30 삭제: 연결 자료가 모두 없어져도 빈 대상 유지',
     (SELECT linked_count FROM target_summary WHERE target_id = '30000000-0000-0000-0000-000000000004') = 0);
 
--- T1에는 I1의 해제 기록(fp1)과 I7의 후보가 남아 있다.
+-- T1에는 I1의 해제 기록(fp1), I2의 연결, I7의 후보가 남아 있다.
 SELECT pg_temp.rejects('31 삭제: 연결 기록을 정리하지 않고 대상 삭제 불가', $q$
     DELETE FROM targets WHERE id = '30000000-0000-0000-0000-000000000001' $q$);
 
@@ -406,7 +411,7 @@ DELETE FROM targets WHERE id = '30000000-0000-0000-0000-000000000001';
 COMMIT;
 
 SELECT pg_temp.ok('32 삭제: 대상 삭제 뒤 같은 근거로 재연결 금지',
-    (SELECT count(*) FROM item_links WHERE status = 'target_deleted' AND target_id IS NULL) = 2
+    (SELECT count(*) FROM item_links WHERE status = 'target_deleted' AND target_id IS NULL) = 3
     AND pg_temp.suppressed('20000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000003', 'fp1')
     AND NOT pg_temp.suppressed('20000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000003', 'fp1-new'));
 
