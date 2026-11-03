@@ -14,7 +14,7 @@ repick은 캡처·사진·링크·글로 저장한 관심 정보를 정리해 �
 [#32 아키텍처 단순화](https://github.com/Nebulaesthetic/repick/issues/32#issuecomment-6570375955)가 기준이다.
 
 - 서버: Spring Boot 단일 앱(모듈러 모놀리스). 모듈은 인증·저장·분석·대상/연결·정리·공유이며, Thymeleaf 공유 웹도 같은 앱에 있다. 작업 전달은 PostgreSQL `jobs` 테이블(`FOR UPDATE SKIP LOCKED`), 원본은 로컬 디스크를 감싼 원본 저장소 인터페이스, Claude 호출은 공식 Anthropic Java SDK다. Docker Compose에는 PostgreSQL만 둔다.
-- 앱: React Native · Expo SDK 58 개발 빌드. 앱 관리 파일 + SQLite 대기 목록, SecureStore 세션 토큰, 공유 수신은 커뮤니티 라이브러리. 앱↔API 계약은 OpenAPI이며 앱 클라이언트는 그 명세에서 생성한다.
+- 앱: React Native · Expo SDK 58 개발 빌드. 앱 관리 파일 + SQLite 대기 목록, SecureStore 세션 토큰, 공유 수신은 커뮤니티 라이브러리. 앱↔API 계약은 OpenAPI이며 앱 클라이언트는 그 명세에서 생성한다. 앱 ID는 Android 패키지명·iOS 번들 ID 모두 `com.nebulaesthetic.repick`이다. Google·카카오 로그인 등록이 이 값에 묶이므로 바꾸지 않는다.
 - RabbitMQ·분리 분석 워커·S3·회전 토큰·Apple 로그인·OS 백그라운드 전송은 확장 목표다. 지금은 해당 지점을 인터페이스로만 열어 둔다.
 
 ## 테스트
