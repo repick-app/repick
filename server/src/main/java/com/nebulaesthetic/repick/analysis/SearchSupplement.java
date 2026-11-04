@@ -1,6 +1,8 @@
 package com.nebulaesthetic.repick.analysis;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -27,9 +29,10 @@ class SearchSupplement {
     static final String B1_PROMPT_VERSION = "b1-2026-11-04";
     static final String B2_PROMPT_VERSION = "b2-2026-11-04";
     static final String B2_SCHEMA_VERSION = "b2-v1-2026-11-04";
-    // 모델에 보내는 정리 결과는 스키마와 같은 snake_case로 쓴다.
+    // 모델에 보내는 정리 결과는 스키마와 같은 snake_case로 쓰고, 비어 있는 evidence_refs는 빼고 보낸다.
     private static final ObjectMapper JSON = new ObjectMapper()
-            .setPropertyNamingStrategy(com.fasterxml.jackson.databind.PropertyNamingStrategies.SNAKE_CASE);
+            .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+            .setSerializationInclusion(JsonInclude.Include.NON_NULL);
 
     private final ClaudeGateway gateway;
     private final AnalysisRuns runs;
@@ -48,8 +51,8 @@ class SearchSupplement {
         this.props = props;
     }
 
-    /** 항목별 검색 결과 구분과 그 항목이 인용한 근거 */
-    record Searched(String outcome, List<ClaudeGateway.EvidenceItem> cited) {
+    /** 항목별 검색 결과 구분, 그 항목이 인용한 근거, 검색 전(A) 항목 */
+    record Searched(String outcome, List<ClaudeGateway.EvidenceItem> cited, OrganizeOutput.Mention before) {
     }
 
     record Result(OrganizeOutput output, Map<Integer, Searched> searched) {
@@ -60,7 +63,9 @@ class SearchSupplement {
 
     Result run(JobQueue.Job job, AnalysisInput.Prepared prepared, OrganizeOutput a) {
         var targets = a.mentions().stream().filter(OrganizeOutput.Mention::needsSearch).toList();
-        if (targets.isEmpty() || exhausted(job)) return new Result(a, Map.of());
+        if (targets.isEmpty()) return new Result(a, Map.of());
+        // A만으로 한도에 닿았으면 검색하지 않았다는 것을 항목에 남긴다.
+        if (exhausted(job)) return all(a, targets, "search_failed");
         var targetNos = targets.stream().map(OrganizeOutput.Mention::mentionNo).toList();
 
         // B1: 근거 수집
@@ -72,12 +77,12 @@ class SearchSupplement {
                     targetNos, searchesLeft(job)));
         } catch (ClaudeGateway.GatewayException e) {
             runs.record(job, "B1", call(B1_PROMPT_VERSION, null, prepared, e.partial), startedAt, e.errorClass.outcome, null);
-            return all(a, targetNos, "search_failed");
+            return all(a, targets, "search_failed");
         }
         runs.record(job, "B1", call(B1_PROMPT_VERSION, null, prepared, evidence.usage()), startedAt, "ok",
                 Map.of("evidence", evidence.items(), "notes", evidence.notes()));
-        if (evidence.items().isEmpty()) return all(a, targetNos, "search_no_candidates");
-        if (exhausted(job)) return all(a, targetNos, "search_failed");
+        if (evidence.items().isEmpty()) return all(a, targets, "search_no_candidates");
+        if (exhausted(job)) return all(a, targets, "search_failed");
 
         // B2: 근거 번호로 다시 쓰기
         var list = evidence.items().stream()
@@ -92,7 +97,7 @@ class SearchSupplement {
         } catch (ClaudeGateway.GatewayException e) {
             runs.record(job, "B2", call(B2_PROMPT_VERSION, B2_SCHEMA_VERSION, prepared, e.partial), startedAt,
                     e.errorClass.outcome, null);
-            return all(a, targetNos, "search_failed");
+            return all(a, targets, "search_failed");
         }
         var refs = evidence.items().stream().collect(Collectors.toMap(ClaudeGateway.EvidenceItem::refNo, e -> e));
         OrganizeOutput rewritten;
@@ -102,9 +107,11 @@ class SearchSupplement {
         } catch (OrganizeOutput.Invalid e) {
             runs.record(job, "B2", call(B2_PROMPT_VERSION, B2_SCHEMA_VERSION, prepared, b2), startedAt,
                     ClaudeGateway.ErrorClass.SCHEMA_VIOLATION.outcome, Map.of("rejected", e.getMessage()));
-            return all(a, targetNos, "search_failed");
+            return all(a, targets, "search_failed");
         }
         runs.record(job, "B2", call(B2_PROMPT_VERSION, B2_SCHEMA_VERSION, prepared, b2), startedAt, "ok", null);
+        // B2까지 써서 한도를 넘었으면 명세대로 A 결과로 적용한다.
+        if (overBudget(job)) return all(a, targets, "search_failed");
         return merge(a, rewritten, targetNos, refs);
     }
 
@@ -132,7 +139,7 @@ class SearchSupplement {
             if (!targetNos.contains(original.mentionNo())) return original;
             var next = byNo.get(original.mentionNo());
             if (next == null) {
-                searched.put(original.mentionNo(), new Searched("search_failed", List.of()));
+                searched.put(original.mentionNo(), new Searched("search_failed", List.of(), original));
                 return original;
             }
             var status = next.supplementNeeded().equals("단서 충돌") && next.status().equals("식별") ? "후보" : next.status();
@@ -142,15 +149,15 @@ class SearchSupplement {
                 case "후보" -> cited.isEmpty() ? "search_no_candidates" : "search_ambiguous";
                 default -> "search_no_candidates";
             };
-            searched.put(original.mentionNo(), new Searched(outcome, cited));
+            searched.put(original.mentionNo(), new Searched(outcome, cited, original));
             return next.with(original.legibleClues(), status);
         }).toList();
         return new Result(new OrganizeOutput(a.material(), mentions), searched);
     }
 
-    private static Result all(OrganizeOutput a, List<Integer> targetNos, String outcome) {
+    private static Result all(OrganizeOutput a, List<OrganizeOutput.Mention> targets, String outcome) {
         var searched = new HashMap<Integer, Searched>();
-        for (var no : targetNos) searched.put(no, new Searched(outcome, List.of()));
+        for (var m : targets) searched.put(m.mentionNo(), new Searched(outcome, List.of(), m));
         return new Result(a, searched);
     }
 
@@ -161,11 +168,20 @@ class SearchSupplement {
                         """).param("id", job.id()).query(Usage.class).single();
     }
 
+    /** 한도에 닿았으면(더 쓸 수 없으면) true */
     private boolean exhausted(JobQueue.Job job) {
         var budget = props.searchBudget();
         var used = usage(job);
         return used.searches() >= budget.maxSearches() || used.cost().compareTo(budget.maxCostUsd()) >= 0
                 || Duration.ofMillis(used.elapsedMs()).compareTo(budget.maxElapsed()) >= 0;
+    }
+
+    /** 한도를 넘었으면 true(검색 횟수는 B1의 maxUses로 이미 막힌다) */
+    private boolean overBudget(JobQueue.Job job) {
+        var budget = props.searchBudget();
+        var used = usage(job);
+        return used.cost().compareTo(budget.maxCostUsd()) > 0
+                || Duration.ofMillis(used.elapsedMs()).compareTo(budget.maxElapsed()) > 0;
     }
 
     private int searchesLeft(JobQueue.Job job) {

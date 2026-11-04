@@ -164,6 +164,11 @@ public abstract class S1Test {
             script.add(request -> canned(json));
         }
 
+        /** 비용을 정해 응답한다(작업 한도 시험용). */
+        public void thenRespondCosting(String json, String cost) {
+            script.add(request -> new Extraction(json, 1200, 300, 0, new java.math.BigDecimal(cost), true));
+        }
+
         public void thenThrow(RuntimeException error) {
             script.add(request -> {
                 throw error;

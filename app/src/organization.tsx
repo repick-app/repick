@@ -39,7 +39,7 @@ function EvidenceLinks({ value }: { value?: Value | null }) {
   return (
     <View style={styles.links}>
       {value.evidence.map((e) => (
-        <Pressable key={e.refNo} onPress={() => Linking.openURL(e.url)} accessibilityRole="link">
+        <Pressable key={e.refNo} onPress={() => Linking.openURL(e.url).catch(() => {})} accessibilityRole="link">
           <Text style={styles.link} numberOfLines={1}>
             근거 {e.refNo} · {e.title || e.url}
           </Text>

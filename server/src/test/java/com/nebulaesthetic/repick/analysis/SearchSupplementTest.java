@@ -169,6 +169,44 @@ class SearchSupplementTest extends S1Test {
     }
 
     @Test
+    void goingOverTheBudgetInB2DiscardsTheRewriteAndAppliesTheAResult() {
+        claude.thenRespond(output(mention(1, "", "후보", "단서 부족", "봄날", null)));
+        claude.thenEvidence(1, "0.040000", "https://a.example/bomnal");
+        claude.thenRespond(output(mention(1, "카페 봄날", "식별", "불필요", "봄날", "[1]")));
+        var id = uploadText("B2에서 한도");
+
+        runAllPendingJobs();
+
+        assertThat(items(id).getFirst()).containsEntry("status", "candidate").containsEntry("searchOutcome", "search_failed");
+        assertThat(stages(id)).containsExactly("A:ok", "B1:ok", "B2:ok");
+    }
+
+    @Test
+    void whenAAlreadyUsedTheBudgetTheItemsSayTheSearchDidNotRun() {
+        claude.thenRespondCosting(output(mention(1, "", "후보", "단서 부족", "봄날", null)), "0.060000");
+        var id = uploadText("A에서 한도");
+
+        runAllPendingJobs();
+
+        assertThat(claude.searches).isEmpty();
+        assertThat(items(id).getFirst()).containsEntry("searchOutcome", "search_failed");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aNameTheSearchStepDidNotChangeKeepsItsBasis() {
+        claude.thenRespond(output(mention(1, "봄날 추정", "후보", "단서 부족", "애월", null)));
+        claude.thenEvidence(1, "0.010000", "https://a.example/bomnal");
+        claude.thenRespond(output(mention(1, "봄날 추정", "후보", "단서 부족", "애월", "[1]")));
+        var id = uploadText("이름 그대로");
+
+        runAllPendingJobs();
+
+        assertThat((Map<String, Object>) items(id).getFirst().get("name")).containsEntry("basis", "inferred")
+                .containsEntry("evidence", List.of());
+    }
+
+    @Test
     void aFailedSearchKeepsTheAResultAndIsNotAProblem() {
         claude.thenRespond(output(mention(1, "", "후보", "단서 부족", "봄날", null)));
         claude.thenSearchFails(ClaudeGateway.ErrorClass.PERMANENT);

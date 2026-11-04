@@ -100,7 +100,7 @@ class OrganizeMaterial {
         // 분석 B: 보완이 필요한 항목만 검색으로 보완한다. 한도·실패 시 A 결과를 그대로 쓴다.
         var supplemented = search.run(job, prepared, output);
         var applied = applier.apply(job, owner, supplemented.output(), supplemented.searched());
-        log.info("analysis A finished: {}", applied);
+        log.info("organize finished: {}", applied);
     }
 
     /**

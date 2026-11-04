@@ -87,7 +87,7 @@ class ResultApplier {
                 var clues = nonNull(mention.legibleClues());
                 var search = searched.get(mention.mentionNo());
                 var cited = search == null ? List.<ClaudeGateway.EvidenceItem>of() : search.cited();
-                values.evidence(cited);
+                var before = search == null ? null : search.before();
                 db.sql("""
                                 insert into items (id, account_id, material_id, mention_no, clues, identification,
                                                    supplement_needed, reason, search_outcome, created_at)
@@ -104,33 +104,35 @@ class ResultApplier {
                         .param("search", search == null ? null : search.outcome()).param("now", now)
                         .update();
                 values.add(itemId, "target_name", "", mention.targetName(),
-                        basisOfName(mention.targetName(), clues, cited));
+                        basisOfName(mention.targetName(), clues, cited, before == null ? null : before.targetName()), cited);
                 values.add(itemId, "identity_unit", "", mention.identityUnit(),
-                        basisOfName(mention.identityUnit(), clues, cited));
-                values.add(itemId, "target_type", "", OrganizeOutput.TARGET_TYPE.get(mention.targetType()), "inferred");
+                        basisOfName(mention.identityUnit(), clues, cited, before == null ? null : before.identityUnit()),
+                        cited);
+                values.add(itemId, "target_type", "", OrganizeOutput.TARGET_TYPE.get(mention.targetType()), "inferred",
+                        cited);
                 for (var a : nonNull(mention.attributes())) {
-                    values.add(itemId, "attribute", a.name(), a.value(), OrganizeOutput.BASIS.get(a.basis()));
+                    values.add(itemId, "attribute", a.name(), a.value(), OrganizeOutput.BASIS.get(a.basis()), cited);
                 }
                 for (var c : nonNull(mention.classifications())) {
                     values.add(itemId, "classification", OrganizeOutput.AXIS.get(c.axis()), c.value(),
-                            OrganizeOutput.BASIS.get(c.basis()));
+                            OrganizeOutput.BASIS.get(c.basis()), cited);
                 }
             }
-            values.evidence(List.of());
             finish(job, "succeeded", now);
             return Outcome.APPLIED;
         });
     }
 
     /**
-     * 이름·구분 단위는 실제로 읽은 단서에 그대로 있으면 ‘원본에서 읽음’, 검색 근거를 인용한 항목이면 ‘검색 근거’,
-     * 아니면 ‘AI 추정’이다.
+     * 이름·구분 단위는 실제로 읽은 단서에 그대로 있으면 ‘원본에서 읽음’, 검색 단계가 근거를 인용해 바꾼 값이면
+     * ‘검색 근거’, 아니면 ‘AI 추정’이다.
      */
     private static String basisOfName(String value, List<OrganizeOutput.Clue> clues,
-                                      List<ClaudeGateway.EvidenceItem> cited) {
+                                      List<ClaudeGateway.EvidenceItem> cited, String beforeSearch) {
         if (value == null || value.isBlank()) return "inferred";
         if (clues.stream().anyMatch(c -> c.text() != null && c.text().contains(value))) return "original";
-        return cited.isEmpty() ? "inferred" : "searched";
+        var changedBySearch = !cited.isEmpty() && !value.equals(beforeSearch);
+        return changedBySearch ? "searched" : "inferred";
     }
 
     private void finish(JobQueue.Job job, String status, Timestamp now) {
@@ -142,16 +144,11 @@ class ResultApplier {
                 .param("status", status).param("now", now).param("id", job.id()).update();
     }
 
-    /** 같은 칸의 같은 값은 한 번만 넣는다. 검색 근거 값에는 지금 항목이 인용한 근거를 붙인다. */
+    /** 같은 칸의 같은 값은 한 번만 넣는다. 검색 근거 값에는 그 항목이 인용한 근거를 붙인다. */
     private final class Values {
         private final JobQueue.Job job;
         private final Timestamp now;
         private final Set<String> seen = new HashSet<>();
-        private List<ClaudeGateway.EvidenceItem> evidence = List.of();
-
-        void evidence(List<ClaudeGateway.EvidenceItem> cited) {
-            this.evidence = cited;
-        }
 
         Values(JobQueue.Job job, Timestamp now) {
             this.job = job;
@@ -159,6 +156,11 @@ class ResultApplier {
         }
 
         void add(UUID itemId, String field, String key, String value, String basis) {
+            add(itemId, field, key, value, basis, List.of());
+        }
+
+        void add(UUID itemId, String field, String key, String value, String basis,
+                 List<ClaudeGateway.EvidenceItem> cited) {
             if (value == null || value.isBlank()) return;
             var norm = value.trim().toLowerCase(Locale.ROOT);
             if (!seen.add(itemId + "|" + field + "|" + key + "|" + norm)) return;
@@ -173,7 +175,7 @@ class ResultApplier {
                     .param("material", job.materialId()).param("item", itemId).param("field", field)
                     .param("key", key).param("value", value.trim()).param("norm", norm).param("basis", basis)
                     .param("job", job.id()).param("now", now)
-                    .param("evidence", json(basis.equals("searched") ? evidence : List.of())).update();
+                    .param("evidence", json(basis.equals("searched") ? cited : List.of())).update();
         }
     }
 

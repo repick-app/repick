@@ -25,6 +25,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,22 +97,39 @@ class AnthropicClaudeGateway implements ClaudeGateway {
                 .addUserMessageOfContentBlockParams(blocks(request.images(), request.text()))
                 .build();
         var message = send(params);
-        // 검색 결과를 나온 차례로 번호 붙인다(같은 주소는 한 번만).
+        var usage = message.usage();
+        var searches = (int) usage.serverToolUse().map(s -> s.webSearchRequests()).orElse(0L).longValue();
+        var spent = new Extraction("", usage.inputTokens(), usage.outputTokens(), searches,
+                cost(request.model(), usage.inputTokens(), usage.outputTokens(), searches), false);
+        var stop = message.stopReason().orElse(null);
+        if (StopReason.REFUSAL.equals(stop)) {
+            throw new GatewayException(ErrorClass.PERMANENT, "refusal", spent, null);
+        }
+        // 도중에 끊긴 검색(pause_turn·max_tokens)의 근거로는 확정하지 않는다.
+        if (StopReason.PAUSE_TURN.equals(stop) || StopReason.MAX_TOKENS.equals(stop)) {
+            throw new GatewayException(ErrorClass.TRANSIENT, "incomplete search: " + stop, spent, null);
+        }
+        // 검색 결과를 나온 차례로 번호 붙인다(같은 주소는 한 번만). 검색 도구 오류는 예외가 아니라 결과 블록으로 온다.
         var items = new ArrayList<EvidenceItem>();
-        var seen = new java.util.HashSet<String>();
+        var seen = new HashSet<String>();
+        var errors = 0;
         for (var block : message.content()) {
-            block.webSearchToolResult().flatMap(r -> r.content().resultBlocks()).ifPresent(results -> {
-                for (var r : results) {
-                    if (seen.add(r.url())) items.add(new EvidenceItem(items.size() + 1, r.url(), r.title()));
-                }
-            });
+            var result = block.webSearchToolResult().map(r -> r.content()).orElse(null);
+            if (result == null) continue;
+            if (result.resultBlocks().isEmpty()) {
+                errors++;
+                continue;
+            }
+            for (var r : result.resultBlocks().get()) {
+                if (seen.add(r.url())) items.add(new EvidenceItem(items.size() + 1, r.url(), r.title()));
+            }
+        }
+        if (items.isEmpty() && errors > 0) {
+            throw new GatewayException(ErrorClass.TRANSIENT, "web search returned only errors", spent, null);
         }
         var notes = message.content().stream().flatMap(b -> b.text().stream()).map(t -> t.text())
                 .collect(Collectors.joining());
-        var usage = message.usage();
-        var searches = (int) usage.serverToolUse().map(s -> s.webSearchRequests()).orElse(0L).longValue();
-        return new Evidence(items, notes, new Extraction("", usage.inputTokens(), usage.outputTokens(), searches,
-                cost(request.model(), usage.inputTokens(), usage.outputTokens(), searches), false));
+        return new Evidence(items, notes, spent);
     }
 
     private static List<ContentBlockParam> blocks(List<InputImage> images, String text) {

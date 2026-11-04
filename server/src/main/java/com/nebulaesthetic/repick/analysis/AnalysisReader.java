@@ -24,10 +24,7 @@ public class AnalysisReader {
     }
 
     /** 값과 근거 종류(original 원본에서 읽음 / inferred AI 추정 / searched 검색 근거 / user). 검색 근거면 링크가 있다. */
-    public record Value(String key, String value, String basis, List<Evidence> evidence) {
-    }
-
-    public record Evidence(int refNo, String url, String title) {
+    public record Value(String key, String value, String basis, List<ClaudeGateway.EvidenceItem> evidence) {
     }
 
     public record Clue(String text, String location) {
@@ -105,11 +102,11 @@ public class AnalysisReader {
 
     private static Value value(Row r) {
         try {
-            List<Evidence> evidence = JSON.readValue(r.evidence(), new TypeReference<>() {
+            List<ClaudeGateway.EvidenceItem> evidence = JSON.readValue(r.evidence(), new TypeReference<>() {
             });
             return new Value(r.key(), r.valueText(), r.basis(), evidence);
-        } catch (Exception e) {
-            return new Value(r.key(), r.valueText(), r.basis(), List.of());
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("broken evidence JSON on info value", e);
         }
     }
 

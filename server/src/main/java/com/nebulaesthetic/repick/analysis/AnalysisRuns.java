@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -61,7 +62,7 @@ class AnalysisRuns {
                         where id = :job
                         """)
                 .param("searches", usage == null ? 0 : usage.searchCount())
-                .param("cost", usage == null || usage.costUsd() == null ? java.math.BigDecimal.ZERO : usage.costUsd())
+                .param("cost", usage == null || usage.costUsd() == null ? BigDecimal.ZERO : usage.costUsd())
                 .param("latency", latency).param("job", job.id()).update();
     }
 
