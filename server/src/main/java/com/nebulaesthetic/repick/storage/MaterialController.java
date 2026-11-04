@@ -2,13 +2,19 @@ package com.nebulaesthetic.repick.storage;
 
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -34,9 +40,45 @@ class MaterialController {
                         @RequestParam(required = false) String kind,
                         @RequestParam(required = false) String inputPath,
                         @RequestParam(required = false) String savedAt,
-                        @RequestParam(required = false) String text) {
-        materials.uploadText(account, new MaterialService.NewText(id, kind, inputPath, parse(savedAt), text));
+                        @RequestParam(required = false) String text,
+                        @RequestParam(required = false) String url,
+                        @RequestParam(required = false) String memo,
+                        @RequestPart(required = false) MultipartFile file,
+                        @RequestParam(required = false) String capturedAt,
+                        @RequestParam(required = false) String captureLat,
+                        @RequestParam(required = false) String captureLng,
+                        @RequestParam(required = false) String locationEnabled) throws IOException {
+        materials.upload(account, new MaterialService.NewMaterial(id, kind, inputPath, parse(savedAt), text, url,
+                blankToNull(memo), file == null ? null : file.getBytes(), parse(capturedAt), number(captureLat),
+                number(captureLng), "true".equals(locationEnabled)));
         return new UploadResult(id, "server_saved");
+    }
+
+    @GetMapping("/api/materials/{id}/original")
+    ResponseEntity<byte[]> original(CurrentAccount account, @PathVariable UUID id) {
+        return body(materials.original(account, id));
+    }
+
+    @GetMapping("/api/materials/{id}/thumbnail")
+    ResponseEntity<byte[]> thumbnail(CurrentAccount account, @PathVariable UUID id) {
+        return body(materials.thumbnail(account, id));
+    }
+
+    private static ResponseEntity<byte[]> body(MaterialService.Download d) {
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(d.contentType()))
+                .cacheControl(CacheControl.noStore()).body(d.bytes());
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    private static Double number(String value) {
+        try {
+            return value == null || value.isBlank() ? null : Double.valueOf(value);
+        } catch (NumberFormatException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
+        }
     }
 
     @GetMapping("/api/materials")

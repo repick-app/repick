@@ -105,6 +105,18 @@ paths:
                 $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: 원본 파일이 크기 상한(설정값)을 넘었다(`material_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: 사진이 아니다(동영상·임의 파일, `material_unsupported_type`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '409':
           description: 다른 계정이 이미 쓴 자료 ID다(`material_id_taken`).
           content:
@@ -133,6 +145,63 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           description: 없거나 다른 계정의 자료다(`material_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/materials/{id}/original:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: downloadOriginal
+      summary: 받은 그대로의 원본 파일. 원본 파일이 없는 자료(링크)는 404다.
+      responses:
+        '200':
+          description: 원본
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 자료이거나 원본 파일이 없다(`material_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/materials/{id}/thumbnail:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: downloadThumbnail
+      summary: 업로드 때 만든 긴 변 480px JPEG 썸네일
+      responses:
+        '200':
+          description: 썸네일
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 자료이거나 썸네일이 없다(`material_not_found`).
           content:
             application/json:
               schema:
@@ -200,14 +269,16 @@ components:
           type: string
     MaterialUpload:
       type: object
+      description: >
+        종류별 입력 경로는 `text`→`text_input`, `link`→`link_input`, `image`→`photo_import`·`camera`다.
       required: [kind, inputPath, savedAt]
       properties:
         kind:
           type: string
-          enum: [text]
+          enum: [text, link, image]
         inputPath:
           type: string
-          enum: [text_input]
+          enum: [text_input, link_input, photo_import, camera]
         savedAt:
           type: string
           format: date-time
@@ -215,6 +286,27 @@ components:
         text:
           type: string
           description: '`text` 자료의 원본 글'
+        url:
+          type: string
+          description: '`link` 자료의 URL(http·https)'
+        memo:
+          type: string
+          description: 링크 입력의 ‘메모 덧붙이기(선택)’
+        file:
+          type: string
+          format: binary
+          description: '`image` 자료의 원본 파일. 받은 그대로 보관한다.'
+        capturedAt:
+          type: string
+          format: date-time
+        captureLat:
+          type: number
+        captureLng:
+          type: number
+        locationEnabled:
+          type: string
+          enum: ['true', 'false']
+          description: 이 사진의 촬영 위치를 단서로 쓸지(기본 꺼짐). 켜려면 좌표가 있어야 한다.
     UploadResult:
       type: object
       required: [id, transferState]
@@ -231,7 +323,7 @@ components:
       enum: [organizing]
     MaterialSummary:
       type: object
-      required: [id, kind, savedAt, processing]
+      required: [id, kind, savedAt, hasThumbnail, processing]
       properties:
         id:
           type: string
@@ -244,7 +336,9 @@ components:
           format: date-time
         preview:
           type: string
-          description: 텍스트 자료의 앞부분
+          description: 텍스트 자료의 앞부분이나 링크 URL
+        hasThumbnail:
+          type: boolean
         processing:
           $ref: '#/components/schemas/Processing'
     MaterialList:
@@ -257,7 +351,7 @@ components:
             $ref: '#/components/schemas/MaterialSummary'
     MaterialDetail:
       type: object
-      required: [id, kind, inputPath, savedAt, processing]
+      required: [id, kind, inputPath, savedAt, hasThumbnail, locationEnabled, processing]
       properties:
         id:
           type: string
@@ -272,6 +366,19 @@ components:
           format: date-time
         text:
           type: string
+        url:
+          type: string
+        memo:
+          type: string
+        contentType:
+          type: string
+        hasThumbnail:
+          type: boolean
+        capturedAt:
+          type: string
+          format: date-time
+        locationEnabled:
+          type: boolean
         processing:
           $ref: '#/components/schemas/Processing'
     Error:
@@ -293,6 +400,8 @@ components:
             - material_id_taken
             - material_not_found
             - server_storage_full
+            - material_too_large
+            - material_unsupported_type
         retryAfterSeconds:
           type: integer
           description: '`resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초'

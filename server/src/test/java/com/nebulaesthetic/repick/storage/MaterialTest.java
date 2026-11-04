@@ -2,6 +2,7 @@ package com.nebulaesthetic.repick.storage;
 
 import com.nebulaesthetic.repick.S1Test;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +36,37 @@ class MaterialTest extends S1Test {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(form).retrieve().toEntity(Map.class);
+    }
+
+    ResponseEntity<Map> uploadForm(String token, UUID id, Map<String, Object> fields) {
+        var form = new LinkedMultiValueMap<String, Object>();
+        fields.forEach(form::add);
+        return http.put().uri("/api/materials/{id}", id)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form).retrieve().toEntity(Map.class);
+    }
+
+    static ByteArrayResource file(byte[] bytes, String name) {
+        return new ByteArrayResource(bytes) {
+            @Override
+            public String getFilename() {
+                return name;
+            }
+        };
+    }
+
+    ResponseEntity<Map> uploadImage(String token, UUID id, byte[] bytes, Map<String, Object> extra) {
+        var fields = new java.util.HashMap<String, Object>(Map.of(
+                "kind", "image", "inputPath", "camera", "savedAt", "2026-11-03T01:00:00Z",
+                "file", file(bytes, "photo.png")));
+        fields.putAll(extra);
+        return uploadForm(token, id, fields);
+    }
+
+    ResponseEntity<byte[]> download(String token, String path) {
+        return http.get().uri(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .retrieve().toEntity(byte[].class);
     }
 
     @SuppressWarnings("unchecked")
@@ -170,6 +202,100 @@ class MaterialTest extends S1Test {
 
         assertThat(res.getStatusCode().value()).isEqualTo(409);
         assertThat(res.getBody()).containsEntry("error", "material_id_taken");
+    }
+
+    @Test
+    void imageIsKeptAsReceivedWithAThumbnailAndCaptureInfo() throws IOException {
+        var token = login();
+        var id = UUID.randomUUID();
+        var png = ImagesTest.png(800, 400);
+
+        var res = uploadImage(token, id, png, Map.of("capturedAt", "2026-11-02T09:30:00Z",
+                "captureLat", "33.46", "captureLng", "126.31", "locationEnabled", "true"));
+
+        assertThat(res.getStatusCode().value()).isEqualTo(200);
+        var detail = get("/api/materials/" + id, token).getBody();
+        assertThat(detail).containsEntry("kind", "image").containsEntry("contentType", "image/png")
+                .containsEntry("hasThumbnail", true).containsEntry("locationEnabled", true)
+                .containsEntry("capturedAt", "2026-11-02T09:30:00Z");
+        assertThat(list(token).get(0)).containsEntry("hasThumbnail", true);
+        var original = download(token, "/api/materials/" + id + "/original");
+        assertThat(original.getBody()).isEqualTo(png);
+        assertThat(original.getHeaders().getContentType()).hasToString("image/png");
+        var thumb = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(
+                download(token, "/api/materials/" + id + "/thumbnail").getBody()));
+        assertThat(thumb.getWidth()).isEqualTo(480);
+    }
+
+    @Test
+    void originalsAndThumbnailsDownloadOnlyWithinTheAccount() throws IOException {
+        var owner = login();
+        var id = UUID.randomUUID();
+        uploadImage(owner, id, ImagesTest.png(10, 10), Map.of());
+
+        var other = login();
+
+        assertThat(download(other, "/api/materials/" + id + "/original").getStatusCode().value()).isEqualTo(404);
+        assertThat(download(other, "/api/materials/" + id + "/thumbnail").getStatusCode().value()).isEqualTo(404);
+        assertThat(download("not-a-token", "/api/materials/" + id + "/original").getStatusCode().value())
+                .isEqualTo(401);
+    }
+
+    @Test
+    void videosAndArbitraryFilesAreRejected() throws IOException {
+        var token = login();
+        var mp4 = "\0\0\0\u0018ftypisom\0\0\0\0moov".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+
+        var res = uploadImage(token, UUID.randomUUID(), mp4, Map.of());
+
+        assertThat(res.getStatusCode().value()).isEqualTo(415);
+        assertThat(res.getBody()).containsEntry("error", "material_unsupported_type");
+        assertThat(storedOriginals(token)).isZero();
+    }
+
+    @Test
+    void filesOverTheSizeLimitAreRejected() throws IOException {
+        var token = login();
+        var big = new byte[MAX_ORIGINAL_BYTES + 1];
+        big[0] = (byte) 0xFF;
+        big[1] = (byte) 0xD8;
+        big[2] = (byte) 0xFF;
+
+        var res = uploadImage(token, UUID.randomUUID(), big, Map.of());
+
+        assertThat(res.getStatusCode().value()).isEqualTo(413);
+        assertThat(res.getBody()).containsEntry("error", "material_too_large");
+        assertThat(storedOriginals(token)).isZero();
+    }
+
+    @Test
+    void locationCannotBeEnabledWithoutCoordinates() throws IOException {
+        var res = uploadImage(login(), UUID.randomUUID(), ImagesTest.png(4, 4), Map.of("locationEnabled", "true"));
+
+        assertThat(res.getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test
+    void linkIsSavedWithItsOptionalMemo() {
+        var token = login();
+        var id = UUID.randomUUID();
+
+        var res = uploadForm(token, id, Map.of("kind", "link", "inputPath", "link_input",
+                "savedAt", "2026-11-03T01:00:00Z", "url", "https://example.com/cafe", "memo", "주말에 가 보기"));
+
+        assertThat(res.getStatusCode().value()).isEqualTo(200);
+        assertThat(get("/api/materials/" + id, token).getBody()).containsEntry("url", "https://example.com/cafe")
+                .containsEntry("memo", "주말에 가 보기").containsEntry("hasThumbnail", false);
+        assertThat(list(token).get(0)).containsEntry("preview", "https://example.com/cafe");
+        assertThat(download(token, "/api/materials/" + id + "/original").getStatusCode().value()).isEqualTo(404);
+    }
+
+    @Test
+    void nonWebLinksAreRejected() {
+        var res = uploadForm(login(), UUID.randomUUID(), Map.of("kind", "link", "inputPath", "link_input",
+                "savedAt", "2026-11-03T01:00:00Z", "url", "javascript:alert(1)"));
+
+        assertThat(res.getStatusCode().value()).isEqualTo(400);
     }
 
     @Test

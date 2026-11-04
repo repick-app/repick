@@ -28,7 +28,30 @@
       "expo-secure-store",
       "expo-status-bar",
       "expo-font",
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "자료를 저장하려고 사진을 찍을 때 카메라를 써요.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "저장할 사진을 고를 때 사진첩을 열어요.",
+          "cameraPermission": "자료를 저장하려고 사진을 찍을 때 카메라를 써요.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "저장할 사진을 고를 때 사진첩을 열어요.",
+          "savePhotosPermission": "저장한 사진을 사진첩에 내보낼 때 써요.",
+          "isAccessMediaLocationEnabled": true
+        }
+      ]
     ],
     "scheme": "repick"
   }

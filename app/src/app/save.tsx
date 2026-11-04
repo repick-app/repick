@@ -2,15 +2,21 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { pickPhotos } from '../photos';
 import { colors } from '../ui';
 
-type Option = { label: string; icon: ComponentProps<typeof Ionicons>['name']; onPress?: () => void };
+type Option = { label: string; icon: ComponentProps<typeof Ionicons>['name']; onPress: () => void };
 
-// 사진 가져오기·촬영·링크는 자리만 둔다(#47).
 const options: Option[] = [
-  { label: '사진 가져오기', icon: 'images-outline' },
-  { label: '촬영', icon: 'camera-outline' },
-  { label: '링크', icon: 'link-outline' },
+  {
+    label: '사진 가져오기',
+    icon: 'images-outline',
+    onPress: async () => {
+      if (await pickPhotos()) router.replace('/save-photos');
+    },
+  },
+  { label: '촬영', icon: 'camera-outline', onPress: () => router.replace('/camera') },
+  { label: '링크', icon: 'link-outline', onPress: () => router.replace('/save-link') },
   { label: '텍스트', icon: 'document-text-outline', onPress: () => router.replace('/save-text') },
 ];
 
@@ -20,17 +26,9 @@ export default function SaveSheet() {
       <Text style={styles.title}>무엇을 저장할까요?</Text>
       <View style={styles.grid}>
         {options.map(({ label, icon, onPress }) => (
-          <Pressable
-            key={label}
-            style={[styles.option, !onPress && styles.disabled]}
-            disabled={!onPress}
-            onPress={onPress}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !onPress }}
-          >
+          <Pressable key={label} style={styles.option} onPress={onPress} accessibilityRole="button">
             <Ionicons name={icon} size={26} color={colors.primary} />
             <Text style={styles.label}>{label}</Text>
-            {!onPress && <Text style={styles.soon}>준비 중</Text>}
           </Pressable>
         ))}
       </View>
@@ -52,7 +50,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  disabled: { opacity: 0.45 },
   label: { fontSize: 15, fontWeight: '600', color: colors.text },
-  soon: { fontSize: 12, color: colors.muted },
 });

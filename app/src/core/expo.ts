@@ -15,6 +15,9 @@ const baseUrl =
 
 const api = createClient<paths>({ baseUrl });
 
+/** 원본 파일 크기 상한. 서버 repick.storage.max-original-size와 맞춘다. */
+export const MAX_ORIGINAL_BYTES = 30 * 1024 * 1024;
+
 export const session = createSessionCore({
   kv: { get: SecureStore.getItemAsync, set: SecureStore.setItemAsync },
   api,
@@ -24,6 +27,12 @@ export const session = createSessionCore({
 const file = (path: string) => {
   const f = new File(Paths.document, path);
   f.parentDirectory.create({ intermediates: true, idempotent: true });
+  return f;
+};
+
+const existing = (path: string) => {
+  const f = new File(Paths.document, path);
+  if (!f.exists) throw new Error(`missing ${path}`);
   return f;
 };
 
@@ -39,6 +48,15 @@ const files: Files = {
     const d = new Directory(Paths.document, dir);
     return d.exists ? d.list().map((entry) => entry.name) : [];
   },
+  copyIn: (uri, to) => new File(uri).copy(file(to)),
+  copy: (from, to) => existing(from).copy(file(to)),
+  size: async (path) => existing(path).size,
+  uri: (path) => new File(Paths.document, path).uri,
+  formPart: async (path, name, type) => ({ uri: existing(path).uri, name, type }),
+  download: async (url, headers, to) => {
+    await File.downloadFileAsync(url, file(to), { headers, idempotent: true });
+  },
+  freeBytes: async () => Paths.availableDiskSpace,
 };
 
 /** 연결 여부. 아직 모르면(앱 시작 직후 등) 연결된 것으로 본다. */
@@ -60,5 +78,7 @@ export const store = createStore({
   api,
   auth: session,
   network,
+  baseUrl,
+  maxOriginalBytes: MAX_ORIGINAL_BYTES,
   newId: randomUUID,
 });

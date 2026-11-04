@@ -15,6 +15,17 @@ export interface Files {
   remove(path: string): Promise<void>;
   /** 폴더 안 파일 이름. 폴더가 없으면 빈 목록이다. */
   list(dir: string): Promise<string[]>;
+  /** 앱 밖 파일(사진 선택·카메라 결과 등 URI)을 앱 관리 경로로 받은 그대로 복사한다. */
+  copyIn(uri: string, to: string): Promise<void>;
+  copy(from: string, to: string): Promise<void>;
+  size(path: string): Promise<number>;
+  /** 화면에 그릴 수 있는 주소 */
+  uri(path: string): string;
+  /** 업로드 폼에 넣을 파일 값(RN은 `{ uri, name, type }`) */
+  formPart(path: string, name: string, type: string): Promise<unknown>;
+  download(url: string, headers: Record<string, string>, to: string): Promise<void>;
+  /** 기기에 남은 공간(바이트) */
+  freeBytes(): Promise<number>;
 }
 
 type Bind = string | number | null;
@@ -38,29 +49,73 @@ export interface Network {
 export type TransferState = 'device_saved' | 'sending' | 'server_saved';
 export type WaitReason = 'waiting_network' | 'waiting_wifi' | 'waiting_server_space' | 'failed_retryable';
 
+export type Kind = 'text' | 'link' | 'image';
+
+/** 화면에 그릴 사진 주소. 서버 사진은 세션 헤더가 필요하다. */
+export type ImageRef = { uri: string; headers?: Record<string, string> };
+
+/** 저장 입력. 사진은 장마다 하나씩 저장한다. */
+export type NewMaterial =
+  | { kind: 'text'; text: string }
+  | { kind: 'link'; url: string; memo?: string }
+  | {
+      kind: 'image';
+      inputPath: 'photo_import' | 'camera';
+      uri: string;
+      mimeType: string;
+      fileSize: number;
+      capturedAt?: string;
+      location?: { lat: number; lng: number };
+      /** 이 사진의 촬영 위치를 단서로 쓸지(기본 꺼짐). 위치가 있을 때만 켤 수 있다. */
+      locationEnabled: boolean;
+    };
+
+/** 저장 전에 거절하거나 기기에 쓰지 못한 이유 */
+export class SaveError extends Error {
+  constructor(readonly reason: 'invalid' | 'unsupported' | 'too_large' | 'device_full') {
+    super(reason);
+  }
+}
+
 export type LocalMaterial = {
   id: string;
-  kind: 'text';
+  kind: Kind;
   savedAt: string;
   transferState: TransferState;
   waitReason: WaitReason | null;
   originalLost: boolean;
   preview: string;
+  image?: ImageRef;
 };
 
-export type ServerMaterial = components['schemas']['MaterialSummary'];
+export type ServerMaterial = components['schemas']['MaterialSummary'] & { thumbnail?: ImageRef };
 
 /** 최근 본 사본: 온라인에서 연 상세의 스냅샷. 오프라인에서 읽기 전용으로 보여 준다. */
-export type Snapshot = { title: string; text: string };
+export type Snapshot = {
+  kind: Kind;
+  title: string;
+  text?: string;
+  url?: string;
+  memo?: string;
+  /** 최근 본 사본의 썸네일 파일(앱 관리 경로) */
+  thumbnail?: string;
+};
 
 export type Detail =
-  | { source: 'device' | 'server' | 'recent'; snapshot: Snapshot }
+  | { source: 'device' | 'server' | 'recent'; snapshot: Snapshot; image?: ImageRef }
   | { source: 'unavailable' };
 
 type Row = {
   id: string;
-  kind: 'text';
+  kind: Kind;
+  input_path: string;
   saved_at: string;
+  content_type: string | null;
+  captured_at: string | null;
+  capture_lat: number | null;
+  capture_lng: number | null;
+  location_enabled: number;
+  memo: string | null;
   original_path: string;
   transfer_state: TransferState;
   wait_reason: WaitReason | null;
@@ -69,10 +124,24 @@ type Row = {
 
 const TMP = 'tmp';
 const ORIGINALS = 'originals';
-const SCHEMA_VERSION = 2;
+const RECENT = 'recent';
+const EXPORTS = 'exports';
+const SCHEMA_VERSION = 3;
 const CELLULAR_UPLOAD = 'cellular_upload';
+/** 저장할 때 원본 크기와 별도로 남겨 둘 기기 공간 */
+const DEVICE_SPACE_MARGIN = 50 * 1024 * 1024;
+
+const EXTENSIONS: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/heic': 'heic',
+  'image/heif': 'heif',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
 
 const titleOf = (text: string) => text.split('\n')[0].slice(0, 80);
+const isWebUrl = (url: string) => /^https?:\/\/[^\s/?#]+/i.test(url.trim());
 const byteLength = (value: string) => new TextEncoder().encode(value).length;
 
 export function createStore({
@@ -81,6 +150,8 @@ export function createStore({
   api,
   auth,
   network,
+  baseUrl,
+  maxOriginalBytes = 30 * 1024 * 1024,
   recentLimitBytes = 5 * 1024 * 1024,
   newId = () => crypto.randomUUID(),
   now = () => new Date(),
@@ -90,6 +161,10 @@ export function createStore({
   api: Api;
   auth: Auth;
   network: Network;
+  /** 서버 주소. 사진 주소를 만들 때 쓴다. */
+  baseUrl: string;
+  /** 원본 파일 크기 상한(설정값). 서버 repick.storage.max-original-size와 맞춘다. */
+  maxOriginalBytes?: number;
   /** 최근 본 사본 총 용량 상한(설정값) */
   recentLimitBytes?: number;
   newId?: () => string;
@@ -120,15 +195,33 @@ export function createStore({
     return row?.value ?? null;
   }
 
-  async function upload(row: Row, text: string, token: string) {
+  async function upload(row: Row, token: string) {
     try {
+      const fields: Record<string, string> = { kind: row.kind, inputPath: row.input_path, savedAt: row.saved_at };
+      let file: unknown;
+      if (row.kind === 'text') fields.text = await files.read(row.original_path);
+      if (row.kind === 'link') {
+        fields.url = await files.read(row.original_path);
+        if (row.memo) fields.memo = row.memo;
+      }
+      if (row.kind === 'image') {
+        const type = row.content_type ?? 'image/jpeg';
+        file = await files.formPart(row.original_path, `${row.id}.${EXTENSIONS[type] ?? 'bin'}`, type);
+        if (row.captured_at) fields.capturedAt = row.captured_at;
+        if (row.capture_lat != null && row.capture_lng != null) {
+          fields.captureLat = String(row.capture_lat);
+          fields.captureLng = String(row.capture_lng);
+        }
+        fields.locationEnabled = row.location_enabled ? 'true' : 'false';
+      }
       const { data, error, response } = await api.PUT('/api/materials/{id}', {
         params: { path: { id: row.id } },
         headers: authHeader(token),
-        body: { kind: 'text', inputPath: 'text_input', savedAt: row.saved_at, text },
-        bodySerializer: (body) => {
+        body: fields as never,
+        bodySerializer: () => {
           const form = new FormData();
-          for (const [key, value] of Object.entries(body)) if (value !== undefined) form.append(key, value);
+          for (const [key, value] of Object.entries(fields)) form.append(key, value);
+          if (file) form.append('file', file as Blob);
           return form;
         },
       });
@@ -171,15 +264,14 @@ export function createStore({
     for (const row of rows) {
       await setState(row.id, 'sending');
       notify();
-      const text = await files.read(row.original_path).catch(() => null);
-      if (text === null) {
+      if (!(await files.size(row.original_path).then(() => true, () => false))) {
         await sql.runAsync(`update materials set original_lost = 1, transfer_state = 'device_saved' where id = ?`, [
           row.id,
         ]);
         notify();
         continue;
       }
-      const result = await upload(row, text, session.token);
+      const result = await upload(row, session.token);
       if (result === 'saved') {
         await setState(row.id, 'server_saved');
         await files.remove(row.original_path);
@@ -196,18 +288,29 @@ export function createStore({
     }
   }
 
-  async function recordRecent(id: string, accountId: string, snapshot: Snapshot) {
+  async function recordRecent(id: string, accountId: string, snapshot: Snapshot, thumbnail?: ImageRef) {
+    let thumbBytes = 0;
+    if (thumbnail) {
+      const path = `${RECENT}/${id}.jpg`;
+      try {
+        await files.download(thumbnail.uri, thumbnail.headers ?? {}, path);
+        thumbBytes = await files.size(path);
+        snapshot = { ...snapshot, thumbnail: path };
+      } catch {
+        // 썸네일을 못 받아도 글 정보는 남긴다.
+      }
+    }
     const json = JSON.stringify(snapshot);
     await sql.runAsync(
       `insert into recent_views (material_id, account_id, snapshot, bytes, viewed_at) values (?, ?, ?, ?, ?)
        on conflict (material_id) do update set
          account_id = excluded.account_id, snapshot = excluded.snapshot, bytes = excluded.bytes,
          viewed_at = excluded.viewed_at`,
-      [id, accountId, json, byteLength(json), now().toISOString()],
+      [id, accountId, json, byteLength(json) + thumbBytes, now().toISOString()],
     );
     // 상한을 넘으면 마지막 열람이 오래된 것부터 지운다. 미전송 원본은 이 표에 없으니 정리 대상이 아니다.
-    const views = await sql.getAllAsync<{ material_id: string; bytes: number }>(
-      `select material_id, bytes from recent_views order by viewed_at desc`,
+    const views = await sql.getAllAsync<{ material_id: string; bytes: number; snapshot: string }>(
+      `select material_id, bytes, snapshot from recent_views order by viewed_at desc`,
       [],
     );
     let total = 0;
@@ -215,8 +318,24 @@ export function createStore({
       total += view.bytes;
       if (total > recentLimitBytes) {
         await sql.runAsync(`delete from recent_views where material_id = ?`, [view.material_id]);
+        const old: Snapshot = JSON.parse(view.snapshot);
+        if (old.thumbnail) await files.remove(old.thumbnail);
       }
     }
+  }
+
+  const serverImage = (id: string, which: 'original' | 'thumbnail', token: string): ImageRef => ({
+    uri: `${baseUrl}/api/materials/${id}/${which}`,
+    headers: authHeader(token),
+  });
+
+  async function localSnapshot(row: Row): Promise<Snapshot | null> {
+    if (row.kind === 'image') return { kind: 'image', title: '사진' };
+    const content = await files.read(row.original_path).catch(() => null);
+    if (content == null) return null;
+    return row.kind === 'link'
+      ? { kind: 'link', title: content, url: content, memo: row.memo ?? undefined }
+      : { kind: 'text', title: titleOf(content), text: content };
   }
 
   const store = {
@@ -249,13 +368,25 @@ export function createStore({
             viewed_at text not null
           );
           create table settings (key text primary key not null, value text not null);
+          pragma user_version = 2;
+          commit;
+        `);
+      }
+      if (version < 3) {
+        await sql.execAsync(`
+          begin;
+          alter table materials add column content_type text;
+          alter table materials add column captured_at text;
+          alter table materials add column capture_lat real;
+          alter table materials add column capture_lng real;
+          alter table materials add column memo text;
           pragma user_version = ${SCHEMA_VERSION};
           commit;
         `);
       }
       // 보내는 도중 앱이 꺼졌으면 다시 보낼 대상으로 돌린다.
       await sql.runAsync(`update materials set transfer_state = 'device_saved' where transfer_state = 'sending'`, []);
-      for (const name of await files.list(TMP)) await files.remove(`${TMP}/${name}`);
+      for (const dir of [TMP, EXPORTS]) for (const name of await files.list(dir)) await files.remove(`${dir}/${name}`);
       const unsent = new Map(
         (
           await sql.getAllAsync<{ id: string; original_path: string }>(
@@ -274,21 +405,48 @@ export function createStore({
     /**
      * 자료 ID 생성 → 임시 파일 → 확정 경로 → SQLite 행 커밋 순서로 저장한다.
      * 행 커밋 뒤에만 성공을 돌려주고, 실패하면 행도 파일도 남기지 않는다.
+     * 동영상·임의 파일·크기 상한 초과는 쓰기 전에 `SaveError`로 거절한다.
      */
-    async saveText(text: string): Promise<{ id: string }> {
+    async save(input: NewMaterial): Promise<{ id: string }> {
       const session = await auth.current();
       if (!session) throw new Error('signed out');
+      if (input.kind === 'text' && !input.text.trim()) throw new SaveError('invalid');
+      if (input.kind === 'link' && !isWebUrl(input.url)) throw new SaveError('invalid');
+      if (input.kind === 'image') {
+        if (!EXTENSIONS[input.mimeType]) throw new SaveError('unsupported');
+        if (input.fileSize > maxOriginalBytes) throw new SaveError('too_large');
+        if (input.locationEnabled && !input.location) throw new SaveError('invalid');
+      }
+      const image = input.kind === 'image' ? input : null;
+      const size = image?.fileSize ?? 0;
+      if ((await files.freeBytes()) < size + DEVICE_SPACE_MARGIN) throw new SaveError('device_full');
       const id = newId();
+      const tmp = `${TMP}/${id}`;
       try {
-        await files.write(`${TMP}/${id}`, text);
-        await files.move(`${TMP}/${id}`, original(id));
+        if (input.kind === 'image') await files.copyIn(input.uri, tmp);
+        else await files.write(tmp, input.kind === 'text' ? input.text : input.url.trim());
+        await files.move(tmp, original(id));
         await sql.runAsync(
-          `insert into materials (id, account_id, kind, input_path, saved_at, original_path, transfer_state)
-           values (?, ?, 'text', 'text_input', ?, ?, 'device_saved')`,
-          [id, session.accountId, now().toISOString(), original(id)],
+          `insert into materials (id, account_id, kind, input_path, saved_at, original_path, transfer_state,
+                                  content_type, captured_at, capture_lat, capture_lng, location_enabled, memo)
+           values (?, ?, ?, ?, ?, ?, 'device_saved', ?, ?, ?, ?, ?, ?)`,
+          [
+            id,
+            session.accountId,
+            input.kind,
+            image ? image.inputPath : `${input.kind}_input`,
+            now().toISOString(),
+            original(id),
+            image?.mimeType ?? null,
+            image?.capturedAt ?? null,
+            image?.location?.lat ?? null,
+            image?.location?.lng ?? null,
+            image?.locationEnabled ? 1 : 0,
+            (input.kind === 'link' ? input.memo?.trim() : null) || null,
+          ],
         );
       } catch (e) {
-        await files.remove(`${TMP}/${id}`).catch(() => {});
+        await files.remove(tmp).catch(() => {});
         await files.remove(original(id)).catch(() => {});
         throw e;
       }
@@ -306,16 +464,21 @@ export function createStore({
         [session.accountId],
       );
       return Promise.all(
-        rows.map(async (row) => ({
-          id: row.id,
-          kind: row.kind,
-          savedAt: row.saved_at,
-          transferState: row.transfer_state,
-          waitReason: row.wait_reason,
-          originalLost: row.original_lost === 1,
+        rows.map(async (row) => {
+          const lost = row.original_lost === 1;
           // 보내는 도중 서버 보관이 확인돼 사본이 지워졌을 수 있다.
-          preview: row.original_lost === 1 ? '' : (await files.read(row.original_path).catch(() => '')).slice(0, 200),
-        })),
+          const snapshot = lost ? null : await localSnapshot(row);
+          return {
+            id: row.id,
+            kind: row.kind,
+            savedAt: row.saved_at,
+            transferState: row.transfer_state,
+            waitReason: row.wait_reason,
+            originalLost: lost,
+            preview: row.kind === 'image' ? '' : (snapshot?.title ?? '').slice(0, 200),
+            image: row.kind === 'image' && !lost ? { uri: files.uri(row.original_path) } : undefined,
+          };
+        }),
       );
     },
 
@@ -374,7 +537,10 @@ export function createStore({
       if (!session) return [];
       const { data } = await api.GET('/api/materials', { headers: authHeader(session.token) });
       if (!data) throw new Error('material list unavailable');
-      return data.materials;
+      return data.materials.map((m) => ({
+        ...m,
+        thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', session.token) : undefined,
+      }));
     },
 
     /**
@@ -389,22 +555,73 @@ export function createStore({
          where id = ? and account_id = ? and transfer_state <> 'server_saved' and original_lost = 0`,
         [id, session.accountId],
       );
-      const localText = local && (await files.read(local.original_path).catch(() => null));
-      if (localText != null) return { source: 'device', snapshot: { title: titleOf(localText), text: localText } };
+      const local_ = local && (await localSnapshot(local));
+      if (local && local_) {
+        return {
+          source: 'device',
+          snapshot: local_,
+          image: local.kind === 'image' ? { uri: files.uri(local.original_path) } : undefined,
+        };
+      }
       const fetched = await api
         .GET('/api/materials/{id}', { params: { path: { id } }, headers: authHeader(session.token) })
         .catch(() => null);
-      if (fetched?.data) {
-        const text = fetched.data.text ?? '';
-        const snapshot = { title: titleOf(text), text };
-        await recordRecent(id, session.accountId, snapshot);
-        return { source: 'server', snapshot };
+      const m = fetched?.data;
+      if (m) {
+        const snapshot: Snapshot =
+          m.kind === 'image'
+            ? { kind: 'image', title: '사진' }
+            : m.kind === 'link'
+              ? { kind: 'link', title: m.url ?? '', url: m.url, memo: m.memo }
+              : { kind: 'text', title: titleOf(m.text ?? ''), text: m.text ?? '' };
+        await recordRecent(
+          id,
+          session.accountId,
+          snapshot,
+          m.hasThumbnail ? serverImage(id, 'thumbnail', session.token) : undefined,
+        );
+        return {
+          source: 'server',
+          snapshot,
+          image: m.kind === 'image' ? serverImage(id, 'original', session.token) : undefined,
+        };
       }
       const [recent] = await sql.getAllAsync<{ snapshot: string }>(
         `select snapshot from recent_views where material_id = ? and account_id = ?`,
         [id, session.accountId],
       );
-      return recent ? { source: 'recent', snapshot: JSON.parse(recent.snapshot) } : { source: 'unavailable' };
+      if (!recent) return { source: 'unavailable' };
+      const snapshot: Snapshot = JSON.parse(recent.snapshot);
+      return { source: 'recent', snapshot, image: snapshot.thumbnail ? { uri: files.uri(snapshot.thumbnail) } : undefined };
+    },
+
+    /**
+     * 사진첩에 저장할 원본 파일 주소. 형식에 맞는 확장자를 붙인 사본을 만든다(다음 앱 시작 때 지운다).
+     * 기기에만 있으면 기기 원본을, 아니면 서버 원본을 내려받는다.
+     */
+    async exportOriginal(id: string): Promise<string> {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const [local] = await sql.getAllAsync<Row>(
+        `select * from materials
+         where id = ? and account_id = ? and kind = 'image' and transfer_state <> 'server_saved' and original_lost = 0`,
+        [id, session.accountId],
+      );
+      if (local) {
+        const path = `${EXPORTS}/${id}.${EXTENSIONS[local.content_type ?? ''] ?? 'jpg'}`;
+        await files.remove(path);
+        await files.copy(local.original_path, path);
+        return files.uri(path);
+      }
+      const { data } = await api.GET('/api/materials/{id}', {
+        params: { path: { id } },
+        headers: authHeader(session.token),
+      });
+      if (!data || data.kind !== 'image') throw new Error('no original');
+      const path = `${EXPORTS}/${id}.${EXTENSIONS[data.contentType ?? ''] ?? 'jpg'}`;
+      const remote = serverImage(id, 'original', session.token);
+      await files.download(remote.uri, remote.headers ?? {}, path);
+      return files.uri(path);
     },
 
     subscribe(listener: () => void) {

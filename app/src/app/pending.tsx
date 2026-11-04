@@ -47,7 +47,7 @@ export default function Pending() {
         renderItem={({ item }) => (
           <View style={styles.card}>
             <Text style={styles.cardTitle} numberOfLines={2}>
-              {item.preview.split('\n')[0] || '텍스트 메모'}
+              {item.preview.split('\n')[0] || (item.kind === 'image' ? '사진' : '텍스트 메모')}
             </Text>
             <View style={styles.row}>
               <Text style={styles.badge}>{badgeFor(item)}</Text>
