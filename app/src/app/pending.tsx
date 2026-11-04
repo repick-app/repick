@@ -50,7 +50,10 @@ export default function Pending() {
               {item.preview.split('\n')[0] || (item.kind === 'image' ? '사진' : '텍스트 메모')}
             </Text>
             <View style={styles.row}>
-              <Text style={styles.badge}>{badgeFor(item)}</Text>
+              {/* 카드 배지는 명세의 일곱 가지라 재시도 실패도 ‘기기에 보관’이다. 이 목록에서는 사유를 따로 보여 준다. */}
+              <Text style={styles.badge}>
+                {item.waitReason === 'failed_retryable' ? '보내지 못했어요 · 다시 보내 주세요' : badgeFor(item)}
+              </Text>
               {item.transferState === 'device_saved' && (
                 <Pressable onPress={() => confirmDelete(item)} accessibilityRole="button" hitSlop={8}>
                   <Text style={styles.delete}>지우기</Text>
