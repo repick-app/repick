@@ -198,19 +198,57 @@ class AnalysisTest extends S1Test {
     }
 
     @Test
-    void permanentErrorsAndSchemaViolationsBecomeAProblemWithoutRetry() {
+    void permanentErrorsBecomeAProblemWithoutRetry() {
         claude.thenFail(ClaudeGateway.ErrorClass.PERMANENT);
         var permanent = uploadText("영구 오류");
-        runAllPendingJobs();
-        claude.thenRespond("{\"material\": {\"page_kind\": \"엉뚱한 값\"}}");
-        var invalid = uploadText("스키마 위반");
+
         runAllPendingJobs();
 
         assertThat(detail(permanent)).containsEntry("processing", "problem");
         assertThat(runs(permanent)).extracting(r -> r.get("outcome")).containsExactly("permanent_error");
+    }
+
+    @Test
+    void aRepeatedSchemaViolationBecomesAProblemAfterOneRetry() {
+        claude.thenRespond("{\"material\": {\"page_kind\": \"엉뚱한 값\"}}");
+        claude.thenRespond("not json");
+        var invalid = uploadText("스키마 위반");
+
+        runAllPendingJobs();
+        assertThat(detail(invalid)).containsEntry("processing", "processing");
+        clock.advance(Duration.ofSeconds(10));
+        runAllPendingJobs();
+
         assertThat(detail(invalid).get("problem")).isEqualTo(Map.of("stage", "A", "errorClass", "schema_violation"));
-        assertThat(runs(invalid)).extracting(r -> r.get("outcome")).containsExactly("schema_violation");
+        assertThat(runs(invalid)).extracting(r -> r.get("outcome")).containsExactly("schema_violation", "schema_violation");
         assertThat(detail(invalid).get("organization")).isNull();
+    }
+
+    @Test
+    void anUnexpectedErrorEndsTheJobAsAProblemInsteadOfLeavingItRunning() {
+        claude.thenThrow(new IllegalStateException("boom"));
+        var id = uploadText("예상 못 한 오류");
+
+        runAllPendingJobs();
+        clock.advance(Duration.ofMinutes(10));
+        runAllPendingJobs();
+
+        assertThat(detail(id)).containsEntry("processing", "problem");
+        assertThat(claude.requests).hasSize(1);
+    }
+
+    @Test
+    void aJobTakenOverTooManyTimesIsStoppedWithoutAnotherModelCall() {
+        var id = uploadText("계속 멈추는 작업");
+        for (int i = 0; i < 4; i++) {
+            assertThat(queue.claim("crashing-" + i)).isPresent(); // 가져간 뒤 끝내지 못함
+            clock.advance(Duration.ofMinutes(6));
+        }
+
+        assertThat(worker.runOnce("last-worker")).isTrue();
+
+        assertThat(detail(id)).containsEntry("processing", "problem");
+        assertThat(claude.requests).isEmpty();
     }
 
     @Test

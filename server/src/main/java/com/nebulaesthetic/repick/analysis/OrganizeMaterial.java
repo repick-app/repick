@@ -47,6 +47,16 @@ class OrganizeMaterial {
     }
 
     void run(JobQueue.Job job, String owner) {
+        try {
+            organize(job, owner);
+        } catch (RuntimeException e) {
+            // 예상하지 못한 오류로 작업이 running에 남아 임대가 끝날 때마다 다시 호출되지 않게 끝낸다.
+            log.error("analysis A failed unexpectedly", e);
+            queue.fail(job, owner, STAGE, ClaudeGateway.ErrorClass.PERMANENT.code, "unexpected: " + e.getMessage());
+        }
+    }
+
+    private void organize(JobQueue.Job job, String owner) {
         AnalysisInput.Prepared prepared;
         try {
             var found = input.prepare(job.materialId());
@@ -66,7 +76,7 @@ class OrganizeMaterial {
         try {
             extraction = gateway.extract(request);
         } catch (ClaudeGateway.GatewayException e) {
-            record(job, prepared, startedAt, e.partial, outcome(e.errorClass));
+            record(job, prepared, startedAt, e.partial, e.errorClass.outcome);
             fail(job, owner, e.errorClass, e.getMessage());
             return;
         }
@@ -74,7 +84,7 @@ class OrganizeMaterial {
         try {
             output = OrganizeOutput.parse(extraction.json());
         } catch (OrganizeOutput.Invalid e) {
-            record(job, prepared, startedAt, extraction, "schema_violation");
+            record(job, prepared, startedAt, extraction, ClaudeGateway.ErrorClass.SCHEMA_VIOLATION.outcome);
             fail(job, owner, ClaudeGateway.ErrorClass.SCHEMA_VIOLATION, e.getMessage());
             return;
         }
@@ -83,27 +93,25 @@ class OrganizeMaterial {
         log.info("analysis A finished: {}", applied);
     }
 
-    /** 일시적 오류는 지수 백오프로 다시 시도하고, 횟수를 넘거나 다른 오류면 problem(failed)이 된다. */
+    /**
+     * 일시적 오류는 지수 백오프로 다시 시도하고(설정 횟수까지), 스키마 위반은 한 번 더 시도한다.
+     * 그 밖의 오류나 횟수를 넘으면 problem(failed)이 된다. 이전 적용 결과는 남는다.
+     */
     private void fail(JobQueue.Job job, String owner, ClaudeGateway.ErrorClass errorClass, String message) {
-        var cls = errorClass.name().toLowerCase();
-        if (errorClass == ClaudeGateway.ErrorClass.TRANSIENT && job.attempts() <= props.maxRetries()) {
+        var retries = switch (errorClass) {
+            case TRANSIENT -> props.maxRetries();
+            case SCHEMA_VIOLATION -> 1; // ‘반복’ 스키마 위반만 실패로 본다.
+            default -> 0;
+        };
+        if (job.attempts() <= retries) {
             var delay = props.retryBaseDelay().multipliedBy(1L << (job.attempts() - 1));
-            queue.retryLater(job, owner, clock.instant().plus(delay), STAGE, cls, message);
+            queue.retryLater(job, owner, clock.instant().plus(delay), STAGE, errorClass.code, message);
             log.warn("analysis A attempt failed, retrying in {}: {}", delay, message);
         } else {
             // shortcut: 예산 소진도 지금은 실패로 둔다. 기다렸다가 이어 가는 waiting_budget은 #52에서 붙인다.
-            queue.fail(job, owner, STAGE, cls, message);
-            log.warn("analysis A failed ({}): {}", cls, message);
+            queue.fail(job, owner, STAGE, errorClass.code, message);
+            log.warn("analysis A failed ({}): {}", errorClass.code, message);
         }
-    }
-
-    private static String outcome(ClaudeGateway.ErrorClass errorClass) {
-        return switch (errorClass) {
-            case TRANSIENT -> "transient_error";
-            case PERMANENT -> "permanent_error";
-            case BUDGET_EXHAUSTED -> "budget_exhausted";
-            case SCHEMA_VIOLATION -> "schema_violation";
-        };
     }
 
     /** 모델 호출마다 분석 실행 기록 한 행 */

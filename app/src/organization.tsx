@@ -49,9 +49,18 @@ export function OrganizationView({ organization }: { organization: Organization 
       {items.map((item) => (
         <View key={item.id} style={styles.item}>
           <View style={styles.row}>
-            <Text style={styles.itemName}>{item.name?.value || '이름을 확인하지 못한 대상'}</Text>
+            <Text style={styles.itemName}>
+              {item.name?.value || '이름을 확인하지 못한 대상'}
+              {item.identityUnit ? ` · ${item.identityUnit.value}` : ''}
+            </Text>
             <Text style={styles.status}>{STATUS[item.status]}</Text>
           </View>
+          {item.name && (
+            <Text style={styles.basis}>
+              이름 {BASIS[item.name.basis]}
+              {item.identityUnit ? ` · 구분 ${BASIS[item.identityUnit.basis]}` : ''}
+            </Text>
+          )}
           {item.reason ? <Text style={styles.reason}>{item.reason}</Text> : null}
           {[...item.classifications, ...item.attributes].map((v) => (
             <View key={`${v.key}:${v.value}`} style={styles.row}>

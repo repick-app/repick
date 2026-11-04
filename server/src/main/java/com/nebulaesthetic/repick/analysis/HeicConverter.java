@@ -41,7 +41,7 @@ class HeicConverter {
                             in.toString(), "--out", out.toString());
                     default -> null;
                 };
-                if (args != null && run(args) && Files.size(out) > 0) return Files.readAllBytes(out);
+                if (args != null && run(args) && Files.exists(out) && Files.size(out) > 0) return Files.readAllBytes(out);
             }
             throw new Unavailable("no HEIC converter available among " + commands);
         } catch (IOException e) {

@@ -7,7 +7,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,7 +19,8 @@ import static com.nebulaesthetic.repick.analysis.OrganizeOutput.nonNull;
 
 /**
  * 분석 결과를 적용한다. 작업 행을 잠근 트랜잭션에서 상태가 아직 running이고 임대 소유자가 자신일 때만 커밋한다.
- * 이전 AI 값은 superseded로 남기고, 사용자가 고친 값(basis = user)은 그대로 둔다.
+ * 자료 전체 값은 이전 AI 값을 superseded로 남기고 사용자 값(basis = user)은 그대로 둔다.
+ * 항목은 지우고 새로 만들어, 항목에 딸린 값은 사용자 값까지 함께 지워진다(아직 사용자 수정이 없다 — #56에서 항목을 이어 붙인다).
  */
 @Component
 class ResultApplier {
@@ -126,7 +129,7 @@ class ResultApplier {
     private final class Values {
         private final JobQueue.Job job;
         private final Timestamp now;
-        private final java.util.Set<String> seen = new java.util.HashSet<>();
+        private final Set<String> seen = new HashSet<>();
 
         Values(JobQueue.Job job, Timestamp now) {
             this.job = job;

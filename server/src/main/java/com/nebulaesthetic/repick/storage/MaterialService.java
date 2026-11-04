@@ -253,11 +253,16 @@ public class MaterialService {
 
     /** ‘다시 시도’: 정리 작업을 새로 등록한다. 이전 적용 결과는 새 결과가 적용될 때까지 그대로 보인다. */
     public void reorganize(CurrentAccount account, UUID id) {
-        get(account, id); // 계정 범위 확인
-        if (analysis.processing(id).state().equals("processing")) {
-            throw new ApiException(HttpStatus.CONFLICT, "material_processing");
-        }
-        jobs.enqueueOrganize(account.id(), id);
+        tx.executeWithoutResult(status -> {
+            // 자료 행을 잠가 동시에 누른 ‘다시 시도’가 작업을 두 번 등록하지 않게 한다.
+            var found = db.sql("select id from materials where account_id = :account and id = :id for update")
+                    .param("account", account.id()).param("id", id).query(UUID.class).optional();
+            if (found.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "material_not_found");
+            if (analysis.processing(id).state().equals("processing")) {
+                throw new ApiException(HttpStatus.CONFLICT, "material_processing");
+            }
+            jobs.enqueueOrganize(account.id(), id);
+        });
     }
 
     /** 원본 파일. 계정 범위 밖이거나 파일이 없는 자료(링크)는 404다. */

@@ -128,6 +128,12 @@ public abstract class S1Test {
             script.add(request -> canned(json));
         }
 
+        public void thenThrow(RuntimeException error) {
+            script.add(request -> {
+                throw error;
+            });
+        }
+
         public void thenFail(ErrorClass errorClass) {
             script.add(request -> {
                 throw new GatewayException(errorClass, "scripted " + errorClass);

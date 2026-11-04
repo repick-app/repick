@@ -20,7 +20,21 @@ public interface ClaudeGateway {
     record Extraction(String json, long inputTokens, long outputTokens, BigDecimal costUsd, boolean canned) {
     }
 
-    enum ErrorClass { TRANSIENT, PERMANENT, BUDGET_EXHAUSTED, SCHEMA_VIOLATION }
+    /** `code`는 jobs.error_class, `outcome`은 analysis_runs.outcome 값이다. */
+    enum ErrorClass {
+        TRANSIENT("transient", "transient_error"),
+        PERMANENT("permanent", "permanent_error"),
+        BUDGET_EXHAUSTED("budget_exhausted", "budget_exhausted"),
+        SCHEMA_VIOLATION("schema_violation", "schema_violation");
+
+        public final String code;
+        public final String outcome;
+
+        ErrorClass(String code, String outcome) {
+            this.code = code;
+            this.outcome = outcome;
+        }
+    }
 
     /** 오류 분류와, 응답을 받은 뒤 실패했으면 그때까지의 사용량 */
     class GatewayException extends RuntimeException {

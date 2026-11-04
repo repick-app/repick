@@ -1,5 +1,7 @@
 package com.nebulaesthetic.repick.analysis;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -13,7 +15,7 @@ import java.util.UUID;
 @Component
 public class JobQueue {
 
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(JobQueue.class);
+    private static final Logger log = LoggerFactory.getLogger(JobQueue.class);
 
     private final JdbcClient db;
     private final Clock clock;
