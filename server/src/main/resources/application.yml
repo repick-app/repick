@@ -18,3 +18,6 @@ repick:
     session-ttl: 90d
     # 로컬 개발용 값. 배포 환경에서는 REPICK_AUTH_CODE_HASH_SECRET로 바꾼다.
     code-hash-secret: ${REPICK_AUTH_CODE_HASH_SECRET:local-dev-only-secret}
+  storage:
+    # 원본 저장소(로컬 디스크) 위치
+    originals-dir: ${REPICK_ORIGINALS_DIR:./data/originals}

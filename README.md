@@ -38,7 +38,7 @@ repick은 분야와 관계없이 여러 곳에서 발견한 취향과 관심 정
    ./gradlew bootRun
    ```
 
-   서버는 `http://localhost:8080`에서 뜬다. 인증 코드 유효 시간·시도 횟수·재발송 간격·세션 수명은 `server/src/main/resources/application.yml`의 `repick.auth`에서 바꾼다.
+   서버는 `http://localhost:8080`에서 뜬다. 인증 코드 유효 시간·시도 횟수·재발송 간격·세션 수명은 `server/src/main/resources/application.yml`의 `repick.auth`에서 바꾼다. 업로드한 원본은 `server/data/originals`에 쌓인다(`REPICK_ORIGINALS_DIR`로 바꾼다).
 
 3. 앱을 개발 빌드로 실행한다.
 
