@@ -19,12 +19,14 @@ public class AnalysisWorker implements SmartLifecycle {
 
     private final JobQueue queue;
     private final OrganizeMaterial organize;
+    private final AiBudget budget;
     private final AnalysisProperties props;
     private ScheduledExecutorService executor;
 
-    AnalysisWorker(JobQueue queue, OrganizeMaterial organize, AnalysisProperties props) {
+    AnalysisWorker(JobQueue queue, OrganizeMaterial organize, AiBudget budget, AnalysisProperties props) {
         this.queue = queue;
         this.organize = organize;
+        this.budget = budget;
         this.props = props;
     }
 
@@ -36,6 +38,10 @@ public class AnalysisWorker implements SmartLifecycle {
         MDC.put("jobId", String.valueOf(job.id()));
         MDC.put("attempt", String.valueOf(job.attempts()));
         try {
+            if (budget.exhausted()) {
+                queue.waitBudget(job, owner, "A", "waiting for AI budget");
+                return true;
+            }
             // 임대 만료로 거듭 이어받은 작업이 끝없이 다시 호출되지 않게 시도 횟수에 상한을 둔다.
             if (job.attempts() > props.maxRetries() + 1) {
                 queue.fail(job, owner, "A", ClaudeGateway.ErrorClass.TRANSIENT.code, "too many attempts");
@@ -52,7 +58,15 @@ public class AnalysisWorker implements SmartLifecycle {
     @Override
     public void start() {
         if (props.threads() <= 0) return;
-        executor = Executors.newScheduledThreadPool(props.threads());
+        executor = Executors.newScheduledThreadPool(props.threads() + 1);
+        executor.scheduleWithFixedDelay(() -> {
+            try {
+                budget.checkAndResume();
+            } catch (Throwable e) {
+                log.error("AI budget check error", e);
+            }
+        }, props.costCap().checkInterval().toMillis(), props.costCap().checkInterval().toMillis(),
+                TimeUnit.MILLISECONDS);
         for (int i = 0; i < props.threads(); i++) {
             var owner = "worker-" + UUID.randomUUID();
             executor.scheduleWithFixedDelay(() -> {

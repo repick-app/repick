@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -72,6 +73,49 @@ public class JobQueue {
                         """)
                 .param("runAfter", Timestamp.from(runAfter)).param("stage", stage).param("class", errorClass)
                 .param("message", message).param("id", job.id()).param("owner", owner).update() == 1;
+    }
+
+    /**
+     * AI 예산이 다해 작업을 기다리게 한다. 실패가 아니므로 이번 시도는 시도 횟수에 세지 않는다.
+     * 재개는 {@link #resumeWaitingBudget()}가 한다.
+     */
+    boolean waitBudget(Job job, String owner, String stage, String message) {
+        return db.sql("""
+                        update jobs set status = 'waiting_budget', attempts = attempts - 1, lease_owner = null,
+                                        lease_expires_at = null, error_stage = :stage, error_class = 'budget_exhausted',
+                                        error_message = :message
+                        where id = :id and status = 'running' and lease_owner = :owner
+                        """)
+                .param("stage", stage).param("message", message).param("id", job.id()).param("owner", owner)
+                .update() == 1;
+    }
+
+    /** 예산을 기다리는 작업이 하나라도 있으면 새 작업도 모델을 부르지 않고 기다린다. */
+    boolean waitingBudget() {
+        return db.sql("select exists (select 1 from jobs where status = 'waiting_budget')")
+                .query(Boolean.class).single();
+    }
+
+    /**
+     * 예산을 기다리던 작업을 등록 순서대로 다시 실행 대기로 돌린다(동시 실행은 작업 스레드 수가 정한다).
+     * 그 사이 지워진 자료·활성이 아닌 계정의 작업은 취소한다. 다시 돌린 작업 수를 돌려준다.
+     */
+    @Transactional
+    public int resumeWaitingBudget() {
+        var now = Timestamp.from(clock.instant());
+        db.sql("""
+                        update jobs j set status = 'cancelled', finished_at = :now
+                        where j.status = 'waiting_budget'
+                          and (not exists (select 1 from materials m where m.id = j.material_id)
+                               or not exists (select 1 from accounts a where a.id = j.account_id and a.status = 'active'))
+                        """)
+                .param("now", now).update();
+        // 실행 순서(run_after, id)가 등록 순서를 따르도록 지난 run_after는 그대로 둔다.
+        return db.sql("""
+                        update jobs set status = 'queued', run_after = least(run_after, :now)
+                        where status = 'waiting_budget'
+                        """)
+                .param("now", now).update();
     }
 
     boolean fail(Job job, String owner, String stage, String errorClass, String message) {
