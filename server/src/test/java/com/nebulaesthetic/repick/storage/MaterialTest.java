@@ -157,6 +157,22 @@ class MaterialTest extends S1Test {
     }
 
     @Test
+    void anotherAccountsIdIsRejectedAsTakenEvenWhenThisAccountIsFull() {
+        var owner = login();
+        var full = login();
+        var id = UUID.randomUUID();
+        upload(owner, id, "2026-11-03T01:00:00Z", "내 메모");
+        var half = "가".repeat(ACCOUNT_QUOTA_BYTES / 3 / 2);
+        upload(full, UUID.randomUUID(), "2026-11-03T01:00:00Z", half);
+        upload(full, UUID.randomUUID(), "2026-11-03T02:00:00Z", half);
+
+        var res = upload(full, id, "2026-11-03T03:00:00Z", "가로채기");
+
+        assertThat(res.getStatusCode().value()).isEqualTo(409);
+        assertThat(res.getBody()).containsEntry("error", "material_id_taken");
+    }
+
+    @Test
     void blankTextIsRejected() {
         var res = upload(login(), UUID.randomUUID(), "2026-11-03T01:00:00Z", "  ");
 
