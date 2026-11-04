@@ -64,9 +64,16 @@ class AnthropicClaudeGateway implements ClaudeGateway {
                         .build())
                 .addUserMessageOfContentBlockParams(blocks)
                 .build();
+        AnthropicClient anthropic;
+        try {
+            anthropic = client.get();
+        } catch (RuntimeException e) {
+            // 자격 증명이 없는 등 설정 문제는 다시 시도해도 같다.
+            throw new GatewayException(ErrorClass.PERMANENT, "Claude client unavailable: " + e.getMessage(), null, e);
+        }
         Message message;
         try {
-            message = client.get().messages().create(params);
+            message = anthropic.messages().create(params);
         } catch (RateLimitException | InternalServerException | AnthropicIoException e) {
             throw new GatewayException(ErrorClass.TRANSIENT, e.getMessage(), null, e);
         } catch (AnthropicServiceException e) {
