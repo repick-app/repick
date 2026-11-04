@@ -10,6 +10,7 @@ import org.springframework.util.LinkedMultiValueMap;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -359,7 +360,7 @@ class MaterialTest extends S1Test {
                 "savedAt", "2026-11-03T01:00:00Z", "url", "https://example.com");
         for (var extra : List.of(Map.of("capturedAt", "2026-11-02T09:30:00Z"), Map.of("captureLat", "33.4"),
                 Map.of("captureLng", "126.3"), Map.of("locationEnabled", "false"))) {
-            var fields = new java.util.HashMap<String, Object>(link);
+            var fields = new HashMap<String, Object>(link);
             fields.putAll(extra);
 
             var res = uploadForm(token, UUID.randomUUID(), fields);

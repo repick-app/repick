@@ -73,8 +73,9 @@ export default function Camera() {
           <Pressable
             style={styles.secondary}
             onPress={() => {
-              // 아직 물어볼 수 있으면 권한을 다시 묻고, 아니면 촬영 화면으로 돌아간다.
-              if (!permission.granted && permission.canAskAgain) void requestPermission();
+              // 권한이 없으면 다시 묻고, 더 물을 수 없으면 설정으로 보낸다. 권한이 있으면 촬영 화면으로 돌아간다.
+              if (!permission.granted && !permission.canAskAgain) return void Linking.openSettings();
+              if (!permission.granted) void requestPermission();
               retake();
             }}
             accessibilityRole="button"
