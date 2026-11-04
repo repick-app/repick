@@ -81,6 +81,21 @@ export function OfflineBanner() {
   );
 }
 
+/** AI 사용 한도로 정리를 기다리는 자료가 있을 때의 띠. 실패가 아니라 자동으로 이어 간다. */
+export function BudgetBanner({ cards }: { cards: Card[] }) {
+  if (!cards.some((card) => card.badge === PROCESSING_BADGE.waiting_budget)) return null;
+  return <WaitingBudgetBand />;
+}
+
+export function WaitingBudgetBand() {
+  return (
+    <View style={styles.banner} accessibilityLiveRegion="polite">
+      <Ionicons name="hourglass-outline" size={16} color={colors.text} />
+      <Text style={styles.bannerText}>정리를 잠시 기다리고 있어요. 저장은 그대로이고, 곧 이어서 정리해요.</Text>
+    </View>
+  );
+}
+
 /** 검색 자리. 오프라인에서는 흐리게 두고 이유를 보여 준다. */
 export function SearchBar() {
   const online = useOnline();

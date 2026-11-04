@@ -5,6 +5,7 @@ import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { Detail } from '../../core/store';
+import { WaitingBudgetBand } from '../../materials';
 import { OrganizationView } from '../../organization';
 import { colors } from '../../ui';
 
@@ -104,6 +105,7 @@ export default function MaterialDetail() {
               </View>
             )}
             {detail.processing === 'processing' && <Text style={styles.notice}>저장됨 · 정리 중</Text>}
+            {detail.processing === 'waiting_budget' && <WaitingBudgetBand />}
             {detail.image && (
               <Image source={detail.image} style={styles.image} resizeMode="contain" accessibilityLabel="저장한 사진" />
             )}
