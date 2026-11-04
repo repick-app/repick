@@ -184,6 +184,14 @@ export function createStore({
   let sendAgain = false;
   // 기다리던 자료를 다시 보내기 시작할 때 알림을 한 번만 띄운다. 대기 자료가 모두 비면 다시 켠다.
   let resumeNoticeShown = false;
+  // 마지막으로 받은 서버 목록. 목록을 못 받을 때(오프라인 등) 대신 보여 주며, 그 뒤 서버 보관이 확인된 자료도 앞에 붙인다.
+  let lastServerList: { accountId: string | null; materials: ServerMaterial[] } = { accountId: null, materials: [] };
+  // 서버 보관이 확인된 순서. 조회를 시작한 뒤 보낸 자료는 그 조회 결과에 없으니 합쳐서 남긴다.
+  let sentCount = 0;
+  const sentOrder = new Map<string, number>();
+  // 목록 조회 순번. 더 나중에 시작한 조회 결과가 이미 반영됐으면 늦게 온 응답은 버린다.
+  let listRequests = 0;
+  let appliedListRequest = 0;
 
   const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });
   const setState = (id: string, state: TransferState, reason: WaitReason | null = null) =>
@@ -294,8 +302,10 @@ export function createStore({
       }
       const result = await upload(row, session.token);
       if (result === 'saved') {
+        const snapshot = await localSnapshot(row);
         await setState(row.id, 'server_saved');
         await files.remove(row.original_path);
+        rememberSent(session.accountId, row, snapshot);
       } else if (result === 'failed') {
         await setState(row.id, 'device_saved', 'failed_retryable');
       } else {
@@ -343,6 +353,27 @@ export function createStore({
         if (old.thumbnail) await files.remove(old.thumbnail);
       }
     }
+  }
+
+  /** 서버 목록과 같은 미리보기 규칙: 텍스트는 앞 200자, 링크는 URL, 사진은 없음 */
+  const previewOf = (snapshot: Snapshot | null) =>
+    (snapshot?.kind === 'text' ? snapshot.text : snapshot?.kind === 'link' ? snapshot.url : undefined)?.slice(0, 200);
+
+  function rememberSent(accountId: string, row: Row, snapshot: Snapshot | null) {
+    sentOrder.set(row.id, ++sentCount);
+    if (lastServerList.accountId !== accountId) lastServerList = { accountId, materials: [] };
+    if (lastServerList.materials.some((m) => m.id === row.id)) return;
+    lastServerList.materials = [
+      {
+        id: row.id,
+        kind: row.kind,
+        savedAt: row.saved_at,
+        preview: previewOf(snapshot),
+        hasThumbnail: false,
+        processing: 'organizing',
+      },
+      ...lastServerList.materials,
+    ];
   }
 
   const serverImage = (id: string, which: 'original' | 'thumbnail', token: string): ImageRef => ({
@@ -551,15 +582,28 @@ export function createStore({
       void store.sendPending();
     },
 
+    /** 서버 보관함 목록. 받지 못하면 마지막 목록(그 뒤 보낸 자료 포함)을 돌려준다. */
     async serverList(): Promise<ServerMaterial[]> {
       const session = await auth.current();
       if (!session) return [];
-      const { data } = await api.GET('/api/materials', { headers: authHeader(session.token) });
-      if (!data) throw new Error('material list unavailable');
-      return data.materials.map((m) => ({
+      const startedAt = sentCount;
+      const request = ++listRequests;
+      const { data } = await api
+        .GET('/api/materials', { headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      const cached = lastServerList.accountId === session.accountId ? lastServerList.materials : [];
+      if (!data || request < appliedListRequest) return [...cached];
+      appliedListRequest = request;
+      const fetched = data.materials.map((m) => ({
         ...m,
         thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', session.token) : undefined,
       }));
+      const ids = new Set(fetched.map((m) => m.id));
+      // 이 조회 전에 보낸 자료가 서버 목록에 나타났으면 더 기억할 필요가 없다.
+      for (const id of ids) if ((sentOrder.get(id) ?? 0) <= startedAt) sentOrder.delete(id);
+      const sentDuringFetch = cached.filter((m) => !ids.has(m.id) && (sentOrder.get(m.id) ?? 0) > startedAt);
+      lastServerList = { accountId: session.accountId, materials: [...sentDuringFetch, ...fetched] };
+      return [...lastServerList.materials];
     },
 
     /**

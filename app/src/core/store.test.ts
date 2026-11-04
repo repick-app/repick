@@ -75,6 +75,7 @@ function fakeServer() {
   let wifi = true;
   let full = false;
   let maxOriginalBytes = 30 * 1024 * 1024;
+  let listGate: Promise<void> | null = null;
   const fetch = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
     const url = new URL(req.url);
@@ -139,6 +140,9 @@ function fakeServer() {
     }
     if (url.pathname === '/api/storage/limits') return json(200, { maxOriginalBytes });
     if (url.pathname === '/api/materials') {
+      // 목록을 계산한 뒤 응답만 늦춘다(조회 도중 다른 일이 끝나는 경우).
+      const gate = listGate;
+      listGate = null; // 다음 요청 하나만 붙잡는다
       const materials = [...saved.entries()]
         .filter(([, m]) => m.accountId === accountId)
         .map(([mid, m]) => ({
@@ -149,6 +153,7 @@ function fakeServer() {
           hasThumbnail: !!m.file,
           processing: 'organizing',
         }));
+      if (gate) await gate;
       return json(200, { materials });
     }
     return json(404, {});
@@ -165,6 +170,12 @@ function fakeServer() {
     reject: (id: string) => rejected.add(id),
     loseResponse: (id: string) => loseResponseFor.add(id),
     setMaxOriginalBytes: (bytes: number) => (maxOriginalBytes = bytes),
+    /** 다음 목록 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
+    holdList: () => {
+      let release = () => {};
+      listGate = new Promise((resolve) => (release = resolve));
+      return release;
+    },
   };
 }
 
@@ -602,6 +613,12 @@ test('links are saved with an optional memo and must be web addresses', async ()
     memo: '주말에 가 보기',
   });
   await expect(store.save({ kind: 'link', url: 'javascript:alert(1)' })).rejects.toMatchObject({ reason: 'invalid' });
+
+  const long = `https://example.com/${'a'.repeat(300)}`;
+  const longLink = await store.save({ kind: 'link', url: long });
+  await store.sendPending();
+  server.setOnline(false);
+  expect((await store.serverList()).find((m) => m.id === longLink.id)?.preview).toBe(long.slice(0, 200));
 });
 
 test('photo cards and details use the device copy, then the server original and thumbnail with the session', async () => {
@@ -704,4 +721,88 @@ test('links with non-ASCII paths are accepted like the server does', async () =>
 
   await expect(store.save({ kind: 'link', url: 'https://ko.wikipedia.org/wiki/제주' })).resolves.toHaveProperty('id');
   await expect(store.save({ kind: 'link', url: 'https://example.com/a b' })).rejects.toMatchObject({ reason: 'invalid' });
+});
+
+test('a material that just reached the server stays listed when the next list fetch fails', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const before = await store.save(text('먼저 보낸 메모'));
+  await store.sendPending();
+  expect((await store.serverList()).map((m) => m.id)).toEqual([before.id]);
+
+  const { id } = await store.save(text('방금 보낸 메모'));
+  await store.sendPending();
+  server.setOnline(false);
+
+  expect(await store.pending()).toEqual([]);
+  expect(await store.serverList()).toMatchObject([
+    { id, kind: 'text', preview: '방금 보낸 메모', processing: 'organizing' },
+    { id: before.id },
+  ]);
+});
+
+test('the fallback list never shows a previous account\'s materials', async () => {
+  const server = fakeServer();
+  const files = memoryFiles();
+  let accountId = 'a1';
+  const store = createStore({
+    files: files.files,
+    sql: nodeSql(),
+    api: server.api,
+    auth: { current: async () => ({ token: `token-${accountId}`, accountId }) },
+    network: server.network,
+    baseUrl: 'http://repick.test',
+  });
+  await store.init();
+  await store.save(text('a1의 메모'));
+  await store.sendPending();
+  expect(await store.serverList()).toHaveLength(1);
+
+  accountId = 'b2';
+  server.setOnline(false);
+
+  expect(await store.serverList()).toEqual([]);
+});
+
+test('a list fetched before an upload finished does not drop the newly sent material', async () => {
+  const { store, server } = setup();
+  await store.init();
+  server.setOnline(false);
+  const { id } = await store.save(text('조회 도중 보낸 메모'));
+  await store.sendPending();
+  server.setOnline(true);
+
+  const release = server.holdList();
+  const listing = store.serverList(); // 보내기 전 상태의 목록
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await store.sendPending();
+  release();
+  await listing;
+  server.setOnline(false);
+
+  const list = await store.serverList();
+  expect(list.map((m) => m.id)).toEqual([id]);
+  expect(list[0].preview).toBe('조회 도중 보낸 메모');
+  list.pop();
+  expect(await store.serverList()).toHaveLength(1);
+});
+
+test('a stale list response that arrives late does not overwrite a newer one', async () => {
+  const { store, server } = setup();
+  await store.init();
+  server.setOnline(false);
+  const { id } = await store.save(text('나중 목록에만 있는 메모'));
+  await store.sendPending();
+  server.setOnline(true);
+
+  const releaseOlder = server.holdList();
+  const older = store.serverList(); // 보내기 전 상태로 계산되고 응답이 늦는다
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await store.sendPending();
+  expect((await store.serverList()).map((m) => m.id)).toEqual([id]); // 더 새 목록이 먼저 도착
+  releaseOlder();
+  await older;
+  server.setOnline(false);
+
+  expect((await store.serverList()).map((m) => m.id)).toEqual([id]);
 });

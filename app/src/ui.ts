@@ -6,6 +6,7 @@ export const colors = {
   text: '#1A1A1A',
   muted: '#6B6B6B',
   primary: '#1F3FD8',
+  primarySoft: '#E8ECFC',
   danger: '#C62828',
   notice: '#FFF4D6',
 };
