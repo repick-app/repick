@@ -19,14 +19,16 @@ export type SharePlan = { materials: NewMaterial[]; refused: number };
  */
 export function planShare(shared: Shared): SharePlan {
   const files = shared.files ?? [];
-  if (files.length > 0) {
-    const images = files.filter((f) => EXTENSIONS[f.mimeType]);
+  const images = files.filter((f) => EXTENSIONS[f.mimeType]);
+  // 저장할 수 없는 파일만 왔으면 세어 두고, 함께 온 링크·글이 있으면 그것만 저장한다.
+  const refused = files.length - images.length;
+  if (images.length > 0) {
     const url = shared.webUrl ?? undefined;
     const trimmed = shared.text?.trim();
     // 글이 받은 링크 그 자체면 같은 것을 두 번 보관하지 않는다.
     const text = trimmed && trimmed !== url ? trimmed : undefined;
     return {
-      refused: files.length - images.length,
+      refused,
       materials: images.map((f) => ({
         kind: 'image' as const,
         inputPath: 'share_in' as const,
@@ -41,8 +43,8 @@ export function planShare(shared: Shared): SharePlan {
   }
   // 라이브러리는 글 속에 URL만 있어도 weburl로 보낸다. 링크 그 자체일 때만 링크 자료로 받는다.
   if (shared.type === 'weburl' && shared.webUrl && (!shared.text || shared.text.trim() === shared.webUrl)) {
-    return { refused: 0, materials: [{ kind: 'link', url: shared.webUrl, inputPath: 'share_in' }] };
+    return { refused, materials: [{ kind: 'link', url: shared.webUrl, inputPath: 'share_in' }] };
   }
   const text = shared.text?.trim();
-  return text ? { refused: 0, materials: [{ kind: 'text', text, inputPath: 'share_in' }] } : { refused: 0, materials: [] };
+  return { refused, materials: text ? [{ kind: 'text', text, inputPath: 'share_in' }] : [] };
 }

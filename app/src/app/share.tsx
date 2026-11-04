@@ -109,7 +109,7 @@ export default function Share() {
 
         {state === 'saved' ? (
           <View style={styles.done} accessibilityLiveRegion="polite">
-            <Text style={styles.doneText}>{tooLarge === plan.materials.length ? '저장하지 못했어요' : '저장했어요'}</Text>
+            <Text style={styles.doneText}>{tooLarge > 0 && tooLarge === plan.materials.length ? '저장하지 못했어요' : '저장했어요'}</Text>
             {tooLarge > 0 && <Text style={styles.muted}>너무 큰 사진 {tooLarge}장은 저장하지 않았어요.</Text>}
             {!online && <Text style={styles.muted}>다음에 repick을 열었을 때 연결되어 있으면 보내요.</Text>}
             <Pressable onPress={openApp} accessibilityRole="button" hitSlop={8}>

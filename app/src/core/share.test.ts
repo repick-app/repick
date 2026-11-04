@@ -73,3 +73,10 @@ test('text with words around a link stays text even when the library marks it as
     refused: 0,
   });
 });
+
+test('text that comes with only unsupported files is still saved and the files are counted', () => {
+  expect(planShare({ type: 'file', files: [video], text: '애월 영상 메모', webUrl: null })).toEqual({
+    materials: [{ kind: 'text', text: '애월 영상 메모', inputPath: 'share_in' }],
+    refused: 1,
+  });
+});
