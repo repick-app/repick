@@ -51,7 +51,7 @@ class MaterialController {
                         @RequestParam(required = false) String locationEnabled) throws IOException {
         materials.upload(account, new MaterialService.NewMaterial(id, kind, inputPath, parse(savedAt), text, url,
                 blankToNull(memo), bytes(file), bytes(preview), parse(capturedAt), number(captureLat),
-                number(captureLng), locationEnabled == null ? null : "true".equals(locationEnabled)));
+                number(captureLng), flag(locationEnabled)));
         return new UploadResult(id, "server_saved");
     }
 
@@ -85,6 +85,13 @@ class MaterialController {
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
+    }
+
+    /** 없으면 null, `true`/`false`만 받는다. 다른 값은 계약 오류로 알린다. */
+    private static Boolean flag(String value) {
+        if (value == null) return null;
+        if (value.equals("true") || value.equals("false")) return Boolean.valueOf(value);
+        throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
     }
 
     private static Double number(String value) {

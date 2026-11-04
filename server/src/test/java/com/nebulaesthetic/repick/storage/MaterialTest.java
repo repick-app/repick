@@ -374,6 +374,14 @@ class MaterialTest extends S1Test {
     }
 
     @Test
+    void locationEnabledMustBeTrueOrFalse() throws IOException {
+        var res = uploadImage(login(), UUID.randomUUID(), ImagesTest.png(4, 4), Map.of("locationEnabled", "yes"));
+
+        assertThat(res.getStatusCode().value()).isEqualTo(400);
+        assertThat(res.getBody()).containsEntry("error", "material_invalid");
+    }
+
+    @Test
     void downloadsTellBrowsersNotToSniffTheContentType() throws IOException {
         var token = login();
         var id = UUID.randomUUID();
