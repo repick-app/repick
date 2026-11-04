@@ -80,3 +80,10 @@ test('text that comes with only unsupported files is still saved and the files a
     refused: 1,
   });
 });
+
+test('a link that comes with only unsupported files is still saved as a link', () => {
+  expect(planShare({ type: 'file', files: [video], text: null, webUrl: 'https://x.com/a' })).toEqual({
+    materials: [{ kind: 'link', url: 'https://x.com/a', inputPath: 'share_in' }],
+    refused: 1,
+  });
+});

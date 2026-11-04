@@ -20,7 +20,6 @@ export type SharePlan = { materials: NewMaterial[]; refused: number };
 export function planShare(shared: Shared): SharePlan {
   const files = shared.files ?? [];
   const images = files.filter((f) => EXTENSIONS[f.mimeType]);
-  // 저장할 수 없는 파일만 왔으면 세어 두고, 함께 온 링크·글이 있으면 그것만 저장한다.
   const refused = files.length - images.length;
   if (images.length > 0) {
     const url = shared.webUrl ?? undefined;
@@ -41,8 +40,9 @@ export function planShare(shared: Shared): SharePlan {
       })),
     };
   }
-  // 라이브러리는 글 속에 URL만 있어도 weburl로 보낸다. 링크 그 자체일 때만 링크 자료로 받는다.
-  if (shared.type === 'weburl' && shared.webUrl && (!shared.text || shared.text.trim() === shared.webUrl)) {
+  // 사진이 없으면 저장할 수 없는 파일은 세어 두고, 함께 온 링크·글만 저장한다.
+  // 라이브러리는 글 속에 URL만 있어도 webUrl을 채운다. 링크 그 자체일 때만 링크 자료로 받는다.
+  if (shared.webUrl && (!shared.text || shared.text.trim() === shared.webUrl)) {
     return { refused, materials: [{ kind: 'link', url: shared.webUrl, inputPath: 'share_in' }] };
   }
   const text = shared.text?.trim();
