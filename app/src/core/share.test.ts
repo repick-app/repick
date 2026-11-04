@@ -66,3 +66,10 @@ test('a shared link becomes a link material and shared text stays text even when
   expect(planShare({ type: 'text', files: null, text: '가 보기 https://x.example/a', webUrl: 'https://x.example/a' }))
     .toEqual({ materials: [{ kind: 'text', text: '가 보기 https://x.example/a', inputPath: 'share_in' }], refused: 0 });
 });
+
+test('text with words around a link stays text even when the library marks it as a web URL', () => {
+  expect(planShare({ type: 'weburl', files: null, text: '가 보기 https://x.com/a', webUrl: 'https://x.com/a' })).toEqual({
+    materials: [{ kind: 'text', text: '가 보기 https://x.com/a', inputPath: 'share_in' }],
+    refused: 0,
+  });
+});

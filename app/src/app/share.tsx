@@ -5,6 +5,7 @@ import { BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
 import { planShare } from '../core/share';
+import { SaveError } from '../core/store';
 import { useOnline } from '../materials';
 import { colors } from '../ui';
 
@@ -20,10 +21,27 @@ export default function Share() {
   const online = useOnline();
   const [state, setState] = useState<'ready' | 'saving' | 'saved' | 'failed'>('ready');
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // 다시 시도할 때 이미 저장한 자료를 또 저장하지 않도록 저장한 수를 기억한다.
-  const savedCount = useRef(0);
+  // 다시 시도할 때 이미 처리한 자료를 또 저장하지 않도록 처리한 수를 기억한다.
+  const doneCount = useRef(0);
+  const [tooLarge, setTooLarge] = useState(0);
 
   useEffect(() => () => clearTimeout(closeTimer.current), []);
+
+  // 새 공유가 들어오면 처음부터 다시 받는다.
+  useEffect(() => {
+    doneCount.current = 0;
+    setTooLarge(0);
+    setState('ready');
+  }, [plan]);
+
+  // Android 뒤로 가기도 '닫기'와 같이 받은 공유를 비우고 원래 앱으로 돌아간다.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      close();
+      return true;
+    });
+    return () => sub.remove();
+  });
 
   function close() {
     resetShareIntent();
@@ -40,9 +58,15 @@ export default function Share() {
   async function save() {
     setState('saving');
     try {
-      for (const material of plan.materials.slice(savedCount.current)) {
-        await store.save(material);
-        savedCount.current += 1;
+      for (const material of plan.materials.slice(doneCount.current)) {
+        try {
+          await store.save(material);
+        } catch (e) {
+          // 너무 큰 사진은 다시 시도해도 안 되니 빼고 다음 것을 저장한다.
+          if (!(e instanceof SaveError && e.reason === 'too_large')) throw e;
+          setTooLarge((n) => n + 1);
+        }
+        doneCount.current += 1;
       }
       setState('saved');
       // 저장이 끝나면 원래 앱으로 돌아간다(Android). iOS는 이전 앱으로 돌아갈 방법이 없어 완료를 보여 준다.
@@ -85,7 +109,8 @@ export default function Share() {
 
         {state === 'saved' ? (
           <View style={styles.done} accessibilityLiveRegion="polite">
-            <Text style={styles.doneText}>저장했어요</Text>
+            <Text style={styles.doneText}>{tooLarge === plan.materials.length ? '저장하지 못했어요' : '저장했어요'}</Text>
+            {tooLarge > 0 && <Text style={styles.muted}>너무 큰 사진 {tooLarge}장은 저장하지 않았어요.</Text>}
             {!online && <Text style={styles.muted}>다음에 repick을 열었을 때 연결되어 있으면 보내요.</Text>}
             <Pressable onPress={openApp} accessibilityRole="button" hitSlop={8}>
               <Text style={styles.link}>repick 열기</Text>
