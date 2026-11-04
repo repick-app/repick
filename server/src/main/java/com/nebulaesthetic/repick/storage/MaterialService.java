@@ -68,7 +68,11 @@ public class MaterialService {
     public record Detail(UUID id, String kind, String inputPath, Instant savedAt, String text, String url,
                          String memo, String contentType, boolean hasThumbnail, Instant capturedAt,
                          boolean locationEnabled, String processing, Problem problem,
-                         AnalysisReader.Organization organization) {
+                         AnalysisReader.Organization organization, LinkContent link) {
+    }
+
+    /** 확보한 외부 내용. 확보를 시도하기 전이면 자료 상세에 없다(null). error: timeout·access_denied·too_large·unsupported_format */
+    public record LinkContent(String status, String error, String title) {
     }
 
     /** 정리 문제일 때 실패 단계와 오류 분류 */
@@ -77,7 +81,7 @@ public class MaterialService {
 
     private record DetailRow(UUID id, String kind, String inputPath, Instant savedAt, String text, String url,
                              String memo, String contentType, boolean hasThumbnail, Instant capturedAt,
-                             boolean locationEnabled) {
+                             boolean locationEnabled, String linkFetchStatus, String linkFetchError, String linkTitle) {
     }
 
     /** 원본·썸네일 내려받기 */
@@ -237,7 +241,8 @@ public class MaterialService {
     public Detail get(CurrentAccount account, UUID id) {
         var row = db.sql("""
                         select id, kind, input_path, saved_at, text_body as text, url, memo, content_type,
-                               thumbnail_key is not null as has_thumbnail, captured_at, location_enabled
+                               thumbnail_key is not null as has_thumbnail, captured_at, location_enabled,
+                               link_fetch_status, link_fetch_error, link_title
                         from materials where account_id = :account and id = :id
                         """)
                 .param("account", account.id()).param("id", id)
@@ -248,7 +253,9 @@ public class MaterialService {
                 ? new Problem(processing.errorStage(), processing.errorClass()) : null;
         return new Detail(row.id(), row.kind(), row.inputPath(), row.savedAt(), row.text(), row.url(), row.memo(),
                 row.contentType(), row.hasThumbnail(), row.capturedAt(), row.locationEnabled(), processing.state(),
-                problem, analysis.organization(account.id(), id));
+                problem, analysis.organization(account.id(), id),
+                row.linkFetchStatus() == null ? null
+                        : new LinkContent(row.linkFetchStatus(), row.linkFetchError(), row.linkTitle()));
     }
 
     /** ‘다시 시도’: 정리 작업을 새로 등록한다. 이전 적용 결과는 새 결과가 적용될 때까지 그대로 보인다. */

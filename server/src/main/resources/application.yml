@@ -47,3 +47,10 @@ repick:
     max-tokens: 16000
     # 서버가 못 읽는 원본(HEIC 등)을 분석 입력 JPEG로 바꿀 명령. 앞에서부터 있는 것을 쓴다.
     heic-commands: heif-convert,magick,sips
+  link:
+    # 링크 내용 확보 상한. 넘으면 시간초과·크기 초과로 남기고 URL만으로 정리한다.
+    timeout: 10s
+    max-page-bytes: 2MB
+    max-image-bytes: 5MB
+    # 사설·루프백·링크 로컬 주소 접근 허용(SSRF 방지를 위해 운영은 false)
+    allow-private-addresses: false

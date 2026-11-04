@@ -16,7 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /** 사진 형식 판별과 썸네일. 원본은 바꾸지 않는다. */
-final class Images {
+public final class Images {
 
     private static final int THUMBNAIL_EDGE = 480;
     /** 이보다 픽셀이 많은 사진은 썸네일을 만들지 않는다(약 2억 화소). */
@@ -27,7 +27,7 @@ final class Images {
     }
 
     /** 내용의 매직 바이트로 사진 형식을 정한다. 사진이 아니면(동영상·임의 파일) 비어 있다. */
-    static Optional<String> detectType(byte[] b) {
+    public static Optional<String> detectType(byte[] b) {
         if (startsWith(b, 0, 0xFF, 0xD8, 0xFF)) return Optional.of("image/jpeg");
         if (startsWith(b, 0, 0x89, 'P', 'N', 'G')) return Optional.of("image/png");
         if (startsWith(b, 0, 'G', 'I', 'F', '8')) return Optional.of("image/gif");

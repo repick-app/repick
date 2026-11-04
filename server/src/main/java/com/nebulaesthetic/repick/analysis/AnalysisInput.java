@@ -1,5 +1,6 @@
 package com.nebulaesthetic.repick.analysis;
 
+import com.nebulaesthetic.repick.storage.Images;
 import com.nebulaesthetic.repick.storage.OriginalStore;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -33,7 +34,8 @@ class AnalysisInput {
     }
 
     private record Row(String kind, String textBody, String url, String memo, String contentType, String originalKey,
-                       Instant capturedAt, Double captureLat, Double captureLng, boolean locationEnabled) {
+                       Instant capturedAt, Double captureLat, Double captureLng, boolean locationEnabled,
+                       String linkFetchStatus, String linkTitle, String linkBody, String linkImageKey) {
     }
 
     static class Unusable extends Exception {
@@ -46,7 +48,8 @@ class AnalysisInput {
     Optional<Prepared> prepare(UUID materialId) throws Unusable {
         var found = db.sql("""
                         select kind, text_body, url, memo, content_type, original_key, captured_at,
-                               capture_lat, capture_lng, location_enabled
+                               capture_lat, capture_lng, location_enabled,
+                               link_fetch_status, link_title, link_body, link_image_key
                         from materials where id = :id
                         """)
                 .param("id", materialId).query(Row.class).optional();
@@ -57,9 +60,25 @@ class AnalysisInput {
         List<ClaudeGateway.InputImage> images = List.of();
         switch (row.kind()) {
             case "text" -> text.append("자료 종류: 텍스트 메모\n\n").append(row.textBody());
-            // shortcut: 링크는 URL과 메모만 보낸다. 페이지 내용 확보는 #50에서 붙인다.
-            case "link" -> text.append("자료 종류: 링크\nURL: ").append(row.url())
-                    .append(row.memo() == null ? "" : "\n사용자 메모: " + row.memo());
+            case "link" -> {
+                text.append("자료 종류: 링크\nURL: ").append(row.url())
+                        .append(row.memo() == null ? "" : "\n사용자 메모: " + row.memo());
+                if ("fetched".equals(row.linkFetchStatus())) {
+                    text.append("\n\n[확보한 페이지 내용]\n제목: ").append(row.linkTitle())
+                            .append("\n본문:\n").append(row.linkBody());
+                    if (row.linkImageKey() != null) {
+                        var bytes = originals.read(row.linkImageKey());
+                        var type = Images.detectType(bytes).filter(MODEL_READS::contains);
+                        if (type.isPresent()) {
+                            images = List.of(new ClaudeGateway.InputImage(type.get(), bytes));
+                            transform.put("link_image", type.get());
+                        }
+                    }
+                } else {
+                    // 페이지를 못 읽었으면 URL만으로 정리한다.
+                    text.append("\n\n(페이지 내용을 읽지 못함 — URL만 보고 정리한다)");
+                }
+            }
             default -> {
                 var bytes = originals.read(row.originalKey());
                 var type = row.contentType();

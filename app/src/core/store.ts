@@ -105,7 +105,11 @@ export type Snapshot = {
   thumbnail?: string;
   /** 서버가 적용한 정리 내용(정리 전·기기에만 있으면 없다) */
   organization?: Organization;
+  /** 링크 자료의 확보한 외부 내용 상태(확보 전이면 없다) */
+  link?: LinkContent;
 };
+
+export type LinkContent = components['schemas']['LinkContent'];
 
 export type Organization = components['schemas']['Organization'];
 export type Processing = components['schemas']['Processing'];
@@ -693,7 +697,11 @@ export function createStore({
             : m.kind === 'link'
               ? { kind: 'link', title: m.url ?? '', url: m.url, memo: m.memo }
               : { kind: 'text', title: titleOf(m.text ?? ''), text: m.text ?? '' };
-        const snapshot: Snapshot = m.organization ? { ...base, organization: m.organization } : base;
+        const snapshot: Snapshot = {
+          ...base,
+          ...(m.organization ? { organization: m.organization } : {}),
+          ...(m.link ? { link: m.link } : {}),
+        };
         await recordRecent(
           id,
           session.accountId,

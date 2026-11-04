@@ -144,6 +144,7 @@ function fakeServer() {
             processing: organized.has(id) ? 'done' : 'problem',
             problem: organized.has(id) ? null : { stage: 'A', errorClass: 'transient' },
             organization: organized.get(id) ?? null,
+            link: m.kind === 'link' ? { status: 'failed', error: 'timeout', title: null } : null,
           })
         : json(404, {});
     }
@@ -908,4 +909,18 @@ test('a problem shows its stage and retrying asks the server to organize again',
 
   expect(server.reorganized).toEqual([id]);
   expect(changed).toBeGreaterThan(0);
+});
+
+test('a link whose page could not be read says so in detail, also offline', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const { id } = await store.save({ kind: 'link', url: 'https://example.com/slow' });
+  await store.sendPending();
+
+  expect(await store.detail(id)).toMatchObject({
+    source: 'server',
+    snapshot: { url: 'https://example.com/slow', link: { status: 'failed', error: 'timeout' } },
+  });
+  server.setOnline(false);
+  expect(await store.detail(id)).toMatchObject({ source: 'recent', snapshot: { link: { status: 'failed' } } });
 });
