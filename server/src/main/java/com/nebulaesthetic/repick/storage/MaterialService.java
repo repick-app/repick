@@ -3,6 +3,7 @@ package com.nebulaesthetic.repick.storage;
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.util.unit.DataSize;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -91,44 +92,53 @@ public class MaterialService {
             if (key != null) originals.write(key, original.bytes());
             if (thumbKey != null) originals.write(thumbKey, original.thumbnail());
             // 자료 기록과 원본 키 확정을 한 트랜잭션으로 커밋한다(분석 작업 등록도 여기에 붙는다).
-            var created = Boolean.TRUE.equals(tx.execute(status -> {
-                // 같은 계정의 동시 업로드가 함께 상한을 넘지 않게 계정 행을 잠근다.
-                db.sql("select id from accounts where id = :account for update")
-                        .param("account", account.id()).query(UUID.class).single();
-                var owner = db.sql("select account_id from materials where id = :id")
-                        .param("id", in.id()).query(UUID.class).optional();
-                if (owner.isPresent()) {
-                    if (!owner.get().equals(account.id())) {
-                        throw new ApiException(HttpStatus.CONFLICT, "material_id_taken");
+            boolean created;
+            try {
+                created = Boolean.TRUE.equals(tx.execute(status -> {
+                    // 같은 계정의 동시 업로드가 함께 상한을 넘지 않게 계정 행을 잠근다.
+                    db.sql("select id from accounts where id = :account for update")
+                            .param("account", account.id()).query(UUID.class).single();
+                    var owner = db.sql("select account_id from materials where id = :id")
+                            .param("id", in.id()).query(UUID.class).optional();
+                    if (owner.isPresent()) {
+                        if (!owner.get().equals(account.id())) {
+                            throw new ApiException(HttpStatus.CONFLICT, "material_id_taken");
+                        }
+                        return false; // 같은 계정의 재전송: 이미 보관된 자료다.
                     }
-                    return false; // 같은 계정의 재전송: 이미 보관된 자료다.
-                }
-                var used = db.sql("select coalesce(sum(byte_size), 0) from materials where account_id = :account")
-                        .param("account", account.id()).query(Long.class).single();
-                if (used + size > accountQuota.toBytes()
-                        || originals.usableBytes() - size < minFreeDisk.toBytes()) {
-                    throw new ApiException(HttpStatus.INSUFFICIENT_STORAGE, "server_storage_full");
-                }
-                db.sql("""
-                                insert into materials (id, account_id, kind, input_path, original_key, content_type,
-                                                       byte_size, thumbnail_key, text_body, url, memo, saved_at,
-                                                       captured_at, capture_lat, capture_lng, location_enabled,
-                                                       server_saved_at)
-                                values (:id, :account, :kind, :inputPath, :key, :contentType, :size, :thumbKey,
-                                        :text, :url, :memo, :savedAt, :capturedAt, :lat, :lng, :locationEnabled, :now)
-                                """)
-                        .param("id", in.id()).param("account", account.id()).param("kind", in.kind())
-                        .param("inputPath", in.inputPath()).param("key", key)
-                        .param("contentType", original.contentType()).param("size", key == null ? null : size)
-                        .param("thumbKey", thumbKey).param("text", in.text()).param("url", in.url())
-                        .param("memo", in.memo()).param("savedAt", Timestamp.from(in.savedAt()))
-                        .param("capturedAt", in.capturedAt() == null ? null : Timestamp.from(in.capturedAt()))
-                        .param("lat", in.captureLat()).param("lng", in.captureLng())
-                        .param("locationEnabled", in.locationEnabled())
-                        .param("now", Timestamp.from(clock.instant()))
-                        .update();
-                return true;
-            }));
+                    var used = db.sql("select coalesce(sum(byte_size), 0) from materials where account_id = :account")
+                            .param("account", account.id()).query(Long.class).single();
+                    if (used + size > accountQuota.toBytes()
+                            || originals.usableBytes() - size < minFreeDisk.toBytes()) {
+                        throw new ApiException(HttpStatus.INSUFFICIENT_STORAGE, "server_storage_full");
+                    }
+                    db.sql("""
+                                    insert into materials (id, account_id, kind, input_path, original_key, content_type,
+                                                           byte_size, thumbnail_key, text_body, url, memo, saved_at,
+                                                           captured_at, capture_lat, capture_lng, location_enabled,
+                                                           server_saved_at)
+                                    values (:id, :account, :kind, :inputPath, :key, :contentType, :size, :thumbKey,
+                                            :text, :url, :memo, :savedAt, :capturedAt, :lat, :lng, :locationEnabled, :now)
+                                    """)
+                            .param("id", in.id()).param("account", account.id()).param("kind", in.kind())
+                            .param("inputPath", in.inputPath()).param("key", key)
+                            .param("contentType", original.contentType()).param("size", key == null ? null : size)
+                            .param("thumbKey", thumbKey).param("text", in.text()).param("url", in.url())
+                            .param("memo", in.memo()).param("savedAt", Timestamp.from(in.savedAt()))
+                            .param("capturedAt", in.capturedAt() == null ? null : Timestamp.from(in.capturedAt()))
+                            .param("lat", in.captureLat()).param("lng", in.captureLng())
+                            .param("locationEnabled", in.locationEnabled())
+                            .param("now", Timestamp.from(clock.instant()))
+                            .update();
+                    return true;
+                }));
+            } catch (DuplicateKeyException e) {
+                // 계정 잠금은 같은 계정끼리만 줄을 세운다. 다른 계정이 같은 새 ID를 동시에 올리면 여기서 만난다.
+                var owner = db.sql("select account_id from materials where id = :id")
+                        .param("id", in.id()).query(UUID.class).single();
+                if (!owner.equals(account.id())) throw new ApiException(HttpStatus.CONFLICT, "material_id_taken");
+                created = false;
+            }
             if (!created) deleteKeys(key, thumbKey);
         } catch (RuntimeException e) {
             deleteKeys(key, thumbKey);

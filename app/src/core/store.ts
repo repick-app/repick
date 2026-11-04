@@ -39,8 +39,10 @@ export interface Sql {
   getAllAsync<T>(source: string, params: Bind[]): Promise<T[]>;
 }
 
+export type Session = { token: string; accountId: string };
+
 export interface Auth {
-  current(): Promise<{ token: string; accountId: string } | null>;
+  current(): Promise<Session | null>;
 }
 
 /** 지금 연결 상태. `wifi`가 아니면 모바일 데이터로 본다. */
@@ -203,6 +205,19 @@ export function createStore({
       [reason, accountId],
     );
 
+  /** 기기 DB 마이그레이션 한 단계. 중간에 실패하면 되돌려 다음 실행에서 처음부터 다시 한다. */
+  async function migrate(statements: string) {
+    await sql.execAsync('begin');
+    try {
+      await sql.execAsync(statements);
+      await sql.execAsync('commit');
+    } catch (e) {
+      // SQLite가 이미 스스로 되돌렸으면 rollback이 실패하는데, 그 오류로 원래 오류를 가리지 않는다.
+      await sql.execAsync('rollback').catch(() => {});
+      throw e;
+    }
+  }
+
   async function setting(key: string): Promise<string | null> {
     const [row] = await sql.getAllAsync<{ value: string }>(`select value from settings where key = ?`, [key]);
     return row?.value ?? null;
@@ -305,7 +320,7 @@ export function createStore({
         const snapshot = await localSnapshot(row);
         await setState(row.id, 'server_saved');
         await files.remove(row.original_path);
-        rememberSent(session.accountId, row, snapshot);
+        await rememberSent(session, row, snapshot);
       } else if (result === 'failed') {
         await setState(row.id, 'device_saved', 'failed_retryable');
       } else {
@@ -347,7 +362,8 @@ export function createStore({
     let total = 0;
     for (const view of views) {
       total += view.bytes;
-      if (total > recentLimitBytes) {
+      // 방금 본 사본은 혼자 상한을 넘어도 남긴다. 정리는 더 오래 전에 본 것부터다.
+      if (view.material_id !== id && total > recentLimitBytes) {
         await sql.runAsync(`delete from recent_views where material_id = ?`, [view.material_id]);
         const old: Snapshot = JSON.parse(view.snapshot);
         if (old.thumbnail) await files.remove(old.thumbnail);
@@ -359,9 +375,39 @@ export function createStore({
   const previewOf = (snapshot: Snapshot | null) =>
     (snapshot?.kind === 'text' ? snapshot.text : snapshot?.kind === 'link' ? snapshot.url : undefined)?.slice(0, 200);
 
-  function rememberSent(accountId: string, row: Row, snapshot: Snapshot | null) {
+  const SERVER_LIST = 'server_list';
+
+  /** 마지막 서버 목록을 기기에 남긴다. 앱을 오프라인으로 새로 켜도 목록(과 최근 본 사본으로 가는 길)이 있게 한다. */
+  async function persistServerList() {
+    // 썸네일 주소의 세션 헤더는 SQLite에 남기지 않는다. 불러올 때 현재 토큰으로 다시 만든다.
+    const materials = lastServerList.materials.map(({ thumbnail: _, ...m }) => m);
+    await putSetting(SERVER_LIST, JSON.stringify({ accountId: lastServerList.accountId, materials }));
+  }
+
+  /** 이 계정의 마지막 서버 목록. 메모리에 없으면 기기에 남긴 것을 읽는다. */
+  async function cachedServerList(session: Session) {
+    if (lastServerList.accountId !== session.accountId) {
+      const saved = await setting(SERVER_LIST);
+      // 읽는 사이 다른 호출이 이미 이 계정 목록을 채웠으면 덮어쓰지 않는다.
+      if (lastServerList.accountId === session.accountId) return lastServerList.materials;
+      const parsed = saved ? (JSON.parse(saved) as { accountId: string; materials: ServerMaterial[] }) : null;
+      lastServerList =
+        parsed?.accountId === session.accountId
+          ? {
+              accountId: session.accountId,
+              materials: parsed.materials.map((m) => ({
+                ...m,
+                thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', session.token) : undefined,
+              })),
+            }
+          : { accountId: session.accountId, materials: [] };
+    }
+    return lastServerList.materials;
+  }
+
+  async function rememberSent(session: Session, row: Row, snapshot: Snapshot | null) {
     sentOrder.set(row.id, ++sentCount);
-    if (lastServerList.accountId !== accountId) lastServerList = { accountId, materials: [] };
+    await cachedServerList(session);
     if (lastServerList.materials.some((m) => m.id === row.id)) return;
     lastServerList.materials = [
       {
@@ -374,6 +420,7 @@ export function createStore({
       },
       ...lastServerList.materials,
     ];
+    await persistServerList();
   }
 
   const serverImage = (id: string, which: 'original' | 'thumbnail', token: string): ImageRef => ({
@@ -408,9 +455,7 @@ export function createStore({
       `);
       const [{ user_version: version }] = await sql.getAllAsync<{ user_version: number }>(`pragma user_version`, []);
       if (version < 2) {
-        // 중간에 실패해도 다음 실행에서 처음부터 다시 하도록 한 트랜잭션으로 묶는다.
-        await sql.execAsync(`
-          begin;
+        await migrate(`
           alter table materials add column wait_reason text;
           create table recent_views (
             material_id text primary key not null,
@@ -421,19 +466,16 @@ export function createStore({
           );
           create table settings (key text primary key not null, value text not null);
           pragma user_version = 2;
-          commit;
         `);
       }
       if (version < 3) {
-        await sql.execAsync(`
-          begin;
+        await migrate(`
           alter table materials add column content_type text;
           alter table materials add column captured_at text;
           alter table materials add column capture_lat real;
           alter table materials add column capture_lng real;
           alter table materials add column memo text;
           pragma user_version = ${SCHEMA_VERSION};
-          commit;
         `);
       }
       // 보내는 도중 앱이 꺼졌으면 다시 보낼 대상으로 돌린다.
@@ -591,7 +633,7 @@ export function createStore({
       const { data } = await api
         .GET('/api/materials', { headers: authHeader(session.token) })
         .catch(() => ({ data: undefined }));
-      const cached = lastServerList.accountId === session.accountId ? lastServerList.materials : [];
+      const cached = await cachedServerList(session);
       if (!data || request < appliedListRequest) return [...cached];
       appliedListRequest = request;
       const fetched = data.materials.map((m) => ({
@@ -603,6 +645,7 @@ export function createStore({
       for (const id of ids) if ((sentOrder.get(id) ?? 0) <= startedAt) sentOrder.delete(id);
       const sentDuringFetch = cached.filter((m) => !ids.has(m.id) && (sentOrder.get(m.id) ?? 0) > startedAt);
       lastServerList = { accountId: session.accountId, materials: [...sentDuringFetch, ...fetched] };
+      await persistServerList();
       return [...lastServerList.materials];
     },
 

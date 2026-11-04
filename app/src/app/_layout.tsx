@@ -38,7 +38,8 @@ export default function RootLayout() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = store.onResume((count) => {
       clearTimeout(timer);
-      setResumeNotice(`연결됐어요. 보내지 못한 자료 ${count}개를 보내요.`);
+      // 앱 시작·포그라운드·설정 변경에서도 불리므로 ‘연결됐어요’라고 단정하지 않는다.
+      setResumeNotice(`보내지 못한 자료 ${count}개를 다시 보내요.`);
       timer = setTimeout(() => setResumeNotice(null), RESUME_NOTICE_MS);
     });
     return () => {
