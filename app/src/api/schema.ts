@@ -55,6 +55,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/materials/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 앱이 만든 자료 ID. 업로드 멱등 키다. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 자료 상세 */
+        get: operations["getMaterial"];
+        /** 기기에 저장한 원본을 서버에 보관한다. 같은 계정이 같은 ID로 다시 보내면 기존 자료로 성공한다. */
+        put: operations["uploadMaterial"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 보관함 자료를 최근 저장순으로 돌려준다. */
+        get: operations["listMaterials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -77,9 +115,58 @@ export interface components {
             accountId: string;
             email: string;
         };
+        MaterialUpload: {
+            /** @enum {string} */
+            kind: "text";
+            /** @enum {string} */
+            inputPath: "text_input";
+            /**
+             * Format: date-time
+             * @description 사용자가 기기에서 저장한 시각
+             */
+            savedAt: string;
+            /** @description `text` 자료의 원본 글 */
+            text?: string;
+        };
+        UploadResult: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            transferState: "server_saved";
+        };
+        /**
+         * @description 서버 처리 상태. 분석이 붙기 전이라 `organizing`(정리 중)뿐이다.
+         * @enum {string}
+         */
+        Processing: "organizing";
+        MaterialSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "image" | "link" | "text";
+            /** Format: date-time */
+            savedAt: string;
+            /** @description 텍스트 자료의 앞부분 */
+            preview?: string;
+            processing: components["schemas"]["Processing"];
+        };
+        MaterialList: {
+            materials: components["schemas"]["MaterialSummary"][];
+        };
+        MaterialDetail: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "image" | "link" | "text";
+            inputPath: string;
+            /** Format: date-time */
+            savedAt: string;
+            text?: string;
+            processing: components["schemas"]["Processing"];
+        };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted";
+            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found";
             /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
             retryAfterSeconds?: number;
         };
@@ -191,6 +278,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getMaterial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 앱이 만든 자료 ID. 업로드 멱등 키다. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 자료 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 자료다(`material_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    uploadMaterial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 앱이 만든 자료 ID. 업로드 멱등 키다. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["MaterialUpload"];
+            };
+        };
+        responses: {
+            /** @description 서버 보관이 확인됐다. 이 응답을 받은 뒤에만 기기 전송용 사본을 지운다. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadResult"];
+                };
+            };
+            /** @description 입력이 틀렸다(`material_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 다른 계정이 이미 쓴 자료 ID다(`material_id_taken`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listMaterials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 자료 목록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialList"];
                 };
             };
             401: components["responses"]["Unauthorized"];

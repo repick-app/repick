@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Tabs } from 'expo-router';
+import { Tabs, router } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { type ColorValue, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../../ui';
@@ -27,8 +27,12 @@ export default function TabsLayout() {
         <Tabs.Screen name="collections" options={tab('묶음', 'albums-outline')} />
         <Tabs.Screen name="targets" options={tab('대상', 'radio-button-on-outline')} />
       </Tabs>
-      {/* 고정 ‘+ 저장’: 저장 흐름은 다음 티켓에서 붙인다. */}
-      <Pressable style={styles.save} accessibilityRole="button" accessibilityLabel="저장">
+      <Pressable
+        style={styles.save}
+        onPress={() => router.push('/save')}
+        accessibilityRole="button"
+        accessibilityLabel="저장"
+      >
         <Text style={styles.saveText}>+ 저장</Text>
       </Pressable>
     </View>

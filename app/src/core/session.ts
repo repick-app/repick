@@ -14,6 +14,7 @@ export type SessionState = 'signed_in' | 'signed_out';
 
 const TOKEN = 'session_token';
 const DEVICE_INSTALL_ID = 'device_install_id';
+const ACCOUNT_ID = 'account_id';
 
 export function memoryKeyValue(): KeyValue {
   const values = new Map<string, string>();
@@ -37,7 +38,8 @@ export function createSessionCore({
       const token = await kv.get(TOKEN);
       if (!token) return 'signed_out';
       try {
-        const { response } = await api.GET('/api/me', { headers: { Authorization: `Bearer ${token}` } });
+        const { data, response } = await api.GET('/api/me', { headers: { Authorization: `Bearer ${token}` } });
+        if (data) await kv.set(ACCOUNT_ID, data.accountId);
         // shortcut: 401이면 바로 로그인 화면으로 보낸다. 재인증 필요 상태는 인증 마무리 단계(#43 8단계)에서 나눈다.
         return response.status === 401 ? 'signed_out' : 'signed_in';
       } catch {
@@ -60,8 +62,15 @@ export function createSessionCore({
         body: { email, code, deviceInstallId },
       });
       if (error) return { ok: false, ...error };
+      await kv.set(ACCOUNT_ID, data.accountId);
       await kv.set(TOKEN, data.token);
       return { ok: true };
+    },
+
+    /** 현재 로그인한 계정의 토큰과 ID. 로그인 전이면 null이다. */
+    async current(): Promise<{ token: string; accountId: string } | null> {
+      const [token, accountId] = await Promise.all([kv.get(TOKEN), kv.get(ACCOUNT_ID)]);
+      return token && accountId ? { token, accountId } : null;
     },
   };
 }

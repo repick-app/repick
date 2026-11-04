@@ -12,9 +12,15 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,6 +36,22 @@ import java.util.concurrent.ConcurrentHashMap;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(S1Test.Fakes.class)
 public abstract class S1Test {
+
+    /** 원본 저장소(로컬 디스크) 위치. 테스트 실행마다 새 폴더다. */
+    protected static final Path ORIGINALS_DIR;
+
+    static {
+        try {
+            ORIGINALS_DIR = Files.createTempDirectory("repick-originals-");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @DynamicPropertySource
+    static void storage(DynamicPropertyRegistry registry) {
+        registry.add("repick.storage.originals-dir", ORIGINALS_DIR::toString);
+    }
 
     @LocalServerPort
     int port;
