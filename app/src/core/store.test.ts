@@ -806,3 +806,55 @@ test('a stale list response that arrives late does not overwrite a newer one', a
 
   expect((await store.serverList()).map((m) => m.id)).toEqual([id]);
 });
+
+test('after an offline cold start the last server list is still shown so recent copies can be opened', async () => {
+  const sql = nodeSql();
+  const files = memoryFiles();
+  const server = fakeServer();
+  const first = setup({ sql, files, server });
+  await first.store.init();
+  const { id } = await first.store.save(text('어제 본 메모'));
+  await first.store.sendPending();
+  await first.store.serverList();
+  await first.store.detail(id);
+  server.setOnline(false);
+
+  const reopened = setup({ sql, files, server });
+  await reopened.store.init();
+
+  expect((await reopened.store.serverList()).map((m) => m.id)).toEqual([id]);
+  expect((await reopened.store.detail(id)).source).toBe('recent');
+  expect(JSON.stringify(sql.db.prepare('select value from settings').all())).not.toContain('token-');
+});
+
+test('a just-viewed copy larger than the whole limit is kept and older copies are evicted', async () => {
+  const { store, server } = setup({ recentLimitBytes: 50 });
+  await store.init();
+  const older = await store.save(text('작은 메모'));
+  const big = await store.save(text('큰 메모 '.repeat(40)));
+  await store.sendPending();
+  await store.detail(older.id);
+  await store.detail(big.id);
+  server.setOnline(false);
+
+  expect((await store.detail(big.id)).source).toBe('recent');
+  expect((await store.detail(older.id)).source).toBe('unavailable');
+});
+
+test('a migration that fails halfway is rolled back so the next start can finish it', async () => {
+  const sql = nodeSql();
+  sql.db.exec(`
+    create table materials (
+      id text primary key not null, account_id text not null, kind text not null, input_path text not null,
+      saved_at text not null, location_enabled integer not null default 0, original_path text not null,
+      transfer_state text not null, original_lost integer not null default 0
+    );
+    create table recent_views (stray integer);
+  `);
+  await expect(setup({ sql }).store.init()).rejects.toThrow();
+
+  sql.db.exec('drop table recent_views');
+  await setup({ sql }).store.init();
+
+  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 3 });
+});

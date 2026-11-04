@@ -330,6 +330,26 @@ class MaterialTest extends S1Test {
     }
 
     @Test
+    void twoAccountsRacingForTheSameNewIdGetSavedAndTakenNeverAServerError() throws Exception {
+        var a = login();
+        var b = login();
+        var statuses = java.util.concurrent.ConcurrentHashMap.<Integer>newKeySet();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            for (int i = 0; i < 20; i++) {
+                var id = UUID.randomUUID();
+                var start = new java.util.concurrent.CountDownLatch(1);
+                var first = pool.submit(() -> { start.await(); return upload(a, id, "2026-11-03T01:00:00Z", "a"); });
+                var second = pool.submit(() -> { start.await(); return upload(b, id, "2026-11-03T01:00:00Z", "b"); });
+                start.countDown();
+                var codes = List.of(first.get().getStatusCode().value(), second.get().getStatusCode().value());
+                statuses.addAll(codes);
+                assertThat(codes).as("한쪽만 보관되고 다른 쪽은 409").containsExactlyInAnyOrder(200, 409);
+            }
+        }
+        assertThat(statuses).doesNotContain(500);
+    }
+
+    @Test
     void blankTextIsRejected() {
         var res = upload(login(), UUID.randomUUID(), "2026-11-03T01:00:00Z", "  ");
 

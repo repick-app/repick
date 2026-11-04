@@ -19,7 +19,7 @@ export default function Pending() {
   );
 
   const confirmDelete = (item: LocalMaterial) =>
-    Alert.alert('이 자료를 지울까요?', '아직 서버에 보내지 않은 자료라 지우면 되찾을 수 없어요.', [
+    Alert.alert('이 자료를 지울까요?', '아직 서버에 보내지 않은 자료라 지우면 되찾을 수 없어요. 사진첩의 사진은 그대로 남아요.', [
       { text: '취소', style: 'cancel' },
       { text: '지우기', style: 'destructive', onPress: () => void store.deletePending(item.id) },
     ]);
