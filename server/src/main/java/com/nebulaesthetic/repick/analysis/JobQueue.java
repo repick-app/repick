@@ -12,11 +12,16 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
-/** `jobs` 테이블 작업 큐. 상태 변경은 모두 ‘아직 running이고 임대 소유자가 나’일 때만 한다. */
+/**
+ * `jobs` 테이블 작업 큐. 실행 중 상태 변경은 모두 ‘아직 running이고 임대 소유자가 나’일 때만 한다.
+ * 예외로 AI 예산 재개({@link #resumeWaitingBudget()})는 임대가 없는 waiting_budget 작업만 바꾼다.
+ */
 @Component
 public class JobQueue {
 
     private static final Logger log = LoggerFactory.getLogger(JobQueue.class);
+    /** AI 예산 대기·재개를 한 줄로 세우는 advisory lock 키 */
+    private static final long BUDGET_LOCK = 52_0001L;
 
     private final JdbcClient db;
     private final Clock clock;
@@ -76,7 +81,8 @@ public class JobQueue {
     }
 
     /**
-     * AI 예산이 다해 작업을 기다리게 한다. 실패가 아니므로 이번 시도는 시도 횟수에 세지 않는다.
+     * AI 예산이 다해 작업을 기다리게 한다. 실패가 아니므로 이번 시도는 시도 횟수에 세지 않는다
+     * (그래서 모델을 부른 뒤 기다리면 재개 뒤 호출 기록에 같은 시도 번호가 다시 나올 수 있다).
      * 재개는 {@link #resumeWaitingBudget()}가 한다.
      */
     boolean waitBudget(Job job, String owner, String stage, String message) {
@@ -90,10 +96,21 @@ public class JobQueue {
                 .update() == 1;
     }
 
-    /** 예산을 기다리는 작업이 하나라도 있으면 새 작업도 모델을 부르지 않고 기다린다. */
-    boolean waitingBudget() {
-        return db.sql("select exists (select 1 from jobs where status = 'waiting_budget')")
+    /**
+     * 가져간 작업을 모델을 부르기 전에 기다리게 해야 하면 기다리게 하고 true를 돌려준다.
+     * 비용 상한에 닿았거나, 예산을 기다리는 작업이 하나라도 있으면 기다린다.
+     * 재개와 같은 잠금을 잡아, 확인과 대기 사이에 재개가 끼어 이 작업만 홀로 남지 않게 한다.
+     */
+    @Transactional
+    public boolean holdForBudget(Job job, String owner, String stage, boolean capReached) {
+        lockBudget();
+        var paused = capReached || db.sql("select exists (select 1 from jobs where status = 'waiting_budget')")
                 .query(Boolean.class).single();
+        return paused && waitBudget(job, owner, stage, "waiting for AI budget");
+    }
+
+    private void lockBudget() {
+        db.sql("select pg_advisory_xact_lock(:key)").param("key", BUDGET_LOCK).query().singleRow();
     }
 
     /**
@@ -102,6 +119,7 @@ public class JobQueue {
      */
     @Transactional
     public int resumeWaitingBudget() {
+        lockBudget();
         var now = Timestamp.from(clock.instant());
         db.sql("""
                         update jobs j set status = 'cancelled', finished_at = :now

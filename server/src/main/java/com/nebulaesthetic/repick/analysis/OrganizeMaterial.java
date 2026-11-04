@@ -16,7 +16,7 @@ import java.time.Instant;
 class OrganizeMaterial {
 
     static final String PROMPT_VERSION = "a-2026-11-04";
-    private static final String STAGE = "A";
+    static final String STAGE = "A";
     private static final Logger log = LoggerFactory.getLogger(OrganizeMaterial.class);
 
     private final AnalysisInput input;

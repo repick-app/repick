@@ -25,6 +25,12 @@ class AnalysisRuns {
         this.clock = clock;
     }
 
+    /** since 뒤 모든 모델 호출(A·B1·B2) 비용 합 */
+    BigDecimal costSince(Instant since) {
+        return db.sql("select coalesce(sum(cost_usd), 0) from analysis_runs where started_at >= :since")
+                .param("since", Timestamp.from(since)).query(BigDecimal.class).single();
+    }
+
     /** 모델 호출 정보. 사용량은 응답을 받지 못했으면 없다. */
     record ModelCall(String model, String promptVersion, String schemaVersion, Map<String, Object> transform,
                      ClaudeGateway.Extraction usage) {
