@@ -44,12 +44,13 @@ class MaterialController {
                         @RequestParam(required = false) String url,
                         @RequestParam(required = false) String memo,
                         @RequestPart(required = false) MultipartFile file,
+                        @RequestPart(required = false) MultipartFile preview,
                         @RequestParam(required = false) String capturedAt,
                         @RequestParam(required = false) String captureLat,
                         @RequestParam(required = false) String captureLng,
                         @RequestParam(required = false) String locationEnabled) throws IOException {
         materials.upload(account, new MaterialService.NewMaterial(id, kind, inputPath, parse(savedAt), text, url,
-                blankToNull(memo), file == null ? null : file.getBytes(), parse(capturedAt), number(captureLat),
+                blankToNull(memo), bytes(file), bytes(preview), parse(capturedAt), number(captureLat),
                 number(captureLng), "true".equals(locationEnabled)));
         return new UploadResult(id, "server_saved");
     }
@@ -67,6 +68,18 @@ class MaterialController {
     private static ResponseEntity<byte[]> body(MaterialService.Download d) {
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(d.contentType()))
                 .cacheControl(CacheControl.noStore()).body(d.bytes());
+    }
+
+    record Limits(long maxOriginalBytes) {
+    }
+
+    @GetMapping("/api/storage/limits")
+    Limits limits() {
+        return new Limits(materials.maxOriginalBytes());
+    }
+
+    private static byte[] bytes(MultipartFile part) throws IOException {
+        return part == null ? null : part.getBytes();
     }
 
     private static String blankToNull(String value) {

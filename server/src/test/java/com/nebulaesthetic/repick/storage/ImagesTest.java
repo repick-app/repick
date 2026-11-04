@@ -67,6 +67,23 @@ class ImagesTest {
     }
 
     @Test
+    void imagesClaimingHugeDimensionsGetNoThumbnailInsteadOfExhaustingMemory() throws IOException {
+        var bytes = png(1, 1);
+        // IHDR의 가로·세로(16~23바이트)를 50000×50000으로 바꾼다. 파일은 작지만 그대로 풀면 수 GB다.
+        var huge = java.nio.ByteBuffer.wrap(bytes);
+        huge.putInt(16, 50_000).putInt(20, 50_000);
+
+        assertThat(Images.thumbnail(bytes)).isEmpty();
+    }
+
+    @Test
+    void largePhotosAreSubsampledToTheThumbnailSize() throws IOException {
+        var thumb = ImageIO.read(new ByteArrayInputStream(Images.thumbnail(png(4000, 3000)).orElseThrow()));
+
+        assertThat(thumb.getWidth()).isEqualTo(480);
+    }
+
+    @Test
     void unreadableImagesHaveNoThumbnail() {
         assertThat(Images.thumbnail(ascii("\0\0\0\u0018ftypheic\0\0\0\0"))).isEmpty();
     }

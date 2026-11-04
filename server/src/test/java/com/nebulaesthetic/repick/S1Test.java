@@ -41,7 +41,7 @@ public abstract class S1Test {
     protected static final int ACCOUNT_QUOTA_BYTES = 64 * 1024;
 
     /** 원본 파일 크기 상한 */
-    protected static final int MAX_ORIGINAL_BYTES = 20 * 1024;
+    protected static final int MAX_ORIGINAL_BYTES = 40 * 1024;
 
     /** 원본 저장소(로컬 디스크) 위치. 테스트 실행마다 새 폴더다. */
     protected static final Path ORIGINALS_DIR;

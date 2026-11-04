@@ -1,5 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { NetworkStateType, type NetworkState, getNetworkStateAsync } from 'expo-network';
 import * as SecureStore from 'expo-secure-store';
 import { openDatabaseSync } from 'expo-sqlite';
@@ -15,7 +16,7 @@ const baseUrl =
 
 const api = createClient<paths>({ baseUrl });
 
-/** 원본 파일 크기 상한. 서버 repick.storage.max-original-size와 맞춘다. */
+/** 서버에서 상한(/api/storage/limits)을 받기 전에 쓰는 원본 파일 크기 상한 */
 export const MAX_ORIGINAL_BYTES = 30 * 1024 * 1024;
 
 export const session = createSessionCore({
@@ -53,6 +54,11 @@ const files: Files = {
   size: async (path) => existing(path).size,
   uri: (path) => new File(Paths.document, path).uri,
   formPart: async (path, name, type) => ({ uri: existing(path).uri, name, type }),
+  jpegPreview: async (path) => {
+    const image = await ImageManipulator.manipulate(existing(path).uri).resize({ width: 480 }).renderAsync();
+    const { uri } = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
+    return { uri, name: 'preview.jpg', type: 'image/jpeg' };
+  },
   download: async (url, headers, to) => {
     await File.downloadFileAsync(url, file(to), { headers, idempotent: true });
   },

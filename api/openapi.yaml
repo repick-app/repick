@@ -206,6 +206,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/storage/limits:
+    get:
+      operationId: getStorageLimits
+      summary: 저장 상한(설정값). 앱은 저장 전에 같은 상한으로 거른다.
+      responses:
+        '200':
+          description: 상한
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageLimits'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/materials:
     get:
       operationId: listMaterials
@@ -296,6 +309,11 @@ components:
           type: string
           format: binary
           description: '`image` 자료의 원본 파일. 받은 그대로 보관한다.'
+        preview:
+          type: string
+          format: binary
+          description: >
+            서버가 읽지 못하는 원본(HEIC 등)일 때 앱이 함께 보내는 JPEG 미리보기. 썸네일을 만드는 데만 쓰고 보관하지 않는다.
         capturedAt:
           type: string
           format: date-time
@@ -381,6 +399,13 @@ components:
           type: boolean
         processing:
           $ref: '#/components/schemas/Processing'
+    StorageLimits:
+      type: object
+      required: [maxOriginalBytes]
+      properties:
+        maxOriginalBytes:
+          type: integer
+          format: int64
     Error:
       type: object
       required: [error]

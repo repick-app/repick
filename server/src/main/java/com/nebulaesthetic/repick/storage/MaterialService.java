@@ -9,14 +9,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.Set;
 import java.util.UUID;
 
@@ -48,7 +48,7 @@ public class MaterialService {
 
     /** 업로드 입력. 종류에 따라 text, url(+memo), file(+촬영 정보) 중 하나를 쓴다. */
     public record NewMaterial(UUID id, String kind, String inputPath, Instant savedAt,
-                              String text, String url, String memo, byte[] file,
+                              String text, String url, String memo, byte[] file, byte[] preview,
                               Instant capturedAt, Double captureLat, Double captureLng, boolean locationEnabled) {
     }
 
@@ -161,19 +161,25 @@ public class MaterialService {
                 }
                 var type = Images.detectType(in.file())
                         .orElseThrow(() -> new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "material_unsupported_type"));
-                yield new Original(in.file(), type, Images.thumbnail(in.file()).orElse(null));
+                // 서버가 못 읽는 형식(HEIC 등)이면 앱이 보낸 JPEG 미리보기로 썸네일을 만든다.
+                var thumbnail = Images.thumbnail(in.file())
+                        .or(() -> in.preview() != null && Images.detectType(in.preview()).isPresent()
+                                ? Images.thumbnail(in.preview()) : Optional.empty());
+                yield new Original(in.file(), type, thumbnail.orElse(null));
             }
         };
     }
 
+    /** 앱의 `isWebUrl`과 같은 규칙이다. 둘이 다르면 앱이 저장한 링크를 서버가 계속 거절한다. */
+    private static final Pattern WEB_URL = Pattern.compile("^https?://[^\\s/?#]+\\S*$", Pattern.CASE_INSENSITIVE);
+
     private static boolean isWebUrl(String url) {
-        try {
-            var uri = new URI(url.trim());
-            return ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
-                    && uri.getHost() != null;
-        } catch (URISyntaxException | NullPointerException e) {
-            return false;
-        }
+        return url != null && WEB_URL.matcher(url.trim()).matches();
+    }
+
+    /** 앱이 저장 전에 같은 상한으로 거르도록 알려 준다. */
+    public long maxOriginalBytes() {
+        return maxOriginalSize.toBytes();
     }
 
     // shortcut: 페이지 없이 최근 200개만 준다. 보관함이 커지면 saved_at 커서로 나눈다.
@@ -202,24 +208,24 @@ public class MaterialService {
 
     /** 원본 파일. 계정 범위 밖이거나 파일이 없는 자료(링크)는 404다. */
     public Download original(CurrentAccount account, UUID id) {
-        return download(account, id, "original_key", "content_type");
+        return download(db.sql("""
+                select original_key as key, content_type from materials where account_id = :account and id = :id
+                """).param("account", account.id()).param("id", id).query(Keyed.class).optional());
     }
 
     public Download thumbnail(CurrentAccount account, UUID id) {
-        return download(account, id, "thumbnail_key", "'image/jpeg'");
+        return download(db.sql("""
+                select thumbnail_key as key, 'image/jpeg' as content_type from materials
+                where account_id = :account and id = :id
+                """).param("account", account.id()).param("id", id).query(Keyed.class).optional());
     }
 
     private record Keyed(String key, String contentType) {
     }
 
-    private Download download(CurrentAccount account, UUID id, String keyColumn, String typeExpr) {
-        // 열 이름은 이 클래스 안의 상수만 들어온다.
-        var row = db.sql("select " + keyColumn + " as key, " + typeExpr + " as content_type from materials"
-                        + " where account_id = :account and id = :id")
-                .param("account", account.id()).param("id", id)
-                .query(Keyed.class).optional()
-                .filter(r -> r.key() != null)
+    private Download download(Optional<Keyed> row) {
+        var found = row.filter(r -> r.key() != null)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "material_not_found"));
-        return new Download(originals.read(row.key()), row.contentType());
+        return new Download(originals.read(found.key()), found.contentType());
     }
 }

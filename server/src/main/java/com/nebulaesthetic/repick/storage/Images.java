@@ -19,6 +19,8 @@ import java.util.Set;
 final class Images {
 
     private static final int THUMBNAIL_EDGE = 480;
+    /** 이보다 픽셀이 많은 사진은 썸네일을 만들지 않는다(약 2억 화소). */
+    private static final long MAX_PIXELS = 200_000_000L;
     private static final Set<String> HEIF_BRANDS = Set.of("heic", "heix", "heim", "heis", "hevc", "mif1", "msf1", "heif");
 
     private Images() {
@@ -49,12 +51,26 @@ final class Images {
 
     /**
      * 긴 변 480px JPEG 썸네일. 읽을 수 없는 형식이면 비어 있다.
-     * shortcut: JDK에 HEIC 디코더가 없어 HEIC는 썸네일 없이 둔다. 분석 입력 준비(#49)의 JPEG 변환이 생기면 그 결과로 만든다.
+     * JDK에 HEIC 디코더가 없어 HEIC는 비어 있다. 그때는 앱이 함께 보낸 JPEG 미리보기로 만든다.
      */
     static Optional<byte[]> thumbnail(byte[] original) {
-        try {
-            var image = ImageIO.read(new ByteArrayInputStream(original));
-            if (image == null) return Optional.empty();
+        try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(original))) {
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) return Optional.empty();
+            var reader = readers.next();
+            BufferedImage image;
+            try {
+                reader.setInput(input, true, true);
+                // 픽셀 수를 먼저 보고, 큰 사진은 줄여서 읽는다. 작은 파일이 거대한 크기를 주장해도 메모리를 다 쓰지 않는다.
+                long width = reader.getWidth(0), height = reader.getHeight(0);
+                if (width * height > MAX_PIXELS) return Optional.empty();
+                var param = reader.getDefaultReadParam();
+                int step = (int) Math.max(1, Math.max(width, height) / (THUMBNAIL_EDGE * 2));
+                param.setSourceSubsampling(step, step, 0, 0);
+                image = reader.read(0, param);
+            } finally {
+                reader.dispose();
+            }
             var scale = Math.min(1.0, (double) THUMBNAIL_EDGE / Math.max(image.getWidth(), image.getHeight()));
             int w = Math.max(1, (int) Math.round(image.getWidth() * scale));
             int h = Math.max(1, (int) Math.round(image.getHeight() * scale));

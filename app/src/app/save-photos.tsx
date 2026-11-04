@@ -2,9 +2,9 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MAX_ORIGINAL_BYTES, store } from '../core/expo';
+import { store } from '../core/expo';
 import { SaveError } from '../core/store';
-import { type PickedPhoto, takePicked, toNewMaterial } from '../photos';
+import { type PickedPhoto, lastPicked, toNewMaterial } from '../photos';
 import { DeviceFullSheet, type Failure, RetryBar, failureOf } from '../saving';
 import { colors } from '../ui';
 
@@ -14,12 +14,12 @@ const refusal = (e: unknown) =>
   e instanceof SaveError && e.reason === 'unsupported'
     ? '사진만 저장할 수 있어요(동영상·파일 제외)'
     : e instanceof SaveError && e.reason === 'too_large'
-      ? `${Math.round(MAX_ORIGINAL_BYTES / 1024 / 1024)}MB보다 큰 사진은 저장할 수 없어요`
+      ? '사진이 너무 커서 저장할 수 없어요'
       : undefined;
 
 export default function SavePhotos() {
   const [items, setItems] = useState<Item[]>(() =>
-    takePicked().map((photo, i) => ({ ...photo, key: `${i}:${photo.uri}`, useLocation: false })),
+    lastPicked().map((photo, i) => ({ ...photo, key: `${i}:${photo.uri}`, useLocation: false })),
   );
   const [failure, setFailure] = useState<Failure>(null);
   const [busy, setBusy] = useState(false);
@@ -76,6 +76,7 @@ export default function SavePhotos() {
                   <Text style={styles.locationText}>이 사진의 촬영 위치를 단서로 쓰기</Text>
                   <Switch
                     value={item.useLocation}
+                    disabled={busy}
                     onValueChange={(value) =>
                       setItems((current) => current.map((x) => (x.key === item.key ? { ...x, useLocation: value } : x)))
                     }

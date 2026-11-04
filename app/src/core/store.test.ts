@@ -45,6 +45,7 @@ function memoryFiles() {
     size: async (path) => (await files.read(path)).length,
     uri: (path) => `mem://${path}`,
     formPart: async (path, _name, type) => new Blob([await files.read(path)], { type }),
+    jpegPreview: async (path) => new Blob([`preview:${await files.read(path)}`], { type: 'image/jpeg' }),
     download: async (url, headers, to) => void data.set(to, await downloads.fetch(url, headers)),
     freeBytes: async () => free,
   };
@@ -63,13 +64,17 @@ function nodeSql(db = new DatabaseSync(':memory:')): Sql & { db: DatabaseSync } 
 
 function fakeServer() {
   type Saved = { accountId: string; kind: string; inputPath: string; savedAt: string; fields: Record<string, string> };
-  const saved = new Map<string, Saved & { text?: string; url?: string; memo?: string; file?: string }>();
+  const saved = new Map<
+    string,
+    Saved & { text?: string; url?: string; memo?: string; file?: string; preview?: string }
+  >();
   const calls: string[] = [];
   const rejected = new Set<string>();
   const loseResponseFor = new Set<string>();
   let online = true;
   let wifi = true;
   let full = false;
+  let maxOriginalBytes = 30 * 1024 * 1024;
   const fetch = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
     const url = new URL(req.url);
@@ -87,8 +92,10 @@ function fakeServer() {
       };
       const fields: Record<string, string> = {};
       let file: string | undefined;
+      let preview: string | undefined;
       for (const [key, value] of form.entries()) {
         if (typeof value === 'string') fields[key] = value;
+        else if (key === 'preview') preview = await (value as Blob).text();
         else file = await (value as Blob).text();
       }
       saved.set(id, {
@@ -100,6 +107,7 @@ function fakeServer() {
         url: fields.url,
         memo: fields.memo,
         file,
+        preview,
         fields,
       });
       if (loseResponseFor.delete(id)) throw new TypeError('Network request failed');
@@ -122,13 +130,14 @@ function fakeServer() {
             text: m.text,
             url: m.url,
             memo: m.memo,
-            contentType: m.file ? 'image/png' : undefined,
+            contentType: m.file ? (m.file.startsWith('HEIC') ? 'image/heic' : 'image/png') : undefined,
             hasThumbnail: !!m.file,
             locationEnabled: m.fields.locationEnabled === 'true',
             processing: 'organizing',
           })
         : json(404, {});
     }
+    if (url.pathname === '/api/storage/limits') return json(200, { maxOriginalBytes });
     if (url.pathname === '/api/materials') {
       const materials = [...saved.entries()]
         .filter(([, m]) => m.accountId === accountId)
@@ -155,6 +164,7 @@ function fakeServer() {
     setFull: (value: boolean) => (full = value),
     reject: (id: string) => rejected.add(id),
     loseResponse: (id: string) => loseResponseFor.add(id),
+    setMaxOriginalBytes: (bytes: number) => (maxOriginalBytes = bytes),
   };
 }
 
@@ -654,4 +664,44 @@ test('exporting a photo for the photo library gives a file with the right extens
 
   await store.init();
   expect([...files.data.keys()].filter((p) => p.startsWith('exports/'))).toEqual([]);
+});
+
+test('HEIC photos are uploaded as received together with a JPEG preview for the thumbnail', async () => {
+  const { store, files, server } = setup();
+  await store.init();
+  files.outside.set('picker://heic', 'HEIC-1');
+  files.outside.set('picker://png', 'PNG-1');
+
+  const heic = await store.save(photo('picker://heic', { mimeType: 'image/heic' }));
+  const png = await store.save(photo('picker://png'));
+  await store.sendPending();
+
+  expect(server.saved.get(heic.id)).toMatchObject({ file: 'HEIC-1', preview: 'preview:HEIC-1' });
+  expect(server.saved.get(png.id)?.preview).toBeUndefined();
+  expect(await store.detail(heic.id)).toMatchObject({
+    image: { uri: `http://repick.test/api/materials/${heic.id}/thumbnail` },
+  });
+  expect(await store.detail(png.id)).toMatchObject({
+    image: { uri: `http://repick.test/api/materials/${png.id}/original` },
+  });
+});
+
+test('the size limit follows the server setting once it is known', async () => {
+  const { store, files, server } = setup();
+  await store.init();
+  files.outside.set('picker://1', 'PNG-1');
+  server.setMaxOriginalBytes(1000);
+  await store.save(text('상한을 받아 오는 첫 전송'));
+  await store.sendPending();
+
+  await expect(store.save(photo('picker://1', { fileSize: 1001 }))).rejects.toMatchObject({ reason: 'too_large' });
+  await expect(store.save(photo('picker://1', { fileSize: 1000 }))).resolves.toHaveProperty('id');
+});
+
+test('links with non-ASCII paths are accepted like the server does', async () => {
+  const { store } = setup();
+  await store.init();
+
+  await expect(store.save({ kind: 'link', url: 'https://ko.wikipedia.org/wiki/제주' })).resolves.toHaveProperty('id');
+  await expect(store.save({ kind: 'link', url: 'https://example.com/a b' })).rejects.toMatchObject({ reason: 'invalid' });
 });

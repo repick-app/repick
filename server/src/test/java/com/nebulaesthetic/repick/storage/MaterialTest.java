@@ -291,6 +291,37 @@ class MaterialTest extends S1Test {
     }
 
     @Test
+    void heicGetsItsThumbnailFromTheAppsJpegPreview() throws IOException {
+        var token = login();
+        var id = UUID.randomUUID();
+        var heic = "\0\0\0\u0018ftypheic\0\0\0\0mdat".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        var out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(600, 300,
+                java.awt.image.BufferedImage.TYPE_INT_RGB), "jpeg", out);
+
+        var res = uploadImage(token, id, heic, Map.of("preview", file(out.toByteArray(), "preview.jpg")));
+
+        assertThat(res.getStatusCode().value()).isEqualTo(200);
+        assertThat(get("/api/materials/" + id, token).getBody()).containsEntry("contentType", "image/heic")
+                .containsEntry("hasThumbnail", true);
+        assertThat(download(token, "/api/materials/" + id + "/original").getBody()).isEqualTo(heic);
+    }
+
+    @Test
+    void linksWithNonAsciiPathsAreAccepted() {
+        var res = uploadForm(login(), UUID.randomUUID(), Map.of("kind", "link", "inputPath", "link_input",
+                "savedAt", "2026-11-03T01:00:00Z", "url", "https://ko.wikipedia.org/wiki/제주"));
+
+        assertThat(res.getStatusCode().value()).isEqualTo(200);
+    }
+
+    @Test
+    void appCanReadTheOriginalSizeLimit() {
+        assertThat(get("/api/storage/limits", login()).getBody())
+                .containsEntry("maxOriginalBytes", MAX_ORIGINAL_BYTES);
+    }
+
+    @Test
     void nonWebLinksAreRejected() {
         var res = uploadForm(login(), UUID.randomUUID(), Map.of("kind", "link", "inputPath", "link_input",
                 "savedAt", "2026-11-03T01:00:00Z", "url", "javascript:alert(1)"));

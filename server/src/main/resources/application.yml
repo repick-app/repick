@@ -10,9 +10,9 @@ spring:
     port: 1025
   servlet:
     multipart:
-      # repick.storage.max-original-size보다 조금 크게 두어 상한 초과를 material_too_large로 알린다.
-      max-file-size: 31MB
-      max-request-size: 32MB
+      # 파일 하나는 원본 크기 상한까지. 요청 전체는 원본 + HEIC 미리보기 + 필드를 담을 만큼.
+      max-file-size: ${repick.storage.max-original-size}
+      max-request-size: 64MB
 
 # 시작값. 실제 운영 수치는 정하지 않았다(명세 #43 ‘수치를 정하지 않은 설정값’).
 repick:

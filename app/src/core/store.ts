@@ -23,6 +23,8 @@ export interface Files {
   uri(path: string): string;
   /** 업로드 폼에 넣을 파일 값(RN은 `{ uri, name, type }`) */
   formPart(path: string, name: string, type: string): Promise<unknown>;
+  /** 긴 변 480px JPEG 미리보기의 업로드 폼 값. 서버가 못 읽는 원본(HEIC 등)의 썸네일 재료다. */
+  jpegPreview(path: string): Promise<unknown>;
   download(url: string, headers: Record<string, string>, to: string): Promise<void>;
   /** 기기에 남은 공간(바이트) */
   freeBytes(): Promise<number>;
@@ -131,7 +133,7 @@ const CELLULAR_UPLOAD = 'cellular_upload';
 /** 저장할 때 원본 크기와 별도로 남겨 둘 기기 공간 */
 const DEVICE_SPACE_MARGIN = 50 * 1024 * 1024;
 
-const EXTENSIONS: Record<string, string> = {
+export const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/heic': 'heic',
@@ -141,7 +143,10 @@ const EXTENSIONS: Record<string, string> = {
 };
 
 const titleOf = (text: string) => text.split('\n')[0].slice(0, 80);
-const isWebUrl = (url: string) => /^https?:\/\/[^\s/?#]+/i.test(url.trim());
+/** 서버 MaterialService.WEB_URL과 같은 규칙이다. 둘이 다르면 서버가 이 링크를 계속 거절한다. */
+const isWebUrl = (url: string) => /^https?:\/\/[^\s/?#]+\S*$/i.test(url.trim());
+const SERVER_READS = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+const MAX_ORIGINAL_BYTES = 'max_original_bytes';
 const byteLength = (value: string) => new TextEncoder().encode(value).length;
 
 export function createStore({
@@ -163,7 +168,7 @@ export function createStore({
   network: Network;
   /** 서버 주소. 사진 주소를 만들 때 쓴다. */
   baseUrl: string;
-  /** 원본 파일 크기 상한(설정값). 서버 repick.storage.max-original-size와 맞춘다. */
+  /** 서버에서 상한을 받기 전에 쓰는 원본 파일 크기 상한. 받은 뒤에는 서버 설정값을 쓴다. */
   maxOriginalBytes?: number;
   /** 최근 본 사본 총 용량 상한(설정값) */
   recentLimitBytes?: number;
@@ -195,10 +200,23 @@ export function createStore({
     return row?.value ?? null;
   }
 
+  /** 서버 설정의 원본 크기 상한을 받아 둔다. 못 받으면 마지막 값(없으면 기본값)을 쓴다. */
+  async function refreshLimits(token: string) {
+    const { data } = await api.GET('/api/storage/limits', { headers: authHeader(token) }).catch(() => ({ data: undefined }));
+    if (data) await putSetting(MAX_ORIGINAL_BYTES, String(data.maxOriginalBytes));
+  }
+
+  const putSetting = (key: string, value: string) =>
+    sql.runAsync(
+      `insert into settings (key, value) values (?, ?) on conflict (key) do update set value = excluded.value`,
+      [key, value],
+    );
+
   async function upload(row: Row, token: string) {
     try {
       const fields: Record<string, string> = { kind: row.kind, inputPath: row.input_path, savedAt: row.saved_at };
       let file: unknown;
+      let preview: unknown;
       if (row.kind === 'text') fields.text = await files.read(row.original_path);
       if (row.kind === 'link') {
         fields.url = await files.read(row.original_path);
@@ -207,6 +225,7 @@ export function createStore({
       if (row.kind === 'image') {
         const type = row.content_type ?? 'image/jpeg';
         file = await files.formPart(row.original_path, `${row.id}.${EXTENSIONS[type] ?? 'bin'}`, type);
+        if (!SERVER_READS.has(type)) preview = await files.jpegPreview(row.original_path).catch(() => undefined);
         if (row.captured_at) fields.capturedAt = row.captured_at;
         if (row.capture_lat != null && row.capture_lng != null) {
           fields.captureLat = String(row.capture_lat);
@@ -222,6 +241,7 @@ export function createStore({
           const form = new FormData();
           for (const [key, value] of Object.entries(fields)) form.append(key, value);
           if (file) form.append('file', file as Blob);
+          if (preview) form.append('preview', preview as Blob);
           return form;
         },
       });
@@ -255,6 +275,7 @@ export function createStore({
     const net = await network.state();
     if (!net.online) return stop('waiting_network');
     if (!net.wifi && !(await store.cellularUpload())) return stop('waiting_wifi');
+    await refreshLimits(session.token);
     // 재시도 실패만 남은 경우는 ‘기다리던 자료’로 보지 않는다.
     if (!resumeNoticeShown && rows.some((row) => row.wait_reason && row.wait_reason !== 'failed_retryable')) {
       resumeNoticeShown = true;
@@ -414,7 +435,8 @@ export function createStore({
       if (input.kind === 'link' && !isWebUrl(input.url)) throw new SaveError('invalid');
       if (input.kind === 'image') {
         if (!EXTENSIONS[input.mimeType]) throw new SaveError('unsupported');
-        if (input.fileSize > maxOriginalBytes) throw new SaveError('too_large');
+        const limit = Number((await setting(MAX_ORIGINAL_BYTES)) ?? maxOriginalBytes);
+        if (input.fileSize > limit) throw new SaveError('too_large');
         if (input.locationEnabled && !input.location) throw new SaveError('invalid');
       }
       const image = input.kind === 'image' ? input : null;
@@ -525,10 +547,7 @@ export function createStore({
     },
 
     async setCellularUpload(enabled: boolean) {
-      await sql.runAsync(
-        `insert into settings (key, value) values (?, ?) on conflict (key) do update set value = excluded.value`,
-        [CELLULAR_UPLOAD, enabled ? 'on' : 'off'],
-      );
+      await putSetting(CELLULAR_UPLOAD, enabled ? 'on' : 'off');
       void store.sendPending();
     },
 
@@ -555,11 +574,11 @@ export function createStore({
          where id = ? and account_id = ? and transfer_state <> 'server_saved' and original_lost = 0`,
         [id, session.accountId],
       );
-      const local_ = local && (await localSnapshot(local));
-      if (local && local_) {
+      const localCopy = local && (await localSnapshot(local));
+      if (local && localCopy) {
         return {
           source: 'device',
-          snapshot: local_,
+          snapshot: localCopy,
           image: local.kind === 'image' ? { uri: files.uri(local.original_path) } : undefined,
         };
       }
@@ -580,10 +599,13 @@ export function createStore({
           snapshot,
           m.hasThumbnail ? serverImage(id, 'thumbnail', session.token) : undefined,
         );
+        // 화면이 그리지 못할 수 있는 원본(HEIC 등)은 썸네일로 보여 준다.
+        const showOriginal = SERVER_READS.has(m.contentType ?? '') || !m.hasThumbnail;
         return {
           source: 'server',
           snapshot,
-          image: m.kind === 'image' ? serverImage(id, 'original', session.token) : undefined,
+          image:
+            m.kind === 'image' ? serverImage(id, showOriginal ? 'original' : 'thumbnail', session.token) : undefined,
         };
       }
       const [recent] = await sql.getAllAsync<{ snapshot: string }>(
