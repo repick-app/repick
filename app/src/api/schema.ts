@@ -189,12 +189,12 @@ export interface components {
             accountId: string;
             email: string;
         };
-        /** @description 종류별 입력 경로는 `text`→`text_input`, `link`→`link_input`, `image`→`photo_import`·`camera`다. */
+        /** @description 종류별 입력 경로는 `text`→`text_input`, `link`→`link_input`, `image`→`photo_import`·`camera`이고, 다른 앱의 공유로 받은 자료는 종류와 관계없이 `share_in`이다. */
         MaterialUpload: {
             /** @enum {string} */
             kind: "text" | "link" | "image";
             /** @enum {string} */
-            inputPath: "text_input" | "link_input" | "photo_import" | "camera";
+            inputPath: "text_input" | "link_input" | "photo_import" | "camera" | "share_in";
             /**
              * Format: date-time
              * @description 사용자가 기기에서 저장한 시각
@@ -220,6 +220,10 @@ export interface components {
             capturedAt?: string;
             captureLat?: number;
             captureLng?: number;
+            /** @description 공유로 사진과 함께 실제로 받은 링크(‘함께 받은 링크’ 출처). 사진에만 쓴다. */
+            sharedUrl?: string;
+            /** @description 공유로 사진과 함께 실제로 받은 글. 사진에만 쓴다. */
+            sharedText?: string;
             /**
              * @description 이 사진의 촬영 위치를 단서로 쓸지(기본 꺼짐). 켜려면 좌표가 있어야 한다.
              * @enum {string}
@@ -332,6 +336,9 @@ export interface components {
             problem?: components["schemas"]["Problem"] | null;
             organization?: components["schemas"]["Organization"] | null;
             link?: components["schemas"]["LinkContent"] | null;
+            /** @description 공유로 사진과 함께 받은 링크 */
+            sharedUrl?: string | null;
+            sharedText?: string | null;
         };
         /** @description 링크 자료의 확보한 외부 내용(URL 보관과 따로 둔다). 확보를 시도하기 전이면 자료 상세에 없다. `failed`면 ‘내용을 읽지 못함’으로 보여 주고 URL만으로 정리한다. */
         LinkContent: {

@@ -57,7 +57,8 @@ public class MaterialService {
     /** 업로드 입력. 종류에 따라 text, url(+memo), file(+촬영 정보) 중 하나를 쓴다. */
     public record NewMaterial(UUID id, String kind, String inputPath, Instant savedAt,
                               String text, String url, String memo, byte[] file, byte[] preview,
-                              Instant capturedAt, Double captureLat, Double captureLng, Boolean locationEnabled) {
+                              Instant capturedAt, Double captureLat, Double captureLng, Boolean locationEnabled,
+                              String sharedUrl, String sharedText) {
     }
 
     /** `title`은 정리된 설명형 제목이다(정리 전에는 없다). processing: processing / problem / done / waiting_budget */
@@ -68,7 +69,8 @@ public class MaterialService {
     public record Detail(UUID id, String kind, String inputPath, Instant savedAt, String text, String url,
                          String memo, String contentType, boolean hasThumbnail, Instant capturedAt,
                          boolean locationEnabled, String processing, Problem problem,
-                         AnalysisReader.Organization organization, LinkContent link) {
+                         AnalysisReader.Organization organization, LinkContent link, String sharedUrl,
+                         String sharedText) {
     }
 
     /** 확보한 외부 내용. 확보를 시도하기 전이면 자료 상세에 없다(null). error: timeout·access_denied·too_large·unsupported_format */
@@ -81,7 +83,8 @@ public class MaterialService {
 
     private record DetailRow(UUID id, String kind, String inputPath, Instant savedAt, String text, String url,
                              String memo, String contentType, boolean hasThumbnail, Instant capturedAt,
-                             boolean locationEnabled, String linkFetchStatus, String linkFetchError, String linkTitle) {
+                             boolean locationEnabled, String linkFetchStatus, String linkFetchError, String linkTitle,
+                             String sharedUrl, String sharedText) {
     }
 
     /** 원본·썸네일 내려받기 */
@@ -92,9 +95,9 @@ public class MaterialService {
     }
 
     private static final Map<String, Set<String>> INPUT_PATHS = Map.of(
-            "text", Set.of("text_input"),
-            "link", Set.of("link_input"),
-            "image", Set.of("photo_import", "camera"));
+            "text", Set.of("text_input", "share_in"),
+            "link", Set.of("link_input", "share_in"),
+            "image", Set.of("photo_import", "camera", "share_in"));
 
     /**
      * 앱이 만든 자료 ID로 멱등이다. 같은 계정이 다시 보내면 기존 자료로 성공하고,
@@ -135,9 +138,10 @@ public class MaterialService {
                                     insert into materials (id, account_id, kind, input_path, original_key, content_type,
                                                            byte_size, thumbnail_key, text_body, url, memo, saved_at,
                                                            captured_at, capture_lat, capture_lng, location_enabled,
-                                                           server_saved_at)
+                                                           shared_url, shared_text, server_saved_at)
                                     values (:id, :account, :kind, :inputPath, :key, :contentType, :size, :thumbKey,
-                                            :text, :url, :memo, :savedAt, :capturedAt, :lat, :lng, :locationEnabled, :now)
+                                            :text, :url, :memo, :savedAt, :capturedAt, :lat, :lng, :locationEnabled,
+                                            :sharedUrl, :sharedText, :now)
                                     """)
                             .param("id", in.id()).param("account", account.id()).param("kind", in.kind())
                             .param("inputPath", in.inputPath()).param("key", key)
@@ -147,6 +151,7 @@ public class MaterialService {
                             .param("capturedAt", in.capturedAt() == null ? null : Timestamp.from(in.capturedAt()))
                             .param("lat", in.captureLat()).param("lng", in.captureLng())
                             .param("locationEnabled", Boolean.TRUE.equals(in.locationEnabled()))
+                            .param("sharedUrl", in.sharedUrl()).param("sharedText", in.sharedText())
                             .param("now", Timestamp.from(clock.instant()))
                             .update();
                     // 자료 기록과 같은 트랜잭션에서 정리 작업을 등록한다.
@@ -179,8 +184,10 @@ public class MaterialService {
         }
         var hasCaptureInfo = in.capturedAt() != null || in.captureLat() != null || in.captureLng() != null
                 || in.locationEnabled() != null;
-        // 촬영 시각·위치는 사진에만 있다.
-        if (!"image".equals(in.kind()) && hasCaptureInfo) throw invalid;
+        // 촬영 시각·위치와 ‘함께 받은 링크’는 사진에만 있다.
+        if (!"image".equals(in.kind()) && (hasCaptureInfo || in.sharedUrl() != null || in.sharedText() != null)) {
+            throw invalid;
+        }
         if (Boolean.TRUE.equals(in.locationEnabled()) && (in.captureLat() == null || in.captureLng() == null)) {
             throw invalid;
         }
@@ -242,7 +249,7 @@ public class MaterialService {
         var row = db.sql("""
                         select id, kind, input_path, saved_at, text_body as text, url, memo, content_type,
                                thumbnail_key is not null as has_thumbnail, captured_at, location_enabled,
-                               link_fetch_status, link_fetch_error, link_title
+                               link_fetch_status, link_fetch_error, link_title, shared_url, shared_text
                         from materials where account_id = :account and id = :id
                         """)
                 .param("account", account.id()).param("id", id)
@@ -255,7 +262,8 @@ public class MaterialService {
                 row.contentType(), row.hasThumbnail(), row.capturedAt(), row.locationEnabled(), processing.state(),
                 problem, analysis.organization(account.id(), id),
                 row.linkFetchStatus() == null ? null
-                        : new LinkContent(row.linkFetchStatus(), row.linkFetchError(), row.linkTitle()));
+                        : new LinkContent(row.linkFetchStatus(), row.linkFetchError(), row.linkTitle()),
+                row.sharedUrl(), row.sharedText());
     }
 
     /** ‘다시 시도’: 정리 작업을 새로 등록한다. 이전 적용 결과는 새 결과가 적용될 때까지 그대로 보인다. */

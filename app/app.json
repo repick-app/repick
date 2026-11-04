@@ -51,6 +51,25 @@
           "savePhotosPermission": "저장한 사진을 사진첩에 내보낼 때 써요.",
           "isAccessMediaLocationEnabled": true
         }
+      ],
+      [
+        "expo-share-intent",
+        {
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsWebPageWithMaxCount": 1,
+            "NSExtensionActivationSupportsImageWithMaxCount": 10,
+            "NSExtensionActivationSupportsText": true
+          },
+          "iosShareExtensionName": "repick",
+          "androidIntentFilters": [
+            "text/*",
+            "image/*"
+          ],
+          "androidMultiIntentFilters": [
+            "image/*"
+          ]
+        }
       ]
     ],
     "scheme": "repick"

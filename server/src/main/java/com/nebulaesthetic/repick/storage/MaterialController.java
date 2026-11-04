@@ -50,10 +50,12 @@ class MaterialController {
                         @RequestParam(required = false) String capturedAt,
                         @RequestParam(required = false) String captureLat,
                         @RequestParam(required = false) String captureLng,
-                        @RequestParam(required = false) String locationEnabled) throws IOException {
+                        @RequestParam(required = false) String locationEnabled,
+                        @RequestParam(required = false) String sharedUrl,
+                        @RequestParam(required = false) String sharedText) throws IOException {
         materials.upload(account, new MaterialService.NewMaterial(id, kind, inputPath, parse(savedAt), text, url,
                 blankToNull(memo), bytes(file), bytes(preview), parse(capturedAt), number(captureLat),
-                number(captureLng), flag(locationEnabled)));
+                number(captureLng), flag(locationEnabled), blankToNull(sharedUrl), blankToNull(sharedText)));
         return new UploadResult(id, "server_saved");
     }
 
