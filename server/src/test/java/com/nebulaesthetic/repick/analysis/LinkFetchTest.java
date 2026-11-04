@@ -30,6 +30,7 @@ class LinkFetchTest extends S1Test {
 
     static HttpServer stub;
     static final AtomicInteger hits = new AtomicInteger();
+    static final AtomicInteger flaky = new AtomicInteger();
 
     @Autowired
     JdbcClient db;
@@ -81,6 +82,26 @@ class LinkFetchTest extends S1Test {
             exchange.getResponseHeaders().add("Content-Type", "text/html");
             exchange.sendResponseHeaders(200, bytes.length);
             exchange.getResponseBody().write(bytes);
+            exchange.close();
+        });
+        stub.createContext("/odd-charset", exchange -> {
+            var html = "<html><head><title>문자셋 이상</title></head><body><p>본문</p></body></html>"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "text/html; charset=utf-8'");
+            exchange.sendResponseHeaders(200, html.length);
+            exchange.getResponseBody().write(html);
+            exchange.close();
+        });
+        stub.createContext("/flaky", exchange -> {
+            if (flaky.getAndIncrement() == 0) {
+                exchange.sendResponseHeaders(503, -1);
+            } else {
+                var html = "<html><head><title>다시 열림</title></head><body><p>복구</p></body></html>"
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "text/html; charset=utf-8");
+                exchange.sendResponseHeaders(200, html.length);
+                exchange.getResponseBody().write(html);
+            }
             exchange.close();
         });
         stub.createContext("/file.pdf", exchange -> {
@@ -175,6 +196,31 @@ class LinkFetchTest extends S1Test {
             assertThat(stages(id)).as(path).containsExactly("LINK_FETCH:fetch_failed", "A:ok");
             assertThat(claude.requests.getLast().text()).as(path).contains(url(path)).contains("내용을 읽지 못함");
         });
+    }
+
+    @Test
+    void aMalformedCharsetNameStillReadsThePage() {
+        var id = saveLink(url("/odd-charset"));
+
+        runAllPendingJobs();
+
+        assertThat(link(id)).containsEntry("status", "fetched").containsEntry("title", "문자셋 이상");
+    }
+
+    @Test
+    void retryingAfterAFailedFetchTriesThePageAgain() {
+        flaky.set(0);
+        var id = saveLink(url("/flaky"));
+        claude.thenFail(ClaudeGateway.ErrorClass.PERMANENT);
+        runAllPendingJobs();
+        assertThat(link(id)).containsEntry("status", "failed");
+
+        http.post().uri("/api/materials/" + id + "/organize").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .retrieve().toBodilessEntity();
+        runAllPendingJobs();
+
+        assertThat(link(id)).containsEntry("status", "fetched").containsEntry("title", "다시 열림");
+        assertThat(stages(id)).containsExactly("LINK_FETCH:fetch_failed", "A:permanent_error", "LINK_FETCH:ok", "A:ok");
     }
 
     @Test

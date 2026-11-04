@@ -268,6 +268,12 @@ public class MaterialService {
             if (analysis.processing(id).state().equals("processing")) {
                 throw new ApiException(HttpStatus.CONFLICT, "material_processing");
             }
+            // 페이지를 못 읽었던 링크는 다시 시도할 때 한 번 더 확보한다(일시적인 장애였을 수 있다).
+            db.sql("""
+                            update materials set link_fetch_status = null, link_fetch_error = null
+                            where id = :id and link_fetch_status = 'failed'
+                            """)
+                    .param("id", id).update();
             jobs.enqueueOrganize(account.id(), id);
         });
     }

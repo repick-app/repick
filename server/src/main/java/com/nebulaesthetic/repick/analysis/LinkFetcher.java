@@ -9,7 +9,7 @@ public interface LinkFetcher {
     }
 
     /** 대표 이미지는 없을 수 있다(image == null). */
-    record Fetched(String title, String body, byte[] image, String imageType) implements Result {
+    record Fetched(String title, String body, byte[] image) implements Result {
     }
 
     record Failed(Reason reason) implements Result {

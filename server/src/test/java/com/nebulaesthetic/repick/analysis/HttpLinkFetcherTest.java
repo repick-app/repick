@@ -34,7 +34,8 @@ class HttpLinkFetcherTest {
     @Test
     void privateRangesAreRecognized() throws Exception {
         for (var ip : new String[]{"10.1.2.3", "172.16.0.1", "192.168.0.1", "127.0.0.1", "169.254.1.1", "100.64.0.1",
-                "0.0.0.0", "::1", "fe80::1", "fc00::1", "fd12::1"}) {
+                "0.0.0.0", "::1", "fe80::1", "fc00::1", "fd12::1", "::127.0.0.1", "64:ff9b::7f00:1", "198.18.0.1",
+                "240.0.0.1", "255.255.255.255", "::ffff:10.0.0.1"}) {
             assertThat(HttpLinkFetcher.isPrivate(InetAddress.getByName(ip))).as(ip).isTrue();
         }
         for (var ip : new String[]{"8.8.8.8", "1.1.1.1", "2001:4860:4860::8888"}) {

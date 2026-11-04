@@ -22,12 +22,14 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 
 /**
- * 링크 내용 확보의 HTTP 구현. 사용자가 준 URL을 서버가 대신 여는 것이라 사설·루프백·링크 로컬 주소는 막고
+ * 링크 내용 확보의 HTTP 구현(네트워크 마감은 주입한 Clock이 아닌 실제 시간으로 잰다). 사용자가 준 URL을 서버가 대신 여는 것이라 사설·루프백·링크 로컬 주소는 막고
  * (리다이렉트 대상도 매번 검사), 시간·크기 상한을 둔다.
  */
 @Component
@@ -39,6 +41,8 @@ class HttpLinkFetcher implements LinkFetcher {
 
     private final LinkProperties props;
     private final HttpClient http;
+    // 본문 읽기는 막히는 작업이라 공용 스레드 풀 대신 가상 스레드에서 한다.
+    private final ExecutorService readers = Executors.newVirtualThreadPerTaskExecutor();
 
     HttpLinkFetcher(LinkProperties props) {
         this.props = props;
@@ -84,18 +88,16 @@ class HttpLinkFetcher implements LinkFetcher {
             var body = main == null ? "" : main.text();
             if (body.length() > MAX_BODY_CHARS) body = body.substring(0, MAX_BODY_CHARS);
             byte[] image = null;
-            String imageType = null;
             var cover = doc.select("meta[property=og:image]").attr("abs:content");
             if (!cover.isBlank()) {
                 try {
                     var picture = get(URI.create(cover), props.maxImageBytes().toBytes(), deadline);
-                    imageType = Images.detectType(picture.body()).orElse(null);
-                    if (imageType != null) image = picture.body();
+                    if (Images.detectType(picture.body()).isPresent()) image = picture.body();
                 } catch (Stop | RuntimeException e) {
                     // 대표 이미지를 못 받아도 글은 쓴다.
                 }
             }
-            return new Fetched(title.trim(), body, image, imageType);
+            return new Fetched(title.trim(), body, image);
         } catch (Stop e) {
             return new Failed(e.reason);
         } catch (IllegalArgumentException e) {
@@ -145,15 +147,14 @@ class HttpLinkFetcher implements LinkFetcher {
     }
 
     /** 헤더 뒤 본문 읽기에도 같은 마감 시각을 적용한다. */
-    private static byte[] read(InputStream in, long maxBytes, Instant deadline) throws Stop {
+    private byte[] read(InputStream in, long maxBytes, Instant deadline) throws Stop {
         var task = CompletableFuture.supplyAsync(() -> {
             try (in) {
-                var bytes = in.readNBytes((int) Math.min(Integer.MAX_VALUE - 8, maxBytes + 1));
-                return bytes;
+                return in.readNBytes((int) Math.min(Integer.MAX_VALUE - 8, maxBytes + 1));
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }
-        });
+        }, readers);
         try {
             var bytes = task.get(Math.max(1, Duration.between(Instant.now(), deadline).toMillis()), TimeUnit.MILLISECONDS);
             if (bytes.length > maxBytes) throw new Stop(Reason.TOO_LARGE);
@@ -191,9 +192,30 @@ class HttpLinkFetcher implements LinkFetcher {
         if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isLinkLocalAddress()
                 || address.isSiteLocalAddress() || address.isMulticastAddress()) return true;
         var b = address.getAddress();
-        if (address instanceof Inet6Address) return (b[0] & 0xFE) == 0xFC; // fc00::/7 고유 로컬
-        return (b[0] & 0xFF) == 100 && (b[1] & 0xC0) == 64  // 100.64.0.0/10 공유 주소
-                || (b[0] & 0xFF) == 0;                        // 0.0.0.0/8
+        if (address instanceof Inet6Address) {
+            if ((b[0] & 0xFE) == 0xFC) return true; // fc00::/7 고유 로컬
+            // IPv4를 품은 IPv6(::a.b.c.d, NAT64 64:ff9b::/96)는 안쪽 IPv4로 다시 판단한다.
+            var compatible = allZero(b, 0, 12);
+            var nat64 = b[0] == 0 && b[1] == 0x64 && (b[2] & 0xFF) == 0xFF && (b[3] & 0xFF) == 0x9B && allZero(b, 4, 12);
+            if (compatible || nat64) {
+                try {
+                    return isPrivate(InetAddress.getByAddress(java.util.Arrays.copyOfRange(b, 12, 16)));
+                } catch (UnknownHostException e) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        var first = b[0] & 0xFF;
+        return first == 100 && (b[1] & 0xC0) == 64      // 100.64.0.0/10 공유 주소
+                || first == 0                          // 0.0.0.0/8
+                || first == 198 && (b[1] & 0xFE) == 18 // 198.18.0.0/15 성능 시험용
+                || first >= 240;                       // 240.0.0.0/4 예약·255.255.255.255
+    }
+
+    private static boolean allZero(byte[] b, int from, int to) {
+        for (int i = from; i < to; i++) if (b[i] != 0) return false;
+        return true;
     }
 
     /** 헤더의 문자셋. 없거나 모르면 null(jsoup이 판별)이다. */
@@ -201,7 +223,11 @@ class HttpLinkFetcher implements LinkFetcher {
         var m = CHARSET.matcher(contentType);
         if (!m.find()) return null;
         var name = m.group(1).replace("\"", "");
-        return Charset.isSupported(name) ? name : null;
+        try {
+            return Charset.isSupported(name) ? name : null;
+        } catch (IllegalArgumentException e) {
+            return null; // 잘못된 이름(IllegalCharsetNameException)
+        }
     }
 
     private static String meta(Document doc, String property) {

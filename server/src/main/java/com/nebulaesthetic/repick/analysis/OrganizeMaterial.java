@@ -24,14 +24,14 @@ class OrganizeMaterial {
     private final ResultApplier applier;
     private final JobQueue queue;
     private final AnalysisRuns runs;
-    private final LinkContent links;
+    private final LinkFetchStep links;
     private final Clock clock;
     private final AnalysisProperties props;
     private final String system = resource("analysis/prompt-v1.txt");
     private final String schema = resource("analysis/schema-v1.json");
 
     OrganizeMaterial(AnalysisInput input, ClaudeGateway gateway, ResultApplier applier, JobQueue queue,
-                     AnalysisRuns runs, LinkContent links, Clock clock, AnalysisProperties props) {
+                     AnalysisRuns runs, LinkFetchStep links, Clock clock, AnalysisProperties props) {
         this.input = input;
         this.gateway = gateway;
         this.applier = applier;
@@ -53,7 +53,14 @@ class OrganizeMaterial {
     }
 
     private void organize(JobQueue.Job job, String owner) {
-        links.ensureFetched(job);
+        try {
+            links.ensureFetched(job);
+        } catch (RuntimeException e) {
+            // 링크 확보 단계의 저장·DB 오류는 그 단계로 알린다.
+            log.error("link fetch failed unexpectedly", e);
+            queue.fail(job, owner, "LINK_FETCH", ClaudeGateway.ErrorClass.PERMANENT.code, "unexpected: " + e.getMessage());
+            return;
+        }
         AnalysisInput.Prepared prepared;
         try {
             var found = input.prepare(job.materialId());
