@@ -72,6 +72,21 @@ export function OfflineBanner() {
   );
 }
 
+/** 검색 자리. 오프라인에서는 흐리게 두고 이유를 보여 준다. */
+export function SearchBar() {
+  const online = useOnline();
+  return (
+    <View style={!online && styles.dimmed} accessibilityState={{ disabled: true }}>
+      {/* 검색 동작은 #54에서 붙인다. */}
+      <View style={styles.search}>
+        <Ionicons name="search-outline" size={18} color={colors.muted} />
+        <Text style={styles.searchText}>기억나는 단어로 찾기</Text>
+      </View>
+      {!online && <Text style={styles.searchHint}>연결되면 쓸 수 있어요</Text>}
+    </View>
+  );
+}
+
 export function MaterialCard({ card }: { card: Card }) {
   const title = card.preview.split('\n')[0] || '텍스트 메모';
   return (
@@ -96,13 +111,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#FFF4D6',
+    backgroundColor: colors.notice,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     marginTop: 12,
   },
   bannerText: { fontSize: 13, color: colors.text, flex: 1 },
+  dimmed: { opacity: 0.45 },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  searchText: { fontSize: 15, color: colors.muted },
+  searchHint: { fontSize: 13, color: colors.muted, marginTop: 6 },
   card: {
     backgroundColor: colors.surface,
     borderColor: colors.border,

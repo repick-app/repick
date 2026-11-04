@@ -11,7 +11,14 @@ export default function MaterialDetail() {
   const [detail, setDetail] = useState<Detail | null>(null);
 
   useEffect(() => {
-    store.detail(id).then(setDetail, () => setDetail({ source: 'unavailable' }));
+    let current = true;
+    store.detail(id).then(
+      (value) => current && setDetail(value),
+      () => current && setDetail({ source: 'unavailable' }),
+    );
+    return () => {
+      current = false;
+    };
   }, [id]);
 
   return (

@@ -142,10 +142,9 @@ export function createStore({
     }
   }
 
-  /** 연결·Wi-Fi·서버 공간·인증 때문에 멈췄으면 true. 그때는 다음 재전송 시점까지 다시 시도하지 않는다. */
-  async function sendOnce(): Promise<boolean> {
+  async function sendOnce(): Promise<void> {
     const session = await auth.current();
-    if (!session) return true;
+    if (!session) return;
     const rows = await sql.getAllAsync<Row>(
       `select * from materials where account_id = ? and transfer_state = 'device_saved' and original_lost = 0
        order by saved_at`,
@@ -153,20 +152,18 @@ export function createStore({
     );
     if (!rows.length) {
       resumeNoticeShown = false;
-      return false;
+      return;
     }
+    // 연결·Wi-Fi·서버 공간·인증 문제는 뒤 자료에도 같으니 멈추고 다음 재전송 시점을 기다린다.
+    const stop = async (reason?: WaitReason) => {
+      if (reason) await waitAll(session.accountId, reason);
+      notify();
+    };
     const net = await network.state();
-    if (!net.online) {
-      await waitAll(session.accountId, 'waiting_network');
-      notify();
-      return true;
-    }
-    if (!net.wifi && !(await store.cellularUpload())) {
-      await waitAll(session.accountId, 'waiting_wifi');
-      notify();
-      return true;
-    }
-    if (!resumeNoticeShown && rows.some((row) => row.wait_reason)) {
+    if (!net.online) return stop('waiting_network');
+    if (!net.wifi && !(await store.cellularUpload())) return stop('waiting_wifi');
+    // 재시도 실패만 남은 경우는 ‘기다리던 자료’로 보지 않는다.
+    if (!resumeNoticeShown && rows.some((row) => row.wait_reason && row.wait_reason !== 'failed_retryable')) {
       resumeNoticeShown = true;
       resumeListeners.forEach((listener) => listener(rows.length));
     }
@@ -190,15 +187,13 @@ export function createStore({
         await setState(row.id, 'device_saved', 'failed_retryable');
       } else {
         await setState(row.id, 'device_saved');
-        // 연결·서버 공간·인증 문제는 뒤 자료에도 같으니 여기서 멈춘다.
-        if (result === 'offline') await waitAll(session.accountId, 'waiting_network');
-        if (result === 'server_full') await waitAll(session.accountId, 'waiting_server_space');
-        notify();
-        return true;
+        // shortcut: 401은 대기 사유 없이 멈춘다. ‘로그인하면 보내요’(waiting_login)는 재인증 티켓(#68)에서 붙인다.
+        if (result === 'offline') return stop('waiting_network');
+        if (result === 'server_full') return stop('waiting_server_space');
+        return stop();
       }
       notify();
     }
-    return false;
   }
 
   async function recordRecent(id: string, accountId: string, snapshot: Snapshot) {
@@ -242,7 +237,9 @@ export function createStore({
       `);
       const [{ user_version: version }] = await sql.getAllAsync<{ user_version: number }>(`pragma user_version`, []);
       if (version < 2) {
+        // 중간에 실패해도 다음 실행에서 처음부터 다시 하도록 한 트랜잭션으로 묶는다.
         await sql.execAsync(`
+          begin;
           alter table materials add column wait_reason text;
           create table recent_views (
             material_id text primary key not null,
@@ -253,6 +250,7 @@ export function createStore({
           );
           create table settings (key text primary key not null, value text not null);
           pragma user_version = ${SCHEMA_VERSION};
+          commit;
         `);
       }
       // 보내는 도중 앱이 꺼졌으면 다시 보낼 대상으로 돌린다.
@@ -331,12 +329,16 @@ export function createStore({
         return sending;
       }
       sending = (async () => {
-        let stopped: boolean;
-        do {
-          sendAgain = false;
-          stopped = await sendOnce();
-        } while (sendAgain && !stopped);
-      })().finally(() => (sending = null));
+        try {
+          do {
+            sendAgain = false;
+            await sendOnce();
+          } while (sendAgain);
+        } finally {
+          // 반복 조건을 본 바로 그 자리에서 비워야, 끝나 가는 실행에 합류한 요청이 사라지지 않는다.
+          sending = null;
+        }
+      })();
       return sending;
     },
 

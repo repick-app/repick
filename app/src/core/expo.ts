@@ -41,8 +41,8 @@ const files: Files = {
   },
 };
 
-/** 연결 여부. 인터넷 도달 여부를 모르면 연결된 것으로 본다. */
-export const isOnline = (state: NetworkState) => state.isConnected === true && state.isInternetReachable !== false;
+/** 연결 여부. 아직 모르면(앱 시작 직후 등) 연결된 것으로 본다. */
+export const isOnline = (state: NetworkState) => state.isConnected !== false && state.isInternetReachable !== false;
 
 const network: Network = {
   state: async () => {

@@ -60,43 +60,47 @@ public class MaterialService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
         }
         var bytes = in.text().getBytes(StandardCharsets.UTF_8);
-        var used = db.sql("select coalesce(sum(byte_size), 0) from materials where account_id = :account")
-                .param("account", account.id()).query(Long.class).single();
-        // 같은 ID 재전송은 이미 보관된 자료라 거절하지 않는다.
-        var alreadySaved = db.sql("select count(*) from materials where id = :id and account_id = :account")
-                .param("id", in.id()).param("account", account.id()).query(Long.class).single() > 0;
-        if (!alreadySaved && (used + bytes.length > accountQuota.toBytes()
-                || originals.usableBytes() - bytes.length < minFreeDisk.toBytes())) {
-            throw new ApiException(HttpStatus.INSUFFICIENT_STORAGE, "server_storage_full");
-        }
         // 재전송끼리 같은 파일을 덮거나 지우지 않도록 시도마다 다른 키를 쓴다.
         var key = account.id() + "/" + in.id() + "-" + UUID.randomUUID();
         originals.write(key, bytes);
-        boolean inserted;
         try {
             // 자료 기록과 원본 키 확정을 한 트랜잭션으로 커밋한다(분석 작업 등록도 여기에 붙는다).
-            inserted = Boolean.TRUE.equals(tx.execute(status -> db.sql("""
-                            insert into materials (id, account_id, kind, input_path, original_key, content_type,
-                                                   byte_size, text_body, saved_at, server_saved_at)
-                            values (:id, :account, 'text', :inputPath, :key, 'text/plain; charset=utf-8',
-                                    :size, :text, :savedAt, :now)
-                            on conflict (id) do nothing
-                            """)
-                    .param("id", in.id()).param("account", account.id()).param("inputPath", in.inputPath())
-                    .param("key", key).param("size", bytes.length).param("text", in.text())
-                    .param("savedAt", Timestamp.from(in.savedAt())).param("now", Timestamp.from(clock.instant()))
-                    .update() == 1));
+            var created = Boolean.TRUE.equals(tx.execute(status -> {
+                // 같은 계정의 동시 업로드가 함께 상한을 넘지 않게 계정 행을 잠근다.
+                db.sql("select id from accounts where id = :account for update")
+                        .param("account", account.id()).query(UUID.class).single();
+                var owner = db.sql("select account_id from materials where id = :id")
+                        .param("id", in.id()).query(UUID.class).optional();
+                if (owner.isPresent()) {
+                    if (!owner.get().equals(account.id())) {
+                        throw new ApiException(HttpStatus.CONFLICT, "material_id_taken");
+                    }
+                    return false; // 같은 계정의 재전송: 이미 보관된 자료다.
+                }
+                var used = db.sql("select coalesce(sum(byte_size), 0) from materials where account_id = :account")
+                        .param("account", account.id()).query(Long.class).single();
+                if (used + bytes.length > accountQuota.toBytes()
+                        || originals.usableBytes() - bytes.length < minFreeDisk.toBytes()) {
+                    throw new ApiException(HttpStatus.INSUFFICIENT_STORAGE, "server_storage_full");
+                }
+                db.sql("""
+                                insert into materials (id, account_id, kind, input_path, original_key, content_type,
+                                                       byte_size, text_body, saved_at, server_saved_at)
+                                values (:id, :account, 'text', :inputPath, :key, 'text/plain; charset=utf-8',
+                                        :size, :text, :savedAt, :now)
+                                """)
+                        .param("id", in.id()).param("account", account.id()).param("inputPath", in.inputPath())
+                        .param("key", key).param("size", bytes.length).param("text", in.text())
+                        .param("savedAt", Timestamp.from(in.savedAt())).param("now", Timestamp.from(clock.instant()))
+                        .update();
+                return true;
+            }));
+            if (!created) {
+                originals.delete(key);
+            }
         } catch (RuntimeException e) {
             originals.delete(key);
             throw e;
-        }
-        if (!inserted) {
-            originals.delete(key);
-            var owner = db.sql("select account_id from materials where id = :id")
-                    .param("id", in.id()).query(UUID.class).single();
-            if (!owner.equals(account.id())) {
-                throw new ApiException(HttpStatus.CONFLICT, "material_id_taken");
-            }
         }
     }
 

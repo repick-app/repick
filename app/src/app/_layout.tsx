@@ -35,11 +35,14 @@ export default function RootLayout() {
     const connectivity = addNetworkStateListener((event) => {
       if (isOnline(event)) void store.sendPending();
     });
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = store.onResume((count) => {
+      clearTimeout(timer);
       setResumeNotice(`연결됐어요. 보내지 못한 자료 ${count}개를 보내요.`);
-      setTimeout(() => setResumeNotice(null), RESUME_NOTICE_MS);
+      timer = setTimeout(() => setResumeNotice(null), RESUME_NOTICE_MS);
     });
     return () => {
+      clearTimeout(timer);
       foreground.remove();
       connectivity.remove();
       unsubscribe();

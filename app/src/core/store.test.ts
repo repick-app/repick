@@ -285,6 +285,7 @@ test('a lost response keeps the copy and the resend with the same id does not du
   server.setOnline(false);
   await store.init();
   const { id } = await store.saveText('응답이 사라질 메모');
+  await store.sendPending();
   server.setOnline(true);
   server.loseResponse(id);
 
@@ -407,4 +408,26 @@ test('recent copies over the limit are evicted oldest-viewed first, never unsent
   expect((await store.detail(ids[1])).source).toBe('recent');
   expect((await store.detail(ids[2])).source).toBe('recent');
   expect(files.data.get(`originals/${unsent.id}`)).toBe('미전송');
+});
+
+test('a database from the previous app version is upgraded and its pending rows still send', async () => {
+  const sql = nodeSql();
+  const files = memoryFiles();
+  sql.db.exec(`
+    create table materials (
+      id text primary key not null, account_id text not null, kind text not null, input_path text not null,
+      saved_at text not null, location_enabled integer not null default 0, original_path text not null,
+      transfer_state text not null, original_lost integer not null default 0
+    );
+    insert into materials (id, account_id, kind, input_path, saved_at, original_path, transfer_state)
+    values ('old-1', 'a1', 'text', 'text_input', '2026-11-02T00:00:00.000Z', 'originals/old-1', 'device_saved');
+  `);
+  files.data.set('originals/old-1', '이전 버전 메모');
+  const { store, server } = setup({ sql, files });
+
+  await store.init();
+  await store.sendPending();
+
+  expect(server.saved.get('old-1')).toMatchObject({ text: '이전 버전 메모' });
+  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 2 });
 });
