@@ -615,6 +615,12 @@ test('links are saved with an optional memo and must be web addresses', async ()
     memo: '주말에 가 보기',
   });
   await expect(store.save({ kind: 'link', url: 'javascript:alert(1)' })).rejects.toMatchObject({ reason: 'invalid' });
+
+  const long = `https://example.com/${'a'.repeat(300)}`;
+  const longLink = await store.save({ kind: 'link', url: long });
+  await store.sendPending();
+  server.setOnline(false);
+  expect((await store.serverList()).find((m) => m.id === longLink.id)?.preview).toBe(long.slice(0, 200));
 });
 
 test('photo cards and details use the device copy, then the server original and thumbnail with the session', async () => {

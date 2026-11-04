@@ -354,7 +354,7 @@ export function createStore({
 
   /** 서버 목록과 같은 미리보기 규칙: 텍스트는 앞 200자, 링크는 URL, 사진은 없음 */
   const previewOf = (snapshot: Snapshot | null) =>
-    snapshot?.kind === 'text' ? snapshot.text?.slice(0, 200) : snapshot?.kind === 'link' ? snapshot.url : undefined;
+    (snapshot?.kind === 'text' ? snapshot.text : snapshot?.kind === 'link' ? snapshot.url : undefined)?.slice(0, 200);
 
   function rememberSent(accountId: string, row: Row, snapshot: Snapshot | null) {
     sentOrder.set(row.id, ++sentCount);
@@ -594,6 +594,8 @@ export function createStore({
         thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', session.token) : undefined,
       }));
       const ids = new Set(fetched.map((m) => m.id));
+      // 서버 목록에 나타난 자료는 더 기억할 필요가 없다.
+      for (const id of ids) sentOrder.delete(id);
       const sentDuringFetch = cached.filter((m) => !ids.has(m.id) && (sentOrder.get(m.id) ?? 0) > startedAt);
       lastServerList = { accountId: session.accountId, materials: [...sentDuringFetch, ...fetched] };
       return [...lastServerList.materials];
