@@ -189,6 +189,9 @@ export function createStore({
   // 서버 보관이 확인된 순서. 조회를 시작한 뒤 보낸 자료는 그 조회 결과에 없으니 합쳐서 남긴다.
   let sentCount = 0;
   const sentOrder = new Map<string, number>();
+  // 목록 조회 순번. 더 나중에 시작한 조회 결과가 이미 반영됐으면 늦게 온 응답은 버린다.
+  let listRequests = 0;
+  let appliedListRequest = 0;
 
   const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });
   const setState = (id: string, state: TransferState, reason: WaitReason | null = null) =>
@@ -584,18 +587,20 @@ export function createStore({
       const session = await auth.current();
       if (!session) return [];
       const startedAt = sentCount;
+      const request = ++listRequests;
       const { data } = await api
         .GET('/api/materials', { headers: authHeader(session.token) })
         .catch(() => ({ data: undefined }));
       const cached = lastServerList.accountId === session.accountId ? lastServerList.materials : [];
-      if (!data) return [...cached];
+      if (!data || request < appliedListRequest) return [...cached];
+      appliedListRequest = request;
       const fetched = data.materials.map((m) => ({
         ...m,
         thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', session.token) : undefined,
       }));
       const ids = new Set(fetched.map((m) => m.id));
-      // 서버 목록에 나타난 자료는 더 기억할 필요가 없다.
-      for (const id of ids) sentOrder.delete(id);
+      // 이 조회 전에 보낸 자료가 서버 목록에 나타났으면 더 기억할 필요가 없다.
+      for (const id of ids) if ((sentOrder.get(id) ?? 0) <= startedAt) sentOrder.delete(id);
       const sentDuringFetch = cached.filter((m) => !ids.has(m.id) && (sentOrder.get(m.id) ?? 0) > startedAt);
       lastServerList = { accountId: session.accountId, materials: [...sentDuringFetch, ...fetched] };
       return [...lastServerList.materials];

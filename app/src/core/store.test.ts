@@ -142,6 +142,7 @@ function fakeServer() {
     if (url.pathname === '/api/materials') {
       // 목록을 계산한 뒤 응답만 늦춘다(조회 도중 다른 일이 끝나는 경우).
       const gate = listGate;
+      listGate = null; // 다음 요청 하나만 붙잡는다
       const materials = [...saved.entries()]
         .filter(([, m]) => m.accountId === accountId)
         .map(([mid, m]) => ({
@@ -173,10 +174,7 @@ function fakeServer() {
     holdList: () => {
       let release = () => {};
       listGate = new Promise((resolve) => (release = resolve));
-      return () => {
-        listGate = null;
-        release();
-      };
+      return release;
     },
   };
 }
@@ -787,4 +785,24 @@ test('a list fetched before an upload finished does not drop the newly sent mate
   expect(list[0].preview).toBe('조회 도중 보낸 메모');
   list.pop();
   expect(await store.serverList()).toHaveLength(1);
+});
+
+test('a stale list response that arrives late does not overwrite a newer one', async () => {
+  const { store, server } = setup();
+  await store.init();
+  server.setOnline(false);
+  const { id } = await store.save(text('나중 목록에만 있는 메모'));
+  await store.sendPending();
+  server.setOnline(true);
+
+  const releaseOlder = server.holdList();
+  const older = store.serverList(); // 보내기 전 상태로 계산되고 응답이 늦는다
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await store.sendPending();
+  expect((await store.serverList()).map((m) => m.id)).toEqual([id]); // 더 새 목록이 먼저 도착
+  releaseOlder();
+  await older;
+  server.setOnline(false);
+
+  expect((await store.serverList()).map((m) => m.id)).toEqual([id]);
 });
