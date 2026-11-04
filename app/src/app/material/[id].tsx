@@ -5,6 +5,7 @@ import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { Detail } from '../../core/store';
+import { OrganizationView } from '../../organization';
 import { colors } from '../../ui';
 
 async function saveToPhotos(id: string) {
@@ -21,9 +22,13 @@ async function saveToPhotos(id: string) {
   }
 }
 
+const STAGE: Record<string, string> = { A: '자료 판독' };
+
 export default function MaterialDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [detail, setDetail] = useState<Detail | null>(null);
+  const [reload, setReload] = useState(0);
+  const [retryFailed, setRetryFailed] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -34,7 +39,17 @@ export default function MaterialDetail() {
     return () => {
       current = false;
     };
-  }, [id]);
+  }, [id, reload]);
+
+  async function retry() {
+    setRetryFailed(false);
+    try {
+      await store.reorganize(id);
+      setReload((n) => n + 1);
+    } catch {
+      setRetryFailed(true);
+    }
+  }
 
   // 최근 본 사본은 썸네일뿐이라 원본을 사진첩에 저장할 수 없다.
   const canSaveToPhotos = detail?.source === 'device' || (detail?.source === 'server' && detail.snapshot.kind === 'image');
@@ -69,9 +84,23 @@ export default function MaterialDetail() {
         ) : (
           <>
             {detail.source === 'recent' && <Text style={styles.notice}>최근 본 사본이에요 · 읽기 전용</Text>}
+            {detail.problem && (
+              <View style={styles.problem} accessibilityLiveRegion="polite">
+                <Text style={styles.problemText}>
+                  정리하지 못했어요 · {STAGE[detail.problem.stage] ?? detail.problem.stage} 단계
+                </Text>
+                <Text style={styles.problemHint}>원본과 이전 정리 내용은 그대로예요.</Text>
+                <Pressable style={styles.retry} onPress={retry} accessibilityRole="button">
+                  <Text style={styles.retryText}>다시 시도</Text>
+                </Pressable>
+                {retryFailed && <Text style={styles.problemHint}>다시 시도하지 못했어요. 연결을 확인해 주세요.</Text>}
+              </View>
+            )}
+            {detail.processing === 'processing' && <Text style={styles.notice}>저장됨 · 정리 중</Text>}
             {detail.image && (
               <Image source={detail.image} style={styles.image} resizeMode="contain" accessibilityLabel="저장한 사진" />
             )}
+            {detail.snapshot.organization && <OrganizationView organization={detail.snapshot.organization} />}
             {detail.snapshot.kind !== 'image' && <Text style={styles.title}>{detail.snapshot.title}</Text>}
             {detail.snapshot.kind === 'text' && (
               <>
@@ -102,6 +131,11 @@ export default function MaterialDetail() {
 }
 
 const styles = StyleSheet.create({
+  problem: { backgroundColor: colors.notice, borderRadius: 12, padding: 14, gap: 6 },
+  problemText: { fontSize: 15, fontWeight: '600', color: colors.text },
+  problemHint: { fontSize: 13, color: colors.muted },
+  retry: { alignSelf: 'flex-start', backgroundColor: colors.primary, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
+  retryText: { color: '#fff', fontSize: 14, fontWeight: '600' },
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 16, gap: 14 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

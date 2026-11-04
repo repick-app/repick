@@ -1,6 +1,8 @@
 package com.nebulaesthetic.repick.storage;
 
 import com.nebulaesthetic.repick.ApiException;
+import com.nebulaesthetic.repick.analysis.AnalysisReader;
+import com.nebulaesthetic.repick.analysis.JobQueue;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
@@ -25,8 +27,6 @@ import java.util.UUID;
 public class MaterialService {
 
     private static final int PREVIEW_LENGTH = 200;
-    /** 분석이 붙기 전이라 서버 처리 상태는 ‘정리 중’ 하나다. */
-    private static final String PROCESSING = "organizing";
 
     private final JdbcClient db;
     private final TransactionTemplate tx;
@@ -35,8 +35,11 @@ public class MaterialService {
     private final DataSize accountQuota;
     private final DataSize minFreeDisk;
     private final DataSize maxOriginalSize;
+    private final JobQueue jobs;
+    private final AnalysisReader analysis;
 
     MaterialService(JdbcClient db, TransactionTemplate tx, OriginalStore originals, Clock clock,
+                    JobQueue jobs, AnalysisReader analysis,
                     @Value("${repick.storage.account-quota}") DataSize accountQuota,
                     @Value("${repick.storage.min-free-disk}") DataSize minFreeDisk,
                     @Value("${repick.storage.max-original-size}") DataSize maxOriginalSize) {
@@ -47,6 +50,8 @@ public class MaterialService {
         this.accountQuota = accountQuota;
         this.minFreeDisk = minFreeDisk;
         this.maxOriginalSize = maxOriginalSize;
+        this.jobs = jobs;
+        this.analysis = analysis;
     }
 
     /** 업로드 입력. 종류에 따라 text, url(+memo), file(+촬영 정보) 중 하나를 쓴다. */
@@ -55,14 +60,24 @@ public class MaterialService {
                               Instant capturedAt, Double captureLat, Double captureLng, Boolean locationEnabled) {
     }
 
-    /** 분석 전이라 처리 상태는 아직 ‘정리 중’ 하나다. */
-    public record Summary(UUID id, String kind, Instant savedAt, String preview, boolean hasThumbnail,
+    /** `title`은 정리된 설명형 제목이다(정리 전에는 없다). processing: processing / problem / done / waiting_budget */
+    public record Summary(UUID id, String kind, Instant savedAt, String preview, String title, boolean hasThumbnail,
                           String processing) {
     }
 
     public record Detail(UUID id, String kind, String inputPath, Instant savedAt, String text, String url,
                          String memo, String contentType, boolean hasThumbnail, Instant capturedAt,
-                         boolean locationEnabled, String processing) {
+                         boolean locationEnabled, String processing, Problem problem,
+                         AnalysisReader.Organization organization) {
+    }
+
+    /** 정리 문제일 때 실패 단계와 오류 분류 */
+    public record Problem(String stage, String errorClass) {
+    }
+
+    private record DetailRow(UUID id, String kind, String inputPath, Instant savedAt, String text, String url,
+                             String memo, String contentType, boolean hasThumbnail, Instant capturedAt,
+                             boolean locationEnabled) {
     }
 
     /** 원본·썸네일 내려받기 */
@@ -130,6 +145,8 @@ public class MaterialService {
                             .param("locationEnabled", Boolean.TRUE.equals(in.locationEnabled()))
                             .param("now", Timestamp.from(clock.instant()))
                             .update();
+                    // 자료 기록과 같은 트랜잭션에서 정리 작업을 등록한다.
+                    jobs.enqueueOrganize(account.id(), in.id());
                     return true;
                 }));
             } catch (DuplicateKeyException e) {
@@ -203,25 +220,49 @@ public class MaterialService {
     // shortcut: 페이지 없이 최근 200개만 준다. 보관함이 커지면 saved_at 커서로 나눈다.
     public List<Summary> list(CurrentAccount account) {
         return db.sql("""
-                        select id, kind, saved_at, left(coalesce(text_body, url), :len) as preview,
-                               thumbnail_key is not null as has_thumbnail, :processing as processing
-                        from materials where account_id = :account
-                        order by saved_at desc, id limit 200
+                        select m.id, m.kind, m.saved_at, left(coalesce(m.text_body, m.url), :len) as preview,
+                               t.value_text as title, m.thumbnail_key is not null as has_thumbnail,
+                               p.processing_state as processing
+                        from materials m
+                        join material_processing p on p.material_id = m.id
+                        left join info_values t on t.material_id = m.id and t.item_id is null
+                             and t.field = 'descriptive_title' and t.state = 'current'
+                        where m.account_id = :account
+                        order by m.saved_at desc, m.id limit 200
                         """)
-                .param("len", PREVIEW_LENGTH).param("processing", PROCESSING).param("account", account.id())
+                .param("len", PREVIEW_LENGTH).param("account", account.id())
                 .query(Summary.class).list();
     }
 
     public Detail get(CurrentAccount account, UUID id) {
-        return db.sql("""
+        var row = db.sql("""
                         select id, kind, input_path, saved_at, text_body as text, url, memo, content_type,
-                               thumbnail_key is not null as has_thumbnail, captured_at, location_enabled,
-                               :processing as processing
+                               thumbnail_key is not null as has_thumbnail, captured_at, location_enabled
                         from materials where account_id = :account and id = :id
                         """)
-                .param("account", account.id()).param("id", id).param("processing", PROCESSING)
-                .query(Detail.class).optional()
+                .param("account", account.id()).param("id", id)
+                .query(DetailRow.class).optional()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "material_not_found"));
+        var processing = analysis.processing(id);
+        var problem = processing.state().equals("problem")
+                ? new Problem(processing.errorStage(), processing.errorClass()) : null;
+        return new Detail(row.id(), row.kind(), row.inputPath(), row.savedAt(), row.text(), row.url(), row.memo(),
+                row.contentType(), row.hasThumbnail(), row.capturedAt(), row.locationEnabled(), processing.state(),
+                problem, analysis.organization(account.id(), id));
+    }
+
+    /** ‘다시 시도’: 정리 작업을 새로 등록한다. 이전 적용 결과는 새 결과가 적용될 때까지 그대로 보인다. */
+    public void reorganize(CurrentAccount account, UUID id) {
+        tx.executeWithoutResult(status -> {
+            // 자료 행을 잠가 동시에 누른 ‘다시 시도’가 작업을 두 번 등록하지 않게 한다.
+            var found = db.sql("select id from materials where account_id = :account and id = :id for update")
+                    .param("account", account.id()).param("id", id).query(UUID.class).optional();
+            if (found.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "material_not_found");
+            if (analysis.processing(id).state().equals("processing")) {
+                throw new ApiException(HttpStatus.CONFLICT, "material_processing");
+            }
+            jobs.enqueueOrganize(account.id(), id);
+        });
     }
 
     /** 원본 파일. 계정 범위 밖이거나 파일이 없는 자료(링크)는 404다. */

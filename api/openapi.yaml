@@ -149,6 +149,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/materials/{id}/organize:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: reorganizeMaterial
+      summary: ‘다시 시도’ — 정리 작업을 새로 등록한다. 이전 적용 결과는 새 결과가 적용될 때까지 남는다.
+      responses:
+        '202':
+          description: 정리 작업을 등록했다.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 자료다(`material_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 이미 정리 중이다(`material_processing`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/materials/{id}/original:
     parameters:
       - name: id
@@ -337,8 +365,103 @@ components:
           enum: [server_saved]
     Processing:
       type: string
-      description: 서버 처리 상태. 분석이 붙기 전이라 `organizing`(정리 중)뿐이다.
-      enum: [organizing]
+      description: >
+        서버 처리 상태(가장 최근 정리 작업). `processing` 정리 중 → 카드 ‘저장됨 · 정리 중’,
+        `problem` → ‘정리 문제’, `waiting_budget` → ‘정리 대기’, `done` 정리됨.
+      enum: [processing, problem, done, waiting_budget]
+    Basis:
+      type: string
+      description: 근거 종류. `original` 원본에서 읽음, `inferred` AI 추정, `searched` 검색 근거, `user` 사용자.
+      enum: [original, inferred, searched, user]
+    InfoValue:
+      type: object
+      required: [key, value, basis]
+      properties:
+        key:
+          type: string
+          description: 속성 이름, 분류 축(`kind`·`topic`·`region`). 그 밖에는 빈 문자열
+        value:
+          type: string
+        basis:
+          $ref: '#/components/schemas/Basis'
+    OrganizedItem:
+      type: object
+      description: 자료 속 대상 항목
+      required: [id, mentionNo, status, supplementNeeded, reason, attributes, classifications, clues]
+      properties:
+        id:
+          type: string
+          format: uuid
+        mentionNo:
+          type: integer
+        name:
+          $ref: '#/components/schemas/InfoValue'
+        identityUnit:
+          $ref: '#/components/schemas/InfoValue'
+        targetType:
+          type: string
+          enum: [place, product, content, general, other]
+        status:
+          type: string
+          enum: [identified, candidate, undeterminable, not_needed]
+        supplementNeeded:
+          type: string
+          enum: [none, missing_clues, conflicting_clues, hard_to_read]
+        reason:
+          type: string
+        attributes:
+          type: array
+          items:
+            $ref: '#/components/schemas/InfoValue'
+        classifications:
+          type: array
+          items:
+            $ref: '#/components/schemas/InfoValue'
+        clues:
+          type: array
+          items:
+            type: object
+            required: [text, location]
+            properties:
+              text:
+                type: string
+              location:
+                type: string
+    Organization:
+      type: object
+      description: 적용된 정리 내용. 설명형 제목은 확인된 대상 이름이 아니다.
+      required: [keywords, items]
+      properties:
+        descriptiveTitle:
+          $ref: '#/components/schemas/InfoValue'
+        summary:
+          $ref: '#/components/schemas/InfoValue'
+        pageKind:
+          type: string
+        keywords:
+          type: array
+          items:
+            $ref: '#/components/schemas/InfoValue'
+        sourceTitle:
+          $ref: '#/components/schemas/InfoValue'
+        sourceAuthor:
+          $ref: '#/components/schemas/InfoValue'
+        sourceUrl:
+          $ref: '#/components/schemas/InfoValue'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizedItem'
+    Problem:
+      type: object
+      description: 정리 문제의 실패 단계(`A` 등)와 오류 분류
+      required: [stage, errorClass]
+      properties:
+        stage:
+          type: string
+        errorClass:
+          type: string
+          enum: [transient, permanent, budget_exhausted, schema_violation]
     MaterialSummary:
       type: object
       required: [id, kind, savedAt, hasThumbnail, processing]
@@ -355,6 +478,9 @@ components:
         preview:
           type: string
           description: 텍스트 자료의 앞부분이나 링크 URL
+        title:
+          type: string
+          description: 정리된 설명형 제목(정리 전에는 없다)
         hasThumbnail:
           type: boolean
         processing:
@@ -399,6 +525,14 @@ components:
           type: boolean
         processing:
           $ref: '#/components/schemas/Processing'
+        problem:
+          anyOf:
+            - $ref: '#/components/schemas/Problem'
+            - type: 'null'
+        organization:
+          anyOf:
+            - $ref: '#/components/schemas/Organization'
+            - type: 'null'
     StorageLimits:
       type: object
       required: [maxOriginalBytes]
@@ -427,6 +561,7 @@ components:
             - server_storage_full
             - material_too_large
             - material_unsupported_type
+            - material_processing
         retryAfterSeconds:
           type: integer
           description: '`resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초'

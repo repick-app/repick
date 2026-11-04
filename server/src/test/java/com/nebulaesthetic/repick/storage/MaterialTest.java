@@ -97,7 +97,7 @@ class MaterialTest extends S1Test {
         assertThat(res.getBody()).containsEntry("transferState", "server_saved");
         var detail = get("/api/materials/" + id, token).getBody();
         assertThat(detail).containsEntry("kind", "text").containsEntry("text", "제주 애월 카페 메모")
-                .containsEntry("processing", "organizing");
+                .containsEntry("processing", "processing");
         assertThat(storedOriginals(token)).isEqualTo(1);
     }
 
@@ -144,7 +144,7 @@ class MaterialTest extends S1Test {
         var items = list(token);
 
         assertThat(items).extracting(m -> m.get("id")).containsExactly(newer.toString(), older.toString());
-        assertThat(items.get(0)).containsEntry("preview", "나중에 저장").containsEntry("processing", "organizing");
+        assertThat(items.get(0)).containsEntry("preview", "나중에 저장").containsEntry("processing", "processing");
     }
 
     @Test

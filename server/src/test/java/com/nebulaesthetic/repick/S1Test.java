@@ -1,5 +1,7 @@
 package com.nebulaesthetic.repick;
 
+import com.nebulaesthetic.repick.analysis.AnalysisWorker;
+import com.nebulaesthetic.repick.analysis.ClaudeGateway;
 import com.nebulaesthetic.repick.auth.AuthMailSender;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,6 +62,8 @@ public abstract class S1Test {
         registry.add("repick.storage.account-quota", () -> ACCOUNT_QUOTA_BYTES + "B");
         registry.add("repick.storage.min-free-disk", () -> "0B");
         registry.add("repick.storage.max-original-size", () -> MAX_ORIGINAL_BYTES + "B");
+        // 작업 스레드를 띄우지 않고 테스트가 runAllPendingJobs()로 직접 돌린다.
+        registry.add("repick.analysis.threads", () -> "0");
     }
 
     @LocalServerPort
@@ -71,7 +75,18 @@ public abstract class S1Test {
     @Autowired
     protected MutableClock clock;
 
+    @Autowired
+    protected FakeClaudeGateway claude;
+
+    @Autowired
+    protected AnalysisWorker worker;
+
     protected RestClient http;
+
+    @BeforeEach
+    void resetClaude() {
+        claude.reset();
+    }
 
     @BeforeEach
     void setUpHttp() {
@@ -91,8 +106,60 @@ public abstract class S1Test {
                 .retrieve().toEntity(Map.class);
     }
 
-    /** 분석 작업이 생기면 ‘대기 작업이 없을 때까지 실행’을 여기서 부른다. 지금은 작업이 없다. */
+    /** 지금 실행할 수 있는 작업이 없을 때까지 실행한다(백오프 대기 중인 작업은 시계를 움직여야 한다). */
     protected void runAllPendingJobs() {
+        while (worker.runOnce("test-worker")) {
+            // 다음 작업
+        }
+    }
+
+    /** Claude 게이트웨이 가짜: 차례로 준비한 응답·오류를 돌려주고, 준비한 것이 없으면 입력 글로 기본 응답을 만든다. */
+    public static class FakeClaudeGateway implements ClaudeGateway {
+        private final java.util.Deque<java.util.function.Function<ExtractRequest, Extraction>> script =
+                new java.util.concurrent.ConcurrentLinkedDeque<>();
+        public final java.util.List<ExtractRequest> requests = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        public void reset() {
+            script.clear();
+            requests.clear();
+        }
+
+        public void thenRespond(String json) {
+            script.add(request -> canned(json));
+        }
+
+        public void thenThrow(RuntimeException error) {
+            script.add(request -> {
+                throw error;
+            });
+        }
+
+        public void thenFail(ErrorClass errorClass) {
+            script.add(request -> {
+                throw new GatewayException(errorClass, "scripted " + errorClass);
+            });
+        }
+
+        @Override
+        public Extraction extract(ExtractRequest request) {
+            requests.add(request);
+            var step = script.poll();
+            return step != null ? step.apply(request) : canned(defaultJson(request.text()));
+        }
+
+        private static Extraction canned(String json) {
+            return new Extraction(json, 1200, 300, new java.math.BigDecimal("0.005400"), true);
+        }
+
+        public static String defaultJson(String text) {
+            var line = text.lines().reduce((a, b) -> b).orElse("").replace("\"", "'");
+            return """
+                    {"material": {"page_kind": "기타", "descriptive_title": "정리: %s", "summary": "요약",
+                      "keywords": ["메모"], "source": {"title": "", "author_or_channel": "", "url": ""},
+                      "unreadable_regions": []},
+                     "mentions": []}
+                    """.formatted(line);
+        }
     }
 
     public static class FakeAuthMailSender implements AuthMailSender {
@@ -143,6 +210,12 @@ public abstract class S1Test {
         @Primary
         FakeAuthMailSender fakeAuthMailSender() {
             return new FakeAuthMailSender();
+        }
+
+        @Bean
+        @Primary
+        FakeClaudeGateway fakeClaudeGateway() {
+            return new FakeClaudeGateway();
         }
 
         @Bean

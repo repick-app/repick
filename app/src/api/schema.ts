@@ -76,6 +76,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/materials/{id}/organize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** ‘다시 시도’ — 정리 작업을 새로 등록한다. 이전 적용 결과는 새 결과가 적용될 때까지 남는다. */
+        post: operations["reorganizeMaterial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materials/{id}/original": {
         parameters: {
             query?: never;
@@ -214,10 +233,59 @@ export interface components {
             transferState: "server_saved";
         };
         /**
-         * @description 서버 처리 상태. 분석이 붙기 전이라 `organizing`(정리 중)뿐이다.
+         * @description 서버 처리 상태(가장 최근 정리 작업). `processing` 정리 중 → 카드 ‘저장됨 · 정리 중’, `problem` → ‘정리 문제’, `waiting_budget` → ‘정리 대기’, `done` 정리됨.
          * @enum {string}
          */
-        Processing: "organizing";
+        Processing: "processing" | "problem" | "done" | "waiting_budget";
+        /**
+         * @description 근거 종류. `original` 원본에서 읽음, `inferred` AI 추정, `searched` 검색 근거, `user` 사용자.
+         * @enum {string}
+         */
+        Basis: "original" | "inferred" | "searched" | "user";
+        InfoValue: {
+            /** @description 속성 이름, 분류 축(`kind`·`topic`·`region`). 그 밖에는 빈 문자열 */
+            key: string;
+            value: string;
+            basis: components["schemas"]["Basis"];
+        };
+        /** @description 자료 속 대상 항목 */
+        OrganizedItem: {
+            /** Format: uuid */
+            id: string;
+            mentionNo: number;
+            name?: components["schemas"]["InfoValue"];
+            identityUnit?: components["schemas"]["InfoValue"];
+            /** @enum {string} */
+            targetType?: "place" | "product" | "content" | "general" | "other";
+            /** @enum {string} */
+            status: "identified" | "candidate" | "undeterminable" | "not_needed";
+            /** @enum {string} */
+            supplementNeeded: "none" | "missing_clues" | "conflicting_clues" | "hard_to_read";
+            reason: string;
+            attributes: components["schemas"]["InfoValue"][];
+            classifications: components["schemas"]["InfoValue"][];
+            clues: {
+                text: string;
+                location: string;
+            }[];
+        };
+        /** @description 적용된 정리 내용. 설명형 제목은 확인된 대상 이름이 아니다. */
+        Organization: {
+            descriptiveTitle?: components["schemas"]["InfoValue"];
+            summary?: components["schemas"]["InfoValue"];
+            pageKind?: string;
+            keywords: components["schemas"]["InfoValue"][];
+            sourceTitle?: components["schemas"]["InfoValue"];
+            sourceAuthor?: components["schemas"]["InfoValue"];
+            sourceUrl?: components["schemas"]["InfoValue"];
+            items: components["schemas"]["OrganizedItem"][];
+        };
+        /** @description 정리 문제의 실패 단계(`A` 등)와 오류 분류 */
+        Problem: {
+            stage: string;
+            /** @enum {string} */
+            errorClass: "transient" | "permanent" | "budget_exhausted" | "schema_violation";
+        };
         MaterialSummary: {
             /** Format: uuid */
             id: string;
@@ -227,6 +295,8 @@ export interface components {
             savedAt: string;
             /** @description 텍스트 자료의 앞부분이나 링크 URL */
             preview?: string;
+            /** @description 정리된 설명형 제목(정리 전에는 없다) */
+            title?: string;
             hasThumbnail: boolean;
             processing: components["schemas"]["Processing"];
         };
@@ -250,6 +320,8 @@ export interface components {
             capturedAt?: string;
             locationEnabled: boolean;
             processing: components["schemas"]["Processing"];
+            problem?: components["schemas"]["Problem"] | null;
+            organization?: components["schemas"]["Organization"] | null;
         };
         StorageLimits: {
             /** Format: int64 */
@@ -257,7 +329,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type";
+            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing";
             /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
             retryAfterSeconds?: number;
         };
@@ -471,6 +543,45 @@ export interface operations {
             };
             /** @description 계정 보관 상한이나 서버 디스크 임계값을 넘었다(`server_storage_full`). 기존 자료는 그대로다. 앱은 원본을 기기에 남기고 ‘서버 공간을 기다려요’로 둔다. */
             507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reorganizeMaterial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 정리 작업을 등록했다. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 자료다(`material_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 이미 정리 중이다(`material_processing`). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -14,6 +14,11 @@ spring:
       max-file-size: ${repick.storage.max-original-size}
       max-request-size: 64MB
 
+logging:
+  structured:
+    format:
+      console: ecs
+
 # 시작값. 실제 운영 수치는 정하지 않았다(명세 #43 ‘수치를 정하지 않은 설정값’).
 repick:
   auth:
@@ -30,3 +35,15 @@ repick:
     account-quota: 1GB
     max-original-size: 30MB
     min-free-disk: 1GB
+  analysis:
+    # 작업 스레드 수(0이면 실행기를 띄우지 않는다)·폴링 간격·임대 시간
+    threads: 2
+    poll-interval: 2s
+    lease: 5m
+    # 일시적 오류(429·5xx·시간초과) 재시도 횟수와 지수 백오프 시작 간격
+    max-retries: 3
+    retry-base-delay: 10s
+    model: claude-sonnet-5-5
+    max-tokens: 16000
+    # 서버가 못 읽는 원본(HEIC 등)을 분석 입력 JPEG로 바꿀 명령. 앞에서부터 있는 것을 쓴다.
+    heic-commands: heif-convert,magick,sips
