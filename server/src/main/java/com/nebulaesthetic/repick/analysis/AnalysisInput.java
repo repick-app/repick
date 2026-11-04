@@ -35,7 +35,8 @@ class AnalysisInput {
 
     private record Row(String kind, String textBody, String url, String memo, String contentType, String originalKey,
                        Instant capturedAt, Double captureLat, Double captureLng, boolean locationEnabled,
-                       String linkFetchStatus, String linkTitle, String linkBody, String linkImageKey) {
+                       String linkFetchStatus, String linkTitle, String linkBody, String linkImageKey,
+                       String sharedUrl, String sharedText) {
     }
 
     static class Unusable extends Exception {
@@ -49,7 +50,7 @@ class AnalysisInput {
         var found = db.sql("""
                         select kind, text_body, url, memo, content_type, original_key, captured_at,
                                capture_lat, capture_lng, location_enabled,
-                               link_fetch_status, link_title, link_body, link_image_key
+                               link_fetch_status, link_title, link_body, link_image_key, shared_url, shared_text
                         from materials where id = :id
                         """)
                 .param("id", materialId).query(Row.class).optional();
@@ -93,6 +94,9 @@ class AnalysisInput {
                 }
                 images = List.of(new ClaudeGateway.InputImage(type, bytes));
                 text.append("자료 종류: 사진");
+                // 공유로 사진과 함께 실제로 받은 링크·글은 출처 단서다(링크 내용은 확보하지 않는다).
+                if (row.sharedUrl() != null) text.append("\n함께 받은 링크: ").append(row.sharedUrl());
+                if (row.sharedText() != null) text.append("\n함께 받은 글: ").append(row.sharedText());
                 if (row.capturedAt() != null) text.append("\n촬영 시각: ").append(row.capturedAt());
                 // 위치는 그 사진의 위치 사용이 켜져 있을 때만 넣는다.
                 if (row.locationEnabled()) {

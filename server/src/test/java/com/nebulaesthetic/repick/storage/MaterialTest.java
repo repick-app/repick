@@ -394,6 +394,34 @@ class MaterialTest extends S1Test {
     }
 
     @Test
+    void sharedMaterialsComeInThroughShareInAndAnImageKeepsTheLinkThatCameWithIt() throws IOException {
+        var token = login();
+        var image = UUID.randomUUID();
+        var res = uploadImage(token, image, ImagesTest.png(8, 8), Map.of("inputPath", "share_in",
+                "sharedUrl", "https://cafe.example/bomnal", "sharedText", "애월 카페"));
+        assertThat(res.getStatusCode().value()).isEqualTo(200);
+        assertThat(get("/api/materials/" + image, token).getBody()).containsEntry("inputPath", "share_in")
+                .containsEntry("sharedUrl", "https://cafe.example/bomnal").containsEntry("sharedText", "애월 카페");
+
+        for (var kind : List.of(Map.<String, Object>of("kind", "text", "text", "공유한 글"),
+                Map.<String, Object>of("kind", "link", "url", "https://x.example/a"))) {
+            var fields = new HashMap<String, Object>(kind);
+            fields.putAll(Map.of("inputPath", "share_in", "savedAt", "2026-11-03T01:00:00Z"));
+            assertThat(uploadForm(token, UUID.randomUUID(), fields).getStatusCode().value()).as(kind.toString())
+                    .isEqualTo(200);
+        }
+    }
+
+    @Test
+    void onlyImagesCarryALinkThatCameWithThem() {
+        var res = uploadForm(login(), UUID.randomUUID(), Map.of("kind", "text", "inputPath", "share_in",
+                "savedAt", "2026-11-03T01:00:00Z", "text", "글", "sharedUrl", "https://x.example/a"));
+
+        assertThat(res.getStatusCode().value()).isEqualTo(400);
+        assertThat(res.getBody()).containsEntry("error", "material_invalid");
+    }
+
+    @Test
     void blankTextIsRejected() {
         var res = upload(login(), UUID.randomUUID(), "2026-11-03T01:00:00Z", "  ");
 

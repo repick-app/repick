@@ -529,7 +529,7 @@ test('a database from the previous app version is upgraded and its pending rows 
   await store.sendPending();
 
   expect(server.saved.get('old-1')).toMatchObject({ text: '이전 버전 메모' });
-  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 3 });
+  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 4 });
 });
 
 const photo = (uri: string, extra: Partial<Extract<NewMaterial, { kind: 'image' }>> = {}) => ({
@@ -728,6 +728,20 @@ test('the size limit follows the server setting once it is known', async () => {
   await expect(store.save(photo('picker://1', { fileSize: 1000 }))).resolves.toHaveProperty('id');
 });
 
+test('a shared photo with unknown size is still checked against the limit by its copied size', async () => {
+  const { store, files, server } = setup();
+  await store.init();
+  files.outside.set('share://big', 'X'.repeat(1001));
+  server.setMaxOriginalBytes(1000);
+  await store.save(text('상한을 받아 오는 첫 전송'));
+  await store.sendPending();
+
+  await expect(store.save(photo('share://big', { fileSize: 0, inputPath: 'share_in' }))).rejects.toMatchObject({
+    reason: 'too_large',
+  });
+  expect(await store.pending()).toHaveLength(0);
+});
+
 test('links with non-ASCII paths are accepted like the server does', async () => {
   const { store } = setup();
   await store.init();
@@ -869,7 +883,7 @@ test('a migration that fails halfway is rolled back so the next start can finish
   sql.db.exec('drop table recent_views');
   await setup({ sql }).store.init();
 
-  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 3 });
+  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 4 });
 });
 
 const ORGANIZATION = {
@@ -923,4 +937,30 @@ test('a link whose page could not be read says so in detail, also offline', asyn
   });
   server.setOnline(false);
   expect(await store.detail(id)).toMatchObject({ source: 'recent', snapshot: { link: { status: 'failed' } } });
+});
+
+test('shared materials are uploaded through share_in with the link that came with an image', async () => {
+  const { store, files, server } = setup();
+  await store.init();
+  files.outside.set('share://a', 'PNG-1');
+
+  const image = await store.save({
+    kind: 'image',
+    inputPath: 'share_in',
+    uri: 'share://a',
+    mimeType: 'image/png',
+    fileSize: 10,
+    locationEnabled: false,
+    sharedUrl: 'https://cafe.example/bomnal',
+    sharedText: '애월 카페',
+  });
+  const text = await store.save({ kind: 'text', text: '공유한 글', inputPath: 'share_in' });
+  await store.sendPending();
+
+  expect(server.saved.get(image.id)).toMatchObject({ inputPath: 'share_in', file: 'PNG-1' });
+  expect(server.saved.get(image.id)?.fields).toMatchObject({
+    sharedUrl: 'https://cafe.example/bomnal',
+    sharedText: '애월 카페',
+  });
+  expect(server.saved.get(text.id)).toMatchObject({ kind: 'text', inputPath: 'share_in' });
 });

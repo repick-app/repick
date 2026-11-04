@@ -311,7 +311,8 @@ components:
     MaterialUpload:
       type: object
       description: >
-        종류별 입력 경로는 `text`→`text_input`, `link`→`link_input`, `image`→`photo_import`·`camera`다.
+        종류별 입력 경로는 `text`→`text_input`, `link`→`link_input`, `image`→`photo_import`·`camera`이고,
+        다른 앱의 공유로 받은 자료는 종류와 관계없이 `share_in`이다.
       required: [kind, inputPath, savedAt]
       properties:
         kind:
@@ -319,7 +320,7 @@ components:
           enum: [text, link, image]
         inputPath:
           type: string
-          enum: [text_input, link_input, photo_import, camera]
+          enum: [text_input, link_input, photo_import, camera, share_in]
         savedAt:
           type: string
           format: date-time
@@ -349,6 +350,12 @@ components:
           type: number
         captureLng:
           type: number
+        sharedUrl:
+          type: string
+          description: 공유로 사진과 함께 실제로 받은 링크(‘함께 받은 링크’ 출처). 사진에만 쓴다.
+        sharedText:
+          type: string
+          description: 공유로 사진과 함께 실제로 받은 글. 사진에만 쓴다.
         locationEnabled:
           type: string
           enum: ['true', 'false']
@@ -557,6 +564,16 @@ components:
         link:
           anyOf:
             - $ref: '#/components/schemas/LinkContent'
+            - type: 'null'
+        sharedUrl:
+          description: 공유로 사진과 함께 받은 링크
+          anyOf:
+            - type: string
+            - type: 'null'
+        sharedText:
+          description: 공유로 사진과 함께 받은 글
+          anyOf:
+            - type: string
             - type: 'null'
     LinkContent:
       type: object

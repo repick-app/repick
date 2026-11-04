@@ -1,8 +1,9 @@
 import { addNetworkStateListener } from 'expo-network';
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
+import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 import { StatusBar } from 'expo-status-bar';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { AppState, StyleSheet, Text } from 'react-native';
+import { AppState, Platform, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { isOnline, session, store } from '../core/expo';
 import type { SessionState } from '../core/session';
@@ -14,7 +15,22 @@ const SignedIn = createContext<() => void>(() => {});
 export const useOnSignedIn = () => useContext(SignedIn);
 
 export default function RootLayout() {
+  return (
+    // 공유 수신은 앱 본체와 같은 기기 보관 코어를 쓴다. Provider는 가장 바깥에 둔다.
+    <ShareIntentProvider>
+      <App />
+    </ShareIntentProvider>
+  );
+}
+
+function App() {
   const [state, setState] = useState<SessionState | 'loading'>('loading');
+  const { hasShareIntent } = useShareIntentContext();
+
+  // Android는 공유가 딥링크 없이 들어오므로 받은 것이 있으면 수신 화면으로 보낸다(iOS는 +native-intent가 보낸다).
+  useEffect(() => {
+    if (Platform.OS === 'android' && state === 'signed_in' && hasShareIntent) router.push('/share');
+  }, [state, hasShareIntent]);
 
   useEffect(() => {
     store
@@ -58,6 +74,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={state === 'signed_in'}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="share" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' }} />
           <Stack.Screen name="save-text" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save-link" options={{ presentation: 'modal' }} />

@@ -58,13 +58,19 @@ export type Kind = 'text' | 'link' | 'image';
 /** 화면에 그릴 사진 주소. 서버 사진은 세션 헤더가 필요하다. */
 export type ImageRef = { uri: string; headers?: Record<string, string> };
 
-/** 저장 입력. 사진은 장마다 하나씩 저장한다. */
+/**
+ * 저장 입력. 사진은 장마다 하나씩 저장한다.
+ * 텍스트·링크는 직접 입력하거나 다른 앱에서 공유로 받는다(기본은 직접 입력).
+ */
 export type NewMaterial =
-  | { kind: 'text'; text: string }
-  | { kind: 'link'; url: string; memo?: string }
+  | { kind: 'text'; text: string; inputPath?: 'text_input' | 'share_in' }
+  | { kind: 'link'; url: string; memo?: string; inputPath?: 'link_input' | 'share_in' }
   | {
       kind: 'image';
-      inputPath: 'photo_import' | 'camera';
+      inputPath: 'photo_import' | 'camera' | 'share_in';
+      /** 공유로 사진과 함께 실제로 받은 링크·글(‘함께 받은 링크’ 출처) */
+      sharedUrl?: string;
+      sharedText?: string;
       uri: string;
       mimeType: string;
       fileSize: number;
@@ -137,6 +143,8 @@ type Row = {
   capture_lng: number | null;
   location_enabled: number;
   memo: string | null;
+  shared_url: string | null;
+  shared_text: string | null;
   original_path: string;
   transfer_state: TransferState;
   wait_reason: WaitReason | null;
@@ -147,7 +155,7 @@ const TMP = 'tmp';
 const ORIGINALS = 'originals';
 const RECENT = 'recent';
 const EXPORTS = 'exports';
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 const CELLULAR_UPLOAD = 'cellular_upload';
 /** 저장할 때 원본 크기와 별도로 남겨 둘 기기 공간 */
 const DEVICE_SPACE_MARGIN = 50 * 1024 * 1024;
@@ -272,6 +280,8 @@ export function createStore({
           fields.captureLng = String(row.capture_lng);
         }
         fields.locationEnabled = row.location_enabled ? 'true' : 'false';
+        if (row.shared_url) fields.sharedUrl = row.shared_url;
+        if (row.shared_text) fields.sharedText = row.shared_text;
       }
       const { data, error, response } = await api.PUT('/api/materials/{id}', {
         params: { path: { id: row.id } },
@@ -492,6 +502,13 @@ export function createStore({
           alter table materials add column capture_lat real;
           alter table materials add column capture_lng real;
           alter table materials add column memo text;
+          pragma user_version = 3;
+        `);
+      }
+      if (version < 4) {
+        await migrate(`
+          alter table materials add column shared_url text;
+          alter table materials add column shared_text text;
           pragma user_version = ${SCHEMA_VERSION};
         `);
       }
@@ -523,9 +540,9 @@ export function createStore({
       if (!session) throw new Error('signed out');
       if (input.kind === 'text' && !input.text.trim()) throw new SaveError('invalid');
       if (input.kind === 'link' && !isWebUrl(input.url)) throw new SaveError('invalid');
+      const limit = Number((await setting(MAX_ORIGINAL_BYTES)) ?? maxOriginalBytes);
       if (input.kind === 'image') {
         if (!EXTENSIONS[input.mimeType]) throw new SaveError('unsupported');
-        const limit = Number((await setting(MAX_ORIGINAL_BYTES)) ?? maxOriginalBytes);
         if (input.fileSize > limit) throw new SaveError('too_large');
         if (input.locationEnabled && !input.location) throw new SaveError('invalid');
       }
@@ -535,18 +552,23 @@ export function createStore({
       const id = newId();
       const tmp = `${TMP}/${id}`;
       try {
-        if (input.kind === 'image') await files.copyIn(input.uri, tmp);
+        if (input.kind === 'image') {
+          await files.copyIn(input.uri, tmp);
+          // 공유는 크기를 모른 채(0) 올 수 있어 복사한 실제 크기로 다시 본다.
+          if ((await files.size(tmp)) > limit) throw new SaveError('too_large');
+        }
         else await files.write(tmp, input.kind === 'text' ? input.text : input.url.trim());
         await files.move(tmp, original(id));
         await sql.runAsync(
           `insert into materials (id, account_id, kind, input_path, saved_at, original_path, transfer_state,
-                                  content_type, captured_at, capture_lat, capture_lng, location_enabled, memo)
-           values (?, ?, ?, ?, ?, ?, 'device_saved', ?, ?, ?, ?, ?, ?)`,
+                                  content_type, captured_at, capture_lat, capture_lng, location_enabled, memo,
+                                  shared_url, shared_text)
+           values (?, ?, ?, ?, ?, ?, 'device_saved', ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
             session.accountId,
             input.kind,
-            image ? image.inputPath : `${input.kind}_input`,
+            image ? image.inputPath : (input.inputPath ?? `${input.kind}_input`),
             now().toISOString(),
             original(id),
             image?.mimeType ?? null,
@@ -555,6 +577,8 @@ export function createStore({
             image?.location?.lng ?? null,
             image?.locationEnabled ? 1 : 0,
             (input.kind === 'link' ? input.memo?.trim() : null) || null,
+            image?.sharedUrl ?? null,
+            image?.sharedText ?? null,
           ],
         );
       } catch (e) {
