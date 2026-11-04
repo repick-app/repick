@@ -34,6 +34,9 @@ const existing = (path: string) => {
   return f;
 };
 
+// expo/fetch의 FormData는 RN식 { uri } 파트를 받지 않고 bytes()가 있는 파트만 보낸다.
+const part = (f: File, name: string, type: string) => ({ name, type, bytes: () => f.bytes() });
+
 const files: Files = {
   write: (path, content) => file(path).write(content),
   read: (path) => new File(Paths.document, path).text(),
@@ -50,11 +53,11 @@ const files: Files = {
   copy: (from, to) => existing(from).copy(file(to)),
   size: async (path) => existing(path).size,
   uri: (path) => new File(Paths.document, path).uri,
-  formPart: async (path, name, type) => ({ uri: existing(path).uri, name, type }),
+  formPart: async (path, name, type) => part(existing(path), name, type),
   jpegPreview: async (path) => {
     const image = await ImageManipulator.manipulate(existing(path).uri).resize({ width: 480 }).renderAsync();
     const { uri } = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
-    return { uri, name: 'preview.jpg', type: 'image/jpeg' };
+    return part(new File(uri), 'preview.jpg', 'image/jpeg');
   },
   download: async (url, headers, to) => {
     await File.downloadFileAsync(url, file(to), { headers, idempotent: true });
