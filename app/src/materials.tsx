@@ -4,10 +4,19 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { isOnline, store } from './core/expo';
-import type { ImageRef, Kind, LocalMaterial } from './core/store';
+import type { ImageRef, Kind, LocalMaterial, Processing } from './core/store';
 import { colors } from './ui';
 
-export type Card = { id: string; kind: Kind; savedAt: string; preview: string; badge: string; image?: ImageRef };
+/** 배지가 없으면(정리됨) 표시하지 않는다. */
+export type Card = { id: string; kind: Kind; savedAt: string; preview: string; badge?: string; image?: ImageRef };
+
+/** 서버 처리 상태의 카드 배지(명세의 배지 일곱 가지 중 서버 쪽) */
+const PROCESSING_BADGE: Record<Processing, string | undefined> = {
+  processing: '저장됨 · 정리 중',
+  waiting_budget: '정리 대기',
+  problem: '정리 문제',
+  done: undefined,
+};
 
 /** 기기에만 있는 자료의 배지. 전송 상태와 대기 사유로 정한다. */
 export function badgeFor(m: LocalMaterial) {
@@ -44,8 +53,9 @@ export function useMaterials() {
           id: m.id,
           kind: m.kind,
           savedAt: m.savedAt,
-          preview: m.preview ?? '',
-          badge: '저장됨 · 정리 중',
+          // 정리된 자료는 설명형 제목을 보여 준다.
+          preview: m.title ?? m.preview ?? '',
+          badge: PROCESSING_BADGE[m.processing],
           image: m.thumbnail,
         })),
       ].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt)),
@@ -101,7 +111,7 @@ export function MaterialCard({ card }: { card: Card }) {
         {title}
       </Text>
       <View style={styles.row}>
-        <Text style={styles.badge}>{card.badge}</Text>
+        {card.badge ? <Text style={styles.badge}>{card.badge}</Text> : <View />}
         <Text style={styles.meta}>{new Date(card.savedAt).toLocaleString()}</Text>
       </View>
     </Pressable>

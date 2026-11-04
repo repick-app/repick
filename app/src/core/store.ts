@@ -103,10 +103,23 @@ export type Snapshot = {
   memo?: string;
   /** 최근 본 사본의 썸네일 파일(앱 관리 경로) */
   thumbnail?: string;
+  /** 서버가 적용한 정리 내용(정리 전·기기에만 있으면 없다) */
+  organization?: Organization;
 };
 
+export type Organization = components['schemas']['Organization'];
+export type Processing = components['schemas']['Processing'];
+export type Problem = components['schemas']['Problem'];
+
 export type Detail =
-  | { source: 'device' | 'server' | 'recent'; snapshot: Snapshot; image?: ImageRef }
+  | {
+      source: 'device' | 'server' | 'recent';
+      snapshot: Snapshot;
+      image?: ImageRef;
+      /** 서버에서 읽었을 때만 있다 */
+      processing?: Processing;
+      problem?: Problem | null;
+    }
   | { source: 'unavailable' };
 
 type Row = {
@@ -416,7 +429,7 @@ export function createStore({
         savedAt: row.saved_at,
         preview: previewOf(snapshot),
         hasThumbnail: false,
-        processing: 'organizing',
+        processing: 'processing',
       },
       ...lastServerList.materials,
     ];
@@ -674,12 +687,13 @@ export function createStore({
         .catch(() => null);
       const m = fetched?.data;
       if (m) {
-        const snapshot: Snapshot =
+        const base: Snapshot =
           m.kind === 'image'
             ? { kind: 'image', title: '사진' }
             : m.kind === 'link'
               ? { kind: 'link', title: m.url ?? '', url: m.url, memo: m.memo }
               : { kind: 'text', title: titleOf(m.text ?? ''), text: m.text ?? '' };
+        const snapshot: Snapshot = m.organization ? { ...base, organization: m.organization } : base;
         await recordRecent(
           id,
           session.accountId,
@@ -691,6 +705,8 @@ export function createStore({
           source: 'server',
           snapshot,
           image: m.kind === 'image' ? serverImage(id, m.hasThumbnail ? 'thumbnail' : 'original', session.token) : undefined,
+          processing: m.processing,
+          problem: m.problem,
         };
       }
       const [recent] = await sql.getAllAsync<{ snapshot: string }>(
@@ -700,6 +716,18 @@ export function createStore({
       if (!recent) return { source: 'unavailable' };
       const snapshot: Snapshot = JSON.parse(recent.snapshot);
       return { source: 'recent', snapshot, image: snapshot.thumbnail ? { uri: files.uri(snapshot.thumbnail) } : undefined };
+    },
+
+    /** ‘다시 시도’: 서버에 정리 작업을 새로 등록한다. 실패하면 오류를 던진다. */
+    async reorganize(id: string) {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response } = await api.POST('/api/materials/{id}/organize', {
+        params: { path: { id } },
+        headers: authHeader(session.token),
+      });
+      if (!response.ok) throw new Error(`reorganize failed: ${response.status}`);
+      notify();
     },
 
     /**

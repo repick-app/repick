@@ -76,6 +76,8 @@ function fakeServer() {
   let full = false;
   let maxOriginalBytes = 30 * 1024 * 1024;
   let listGate: Promise<void> | null = null;
+  const organized = new Map<string, unknown>();
+  const reorganized: string[] = [];
   const fetch = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
     const url = new URL(req.url);
@@ -83,6 +85,11 @@ function fakeServer() {
     const json = (status: number, body: unknown) =>
       new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     const id = url.pathname.match(/^\/api\/materials\/(.+)$/)?.[1];
+    const reorganize = url.pathname.match(/^\/api\/materials\/([^/]+)\/organize$/);
+    if (reorganize && req.method === 'POST') {
+      reorganized.push(reorganize[1]);
+      return new Response(null, { status: 202 });
+    }
     if (id && req.method === 'PUT') {
       calls.push(id);
       if (rejected.has(id)) return json(500, {});
@@ -134,7 +141,9 @@ function fakeServer() {
             contentType: m.file ? (m.file.startsWith('HEIC') ? 'image/heic' : 'image/png') : undefined,
             hasThumbnail: !!m.file,
             locationEnabled: m.fields.locationEnabled === 'true',
-            processing: 'organizing',
+            processing: organized.has(id) ? 'done' : 'problem',
+            problem: organized.has(id) ? null : { stage: 'A', errorClass: 'transient' },
+            organization: organized.get(id) ?? null,
           })
         : json(404, {});
     }
@@ -151,7 +160,7 @@ function fakeServer() {
           savedAt: m.savedAt,
           preview: m.text ?? m.url,
           hasThumbnail: !!m.file,
-          processing: 'organizing',
+          processing: 'processing',
         }));
       if (gate) await gate;
       return json(200, { materials });
@@ -170,6 +179,8 @@ function fakeServer() {
     reject: (id: string) => rejected.add(id),
     loseResponse: (id: string) => loseResponseFor.add(id),
     setMaxOriginalBytes: (bytes: number) => (maxOriginalBytes = bytes),
+    organize: (id: string, organization: unknown) => organized.set(id, organization),
+    reorganized,
     /** 다음 목록 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
     holdList: () => {
       let release = () => {};
@@ -255,7 +266,7 @@ test('the device copy is removed only after the server confirms server_saved', a
   expect(server.saved.get(id)).toMatchObject({ text: '메모', accountId: 'a1' });
   expect(files.data.has(`originals/${id}`)).toBe(false);
   expect(await store.pending()).toEqual([]);
-  expect(await store.serverList()).toMatchObject([{ id, processing: 'organizing' }]);
+  expect(await store.serverList()).toMatchObject([{ id, processing: 'processing' }]);
 });
 
 test('saving while online sends right away and the same id is never sent twice', async () => {
@@ -279,7 +290,7 @@ test('detail uses the device copy before it is sent and the server after', async
   server.setOnline(true);
   await store.sendPending();
 
-  expect(await store.detail(id)).toEqual({ source: 'server', snapshot: { kind: 'text', title: '원본 글', text: '원본 글' } });
+  expect(await store.detail(id)).toMatchObject({ source: 'server', snapshot: { kind: 'text', title: '원본 글', text: '원본 글' } });
 });
 
 test('startup removes files without rows, marks rows without files as lost, and resumes interrupted sends', async () => {
@@ -737,7 +748,7 @@ test('a material that just reached the server stays listed when the next list fe
 
   expect(await store.pending()).toEqual([]);
   expect(await store.serverList()).toMatchObject([
-    { id, kind: 'text', preview: '방금 보낸 메모', processing: 'organizing' },
+    { id, kind: 'text', preview: '방금 보낸 메모', processing: 'processing' },
     { id: before.id },
   ]);
 });
@@ -858,4 +869,43 @@ test('a migration that fails halfway is rolled back so the next start can finish
   await setup({ sql }).store.init();
 
   expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 3 });
+});
+
+const ORGANIZATION = {
+  descriptiveTitle: { key: '', value: '제주 애월 카페 소개', basis: 'inferred' },
+  summary: { key: '', value: '바다가 보이는 카페', basis: 'inferred' },
+  keywords: [{ key: '', value: '카페', basis: 'inferred' }],
+  items: [],
+};
+
+test('detail carries the organized content and keeps it in the recent copy for offline reading', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const { id } = await store.save(text('애월 카페'));
+  await store.sendPending();
+  server.organize(id, ORGANIZATION);
+
+  expect(await store.detail(id)).toMatchObject({
+    source: 'server',
+    processing: 'done',
+    snapshot: { organization: ORGANIZATION },
+  });
+  server.setOnline(false);
+
+  expect(await store.detail(id)).toMatchObject({ source: 'recent', snapshot: { organization: ORGANIZATION } });
+});
+
+test('a problem shows its stage and retrying asks the server to organize again', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const { id } = await store.save(text('정리 실패할 메모'));
+  await store.sendPending();
+  expect(await store.detail(id)).toMatchObject({ processing: 'problem', problem: { stage: 'A' } });
+  let changed = 0;
+  store.subscribe(() => changed++);
+
+  await store.reorganize(id);
+
+  expect(server.reorganized).toEqual([id]);
+  expect(changed).toBeGreaterThan(0);
 });
