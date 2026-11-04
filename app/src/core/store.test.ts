@@ -705,3 +705,44 @@ test('links with non-ASCII paths are accepted like the server does', async () =>
   await expect(store.save({ kind: 'link', url: 'https://ko.wikipedia.org/wiki/제주' })).resolves.toHaveProperty('id');
   await expect(store.save({ kind: 'link', url: 'https://example.com/a b' })).rejects.toMatchObject({ reason: 'invalid' });
 });
+
+test('a material that just reached the server stays listed when the next list fetch fails', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const before = await store.save(text('먼저 보낸 메모'));
+  await store.sendPending();
+  expect((await store.serverList()).map((m) => m.id)).toEqual([before.id]);
+
+  const { id } = await store.save(text('방금 보낸 메모'));
+  await store.sendPending();
+  server.setOnline(false);
+
+  expect(await store.pending()).toEqual([]);
+  expect(await store.serverList()).toMatchObject([
+    { id, kind: 'text', preview: '방금 보낸 메모', processing: 'organizing' },
+    { id: before.id },
+  ]);
+});
+
+test('the fallback list never shows a previous account\'s materials', async () => {
+  const server = fakeServer();
+  const files = memoryFiles();
+  let accountId = 'a1';
+  const store = createStore({
+    files: files.files,
+    sql: nodeSql(),
+    api: server.api,
+    auth: { current: async () => ({ token: `token-${accountId}`, accountId }) },
+    network: server.network,
+    baseUrl: 'http://repick.test',
+  });
+  await store.init();
+  await store.save(text('a1의 메모'));
+  await store.sendPending();
+  expect(await store.serverList()).toHaveLength(1);
+
+  accountId = 'b2';
+  server.setOnline(false);
+
+  expect(await store.serverList()).toEqual([]);
+});

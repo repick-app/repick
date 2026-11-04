@@ -1,10 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNetworkState } from 'expo-network';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { isOnline, store } from './core/expo';
-import type { ImageRef, Kind, LocalMaterial, ServerMaterial } from './core/store';
+import type { ImageRef, Kind, LocalMaterial } from './core/store';
 import { colors } from './ui';
 
 export type Card = { id: string; kind: Kind; savedAt: string; preview: string; badge: string; image?: ImageRef };
@@ -20,10 +20,9 @@ export function badgeFor(m: LocalMaterial) {
       return 'Wi-Fi 연결을 기다려요';
     case 'waiting_server_space':
       return '서버 공간을 기다려요';
-    case 'failed_retryable':
-      return '보내지 못했어요 · 다시 시도';
     default:
-      return '기기에 저장됨';
+      // 명세의 배지는 일곱 가지뿐이라, 재시도 대기와 사유 없는 대기는 ‘기기에 보관’으로 보인다.
+      return '기기에 보관';
   }
 }
 
@@ -32,16 +31,9 @@ export const useOnline = () => isOnline(useNetworkState());
 /** 아직 기기에만 있는 자료와 서버 보관함 자료를 합쳐 최근 저장순으로 돌려준다. */
 export function useMaterials() {
   const [cards, setCards] = useState<Card[]>([]);
-  // 서버 목록을 못 받으면(오프라인 등) 마지막으로 받은 목록을 그대로 보여 준다.
-  const lastServerList = useRef<ServerMaterial[]>([]);
   const refresh = useCallback(async () => {
-    const [pending, server] = await Promise.all([
-      store.pending(),
-      store.serverList().then(
-        (list) => (lastServerList.current = list),
-        () => lastServerList.current,
-      ),
-    ]);
+    // 서버 목록을 못 받으면 코어가 마지막 목록(그 뒤 보낸 자료 포함)을 준다.
+    const [pending, server] = await Promise.all([store.pending(), store.serverList()]);
     const onServer = new Set(server.map((m) => m.id));
     setCards(
       [
@@ -157,7 +149,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     color: colors.primary,
-    backgroundColor: '#E8ECFC',
+    backgroundColor: colors.primarySoft,
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,

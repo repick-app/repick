@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   memo: { minHeight: 100 },
-  paste: { justifyContent: 'center', paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#E8ECFC' },
+  paste: { justifyContent: 'center', paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.primarySoft },
   pasteText: { fontSize: 15, fontWeight: '600', color: colors.primary },
   error: { color: colors.danger, fontSize: 14 },
 });

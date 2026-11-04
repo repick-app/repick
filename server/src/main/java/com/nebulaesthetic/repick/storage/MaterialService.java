@@ -24,6 +24,8 @@ import java.util.UUID;
 public class MaterialService {
 
     private static final int PREVIEW_LENGTH = 200;
+    /** 분석이 붙기 전이라 서버 처리 상태는 ‘정리 중’ 하나다. */
+    private static final String PROCESSING = "organizing";
 
     private final JdbcClient db;
     private final TransactionTemplate tx;
@@ -186,11 +188,11 @@ public class MaterialService {
     public List<Summary> list(CurrentAccount account) {
         return db.sql("""
                         select id, kind, saved_at, left(coalesce(text_body, url), :len) as preview,
-                               thumbnail_key is not null as has_thumbnail, 'organizing' as processing
+                               thumbnail_key is not null as has_thumbnail, :processing as processing
                         from materials where account_id = :account
                         order by saved_at desc, id limit 200
                         """)
-                .param("len", PREVIEW_LENGTH).param("account", account.id())
+                .param("len", PREVIEW_LENGTH).param("processing", PROCESSING).param("account", account.id())
                 .query(Summary.class).list();
     }
 
@@ -198,10 +200,10 @@ public class MaterialService {
         return db.sql("""
                         select id, kind, input_path, saved_at, text_body as text, url, memo, content_type,
                                thumbnail_key is not null as has_thumbnail, captured_at, location_enabled,
-                               'organizing' as processing
+                               :processing as processing
                         from materials where account_id = :account and id = :id
                         """)
-                .param("account", account.id()).param("id", id)
+                .param("account", account.id()).param("id", id).param("processing", PROCESSING)
                 .query(Detail.class).optional()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "material_not_found"));
     }

@@ -184,6 +184,8 @@ export function createStore({
   let sendAgain = false;
   // 기다리던 자료를 다시 보내기 시작할 때 알림을 한 번만 띄운다. 대기 자료가 모두 비면 다시 켠다.
   let resumeNoticeShown = false;
+  // 마지막으로 받은 서버 목록. 목록을 못 받을 때(오프라인 등) 대신 보여 주며, 그 뒤 서버 보관이 확인된 자료도 앞에 붙인다.
+  let lastServerList: { accountId: string; materials: ServerMaterial[] } = { accountId: '', materials: [] };
 
   const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });
   const setState = (id: string, state: TransferState, reason: WaitReason | null = null) =>
@@ -294,8 +296,23 @@ export function createStore({
       }
       const result = await upload(row, session.token);
       if (result === 'saved') {
+        const snapshot = await localSnapshot(row);
         await setState(row.id, 'server_saved');
         await files.remove(row.original_path);
+        if (lastServerList.accountId !== session.accountId) lastServerList = { accountId: session.accountId, materials: [] };
+        if (!lastServerList.materials.some((m) => m.id === row.id)) {
+          lastServerList.materials = [
+            {
+              id: row.id,
+              kind: row.kind,
+              savedAt: row.saved_at,
+              preview: row.kind === 'image' ? undefined : snapshot?.title,
+              hasThumbnail: false,
+              processing: 'organizing',
+            },
+            ...lastServerList.materials,
+          ];
+        }
       } else if (result === 'failed') {
         await setState(row.id, 'device_saved', 'failed_retryable');
       } else {
@@ -551,15 +568,20 @@ export function createStore({
       void store.sendPending();
     },
 
+    /** 서버 보관함 목록. 받지 못하면 마지막 목록(그 뒤 보낸 자료 포함)을 돌려준다. */
     async serverList(): Promise<ServerMaterial[]> {
       const session = await auth.current();
       if (!session) return [];
-      const { data } = await api.GET('/api/materials', { headers: authHeader(session.token) });
-      if (!data) throw new Error('material list unavailable');
-      return data.materials.map((m) => ({
+      const { data } = await api
+        .GET('/api/materials', { headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      if (!data) return lastServerList.accountId === session.accountId ? lastServerList.materials : [];
+      const materials = data.materials.map((m) => ({
         ...m,
         thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', session.token) : undefined,
       }));
+      lastServerList = { accountId: session.accountId, materials };
+      return materials;
     },
 
     /**
