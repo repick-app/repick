@@ -1,5 +1,6 @@
 package com.nebulaesthetic.repick.analysis;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -105,7 +106,7 @@ public class AnalysisReader {
             List<ClaudeGateway.EvidenceItem> evidence = JSON.readValue(r.evidence(), new TypeReference<>() {
             });
             return new Value(r.key(), r.valueText(), r.basis(), evidence);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (JsonProcessingException e) {
             throw new IllegalStateException("broken evidence JSON on info value", e);
         }
     }

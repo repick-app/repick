@@ -182,6 +182,31 @@ class SearchSupplementTest extends S1Test {
     }
 
     @Test
+    void usingAllSearchesInB1StillLetsB2WriteTheResult() {
+        claude.thenRespond(output(mention(1, "", "후보", "단서 부족", "봄날", null)));
+        claude.thenEvidence(3, "0.030000", "https://a.example/bomnal");
+        claude.thenRespond(output(mention(1, "카페 봄날", "식별", "불필요", "봄날", "[1]")));
+        var id = uploadText("검색 3회");
+
+        runAllPendingJobs();
+
+        assertThat(items(id).getFirst()).containsEntry("status", "identified").containsEntry("searchOutcome", "search_resolved");
+        assertThat(stages(id)).containsExactly("A:ok", "B1:ok", "B2:ok");
+    }
+
+    @Test
+    void anyConflictBetweenCluesAndSearchIsACandidate() {
+        claude.thenRespond(output(mention(1, "", "후보", "단서 부족", "봄날", null)));
+        claude.thenEvidence(1, "0.010000", "https://a.example/other");
+        claude.thenRespond(output(mention(1, "", "판단 불가", "단서 충돌", "봄날", "[1]")));
+        var id = uploadText("판단 불가 충돌");
+
+        runAllPendingJobs();
+
+        assertThat(items(id).getFirst()).containsEntry("status", "candidate").containsEntry("supplementNeeded", "conflicting_clues");
+    }
+
+    @Test
     void whenAAlreadyUsedTheBudgetTheItemsSayTheSearchDidNotRun() {
         claude.thenRespondCosting(output(mention(1, "", "후보", "단서 부족", "봄날", null)), "0.060000");
         var id = uploadText("A에서 한도");

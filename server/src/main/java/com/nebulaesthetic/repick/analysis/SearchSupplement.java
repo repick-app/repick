@@ -65,7 +65,7 @@ class SearchSupplement {
         var targets = a.mentions().stream().filter(OrganizeOutput.Mention::needsSearch).toList();
         if (targets.isEmpty()) return new Result(a, Map.of());
         // A만으로 한도에 닿았으면 검색하지 않았다는 것을 항목에 남긴다.
-        if (exhausted(job)) return all(a, targets, "search_failed");
+        if (reached(job, true, true)) return all(a, targets, "search_failed");
         var targetNos = targets.stream().map(OrganizeOutput.Mention::mentionNo).toList();
 
         // B1: 근거 수집
@@ -82,7 +82,8 @@ class SearchSupplement {
         runs.record(job, "B1", call(B1_PROMPT_VERSION, null, prepared, evidence.usage()), startedAt, "ok",
                 Map.of("evidence", evidence.items(), "notes", evidence.notes()));
         if (evidence.items().isEmpty()) return all(a, targets, "search_no_candidates");
-        if (exhausted(job)) return all(a, targets, "search_failed");
+        // B2는 검색하지 않으므로 검색 횟수가 아닌 비용·시간만 본다.
+        if (reached(job, false, true)) return all(a, targets, "search_failed");
 
         // B2: 근거 번호로 다시 쓰기
         var list = evidence.items().stream()
@@ -111,7 +112,7 @@ class SearchSupplement {
         }
         runs.record(job, "B2", call(B2_PROMPT_VERSION, B2_SCHEMA_VERSION, prepared, b2), startedAt, "ok", null);
         // B2까지 써서 한도를 넘었으면 명세대로 A 결과로 적용한다.
-        if (overBudget(job)) return all(a, targets, "search_failed");
+        if (reached(job, false, false)) return all(a, targets, "search_failed");
         return merge(a, rewritten, targetNos, refs);
     }
 
@@ -142,7 +143,8 @@ class SearchSupplement {
                 searched.put(original.mentionNo(), new Searched("search_failed", List.of(), original));
                 return original;
             }
-            var status = next.supplementNeeded().equals("단서 충돌") && next.status().equals("식별") ? "후보" : next.status();
+            // 자료 단서와 검색 근거가 어긋나면 상태와 관계없이 후보로 둔다.
+            var status = next.supplementNeeded().equals("단서 충돌") ? "후보" : next.status();
             var cited = new HashSet<>(OrganizeOutput.nonNull(next.evidenceRefs())).stream().sorted().map(refs::get).toList();
             var outcome = switch (status) {
                 case "식별" -> "search_resolved";
@@ -168,20 +170,17 @@ class SearchSupplement {
                         """).param("id", job.id()).query(Usage.class).single();
     }
 
-    /** 한도에 닿았으면(더 쓸 수 없으면) true */
-    private boolean exhausted(JobQueue.Job job) {
+    /**
+     * 작업 누적 사용량이 한도에 닿았는지(`atLimit`이면 같아도 true, 아니면 넘었을 때만) 본다.
+     * `searches`가 false면 검색 횟수는 보지 않는다(검색하지 않는 B2, 검색 횟수는 B1의 maxUses로 이미 막힌다).
+     */
+    private boolean reached(JobQueue.Job job, boolean searches, boolean atLimit) {
         var budget = props.searchBudget();
         var used = usage(job);
-        return used.searches() >= budget.maxSearches() || used.cost().compareTo(budget.maxCostUsd()) >= 0
-                || Duration.ofMillis(used.elapsedMs()).compareTo(budget.maxElapsed()) >= 0;
-    }
-
-    /** 한도를 넘었으면 true(검색 횟수는 B1의 maxUses로 이미 막힌다) */
-    private boolean overBudget(JobQueue.Job job) {
-        var budget = props.searchBudget();
-        var used = usage(job);
-        return used.cost().compareTo(budget.maxCostUsd()) > 0
-                || Duration.ofMillis(used.elapsedMs()).compareTo(budget.maxElapsed()) > 0;
+        var cost = used.cost().compareTo(budget.maxCostUsd());
+        var time = Duration.ofMillis(used.elapsedMs()).compareTo(budget.maxElapsed());
+        var limit = atLimit ? 0 : 1;
+        return searches && used.searches() >= budget.maxSearches() || cost >= limit || time >= limit;
     }
 
     private int searchesLeft(JobQueue.Job job) {
