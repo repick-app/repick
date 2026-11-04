@@ -2,7 +2,9 @@ package com.nebulaesthetic.repick.storage;
 
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.util.unit.DataSize;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,12 +25,18 @@ public class MaterialService {
     private final TransactionTemplate tx;
     private final OriginalStore originals;
     private final Clock clock;
+    private final DataSize accountQuota;
+    private final DataSize minFreeDisk;
 
-    MaterialService(JdbcClient db, TransactionTemplate tx, OriginalStore originals, Clock clock) {
+    MaterialService(JdbcClient db, TransactionTemplate tx, OriginalStore originals, Clock clock,
+                    @Value("${repick.storage.account-quota}") DataSize accountQuota,
+                    @Value("${repick.storage.min-free-disk}") DataSize minFreeDisk) {
         this.db = db;
         this.tx = tx;
         this.originals = originals;
         this.clock = clock;
+        this.accountQuota = accountQuota;
+        this.minFreeDisk = minFreeDisk;
     }
 
     public record NewText(UUID id, String kind, String inputPath, Instant savedAt, String text) {
@@ -52,6 +60,15 @@ public class MaterialService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
         }
         var bytes = in.text().getBytes(StandardCharsets.UTF_8);
+        var used = db.sql("select coalesce(sum(byte_size), 0) from materials where account_id = :account")
+                .param("account", account.id()).query(Long.class).single();
+        // 같은 ID 재전송은 이미 보관된 자료라 거절하지 않는다.
+        var alreadySaved = db.sql("select count(*) from materials where id = :id and account_id = :account")
+                .param("id", in.id()).param("account", account.id()).query(Long.class).single() > 0;
+        if (!alreadySaved && (used + bytes.length > accountQuota.toBytes()
+                || originals.usableBytes() - bytes.length < minFreeDisk.toBytes())) {
+            throw new ApiException(HttpStatus.INSUFFICIENT_STORAGE, "server_storage_full");
+        }
         // 재전송끼리 같은 파일을 덮거나 지우지 않도록 시도마다 다른 키를 쓴다.
         var key = account.id() + "/" + in.id() + "-" + UUID.randomUUID();
         originals.write(key, bytes);

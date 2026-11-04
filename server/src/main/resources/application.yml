@@ -21,3 +21,6 @@ repick:
   storage:
     # 원본 저장소(로컬 디스크) 위치
     originals-dir: ${REPICK_ORIGINALS_DIR:./data/originals}
+    # 넘으면 새 업로드를 server_storage_full로 거절한다. 기존 자료는 그대로 둔다.
+    account-quota: 1GB
+    min-free-disk: 1GB

@@ -138,6 +138,25 @@ class MaterialTest extends S1Test {
     }
 
     @Test
+    void uploadOverTheQuotaIsRejectedAndExistingMaterialsStay() throws IOException {
+        var token = login();
+        var half = "가".repeat(ACCOUNT_QUOTA_BYTES / 3 / 2); // 한글 한 글자 = UTF-8 3바이트
+        var first = UUID.randomUUID();
+        assertThat(upload(token, first, "2026-11-03T01:00:00Z", half).getStatusCode().value()).isEqualTo(200);
+        assertThat(upload(token, UUID.randomUUID(), "2026-11-03T02:00:00Z", half).getStatusCode().value())
+                .isEqualTo(200);
+
+        var res = upload(token, UUID.randomUUID(), "2026-11-03T03:00:00Z", "넘치는 메모");
+
+        assertThat(res.getStatusCode().value()).isEqualTo(507);
+        assertThat(res.getBody()).containsEntry("error", "server_storage_full");
+        assertThat(list(token)).hasSize(2);
+        assertThat(storedOriginals(token)).isEqualTo(2);
+        assertThat(upload(token, first, "2026-11-03T01:00:00Z", half).getStatusCode().value())
+                .as("이미 보관된 자료의 재전송은 거절하지 않는다").isEqualTo(200);
+    }
+
+    @Test
     void blankTextIsRejected() {
         var res = upload(login(), UUID.randomUUID(), "2026-11-03T01:00:00Z", "  ");
 

@@ -8,4 +8,7 @@ public interface OriginalStore {
 
     /** 없는 키는 무시한다. */
     void delete(String key);
+
+    /** 남은 저장 공간(바이트). 디스크 임계값 판단에 쓴다. */
+    long usableBytes();
 }

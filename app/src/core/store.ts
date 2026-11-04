@@ -30,18 +30,32 @@ export interface Auth {
   current(): Promise<{ token: string; accountId: string } | null>;
 }
 
+/** 지금 연결 상태. `wifi`가 아니면 모바일 데이터로 본다. */
+export interface Network {
+  state(): Promise<{ online: boolean; wifi: boolean }>;
+}
+
 export type TransferState = 'device_saved' | 'sending' | 'server_saved';
+export type WaitReason = 'waiting_network' | 'waiting_wifi' | 'waiting_server_space' | 'failed_retryable';
 
 export type LocalMaterial = {
   id: string;
   kind: 'text';
   savedAt: string;
   transferState: TransferState;
+  waitReason: WaitReason | null;
   originalLost: boolean;
   preview: string;
 };
 
 export type ServerMaterial = components['schemas']['MaterialSummary'];
+
+/** 최근 본 사본: 온라인에서 연 상세의 스냅샷. 오프라인에서 읽기 전용으로 보여 준다. */
+export type Snapshot = { title: string; text: string };
+
+export type Detail =
+  | { source: 'device' | 'server' | 'recent'; snapshot: Snapshot }
+  | { source: 'unavailable' };
 
 type Row = {
   id: string;
@@ -49,17 +63,25 @@ type Row = {
   saved_at: string;
   original_path: string;
   transfer_state: TransferState;
+  wait_reason: WaitReason | null;
   original_lost: number;
 };
 
 const TMP = 'tmp';
 const ORIGINALS = 'originals';
+const SCHEMA_VERSION = 2;
+const CELLULAR_UPLOAD = 'cellular_upload';
+
+const titleOf = (text: string) => text.split('\n')[0].slice(0, 80);
+const byteLength = (value: string) => new TextEncoder().encode(value).length;
 
 export function createStore({
   files,
   sql,
   api,
   auth,
+  network,
+  recentLimitBytes = 5 * 1024 * 1024,
   newId = () => crypto.randomUUID(),
   now = () => new Date(),
 }: {
@@ -67,30 +89,90 @@ export function createStore({
   sql: Sql;
   api: Api;
   auth: Auth;
+  network: Network;
+  /** 최근 본 사본 총 용량 상한(설정값) */
+  recentLimitBytes?: number;
   newId?: () => string;
   now?: () => Date;
 }) {
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
+  const resumeListeners = new Set<(count: number) => void>();
   const original = (id: string) => `${ORIGINALS}/${id}`;
 
   let sending: Promise<void> | null = null;
   let sendAgain = false;
+  // 기다리던 자료를 다시 보내기 시작할 때 알림을 한 번만 띄운다. 대기 자료가 모두 비면 다시 켠다.
+  let resumeNoticeShown = false;
 
   const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });
-  const setTransferState = (id: string, state: TransferState) =>
-    sql.runAsync(`update materials set transfer_state = ? where id = ?`, [state, id]);
+  const setState = (id: string, state: TransferState, reason: WaitReason | null = null) =>
+    sql.runAsync(`update materials set transfer_state = ?, wait_reason = ? where id = ?`, [state, reason, id]);
+  const waitAll = (accountId: string, reason: WaitReason) =>
+    sql.runAsync(
+      `update materials set wait_reason = ?
+       where account_id = ? and transfer_state = 'device_saved' and original_lost = 0`,
+      [reason, accountId],
+    );
 
-  async function sendOnce() {
+  async function setting(key: string): Promise<string | null> {
+    const [row] = await sql.getAllAsync<{ value: string }>(`select value from settings where key = ?`, [key]);
+    return row?.value ?? null;
+  }
+
+  async function upload(row: Row, text: string, token: string) {
+    try {
+      const { data, error, response } = await api.PUT('/api/materials/{id}', {
+        params: { path: { id: row.id } },
+        headers: authHeader(token),
+        body: { kind: 'text', inputPath: 'text_input', savedAt: row.saved_at, text },
+        bodySerializer: (body) => {
+          const form = new FormData();
+          for (const [key, value] of Object.entries(body)) if (value !== undefined) form.append(key, value);
+          return form;
+        },
+      });
+      if (data?.transferState === 'server_saved') return 'saved';
+      if (error?.error === 'server_storage_full') return 'server_full';
+      if (response.status === 401) return 'unauthorized';
+      return 'failed';
+    } catch {
+      // 응답 유실 포함: 기기 사본을 지우지 않고 다음 기회에 같은 자료 ID로 다시 보낸다.
+      return 'offline';
+    }
+  }
+
+  /** 연결·Wi-Fi·서버 공간·인증 때문에 멈췄으면 true. 그때는 다음 재전송 시점까지 다시 시도하지 않는다. */
+  async function sendOnce(): Promise<boolean> {
     const session = await auth.current();
-    if (!session) return;
+    if (!session) return true;
     const rows = await sql.getAllAsync<Row>(
       `select * from materials where account_id = ? and transfer_state = 'device_saved' and original_lost = 0
        order by saved_at`,
       [session.accountId],
     );
+    if (!rows.length) {
+      resumeNoticeShown = false;
+      return false;
+    }
+    const net = await network.state();
+    if (!net.online) {
+      await waitAll(session.accountId, 'waiting_network');
+      notify();
+      return true;
+    }
+    if (!net.wifi && !(await store.cellularUpload())) {
+      await waitAll(session.accountId, 'waiting_wifi');
+      notify();
+      return true;
+    }
+    if (!resumeNoticeShown && rows.some((row) => row.wait_reason)) {
+      resumeNoticeShown = true;
+      resumeListeners.forEach((listener) => listener(rows.length));
+    }
+    // shortcut: 한 번에 하나씩 보내고 실패한 자료는 다음 재전송 시점에 다시 보낸다. 동시 전송 수·재시도 간격 설정이 필요해지면 여기서 나눈다.
     for (const row of rows) {
-      await setTransferState(row.id, 'sending');
+      await setState(row.id, 'sending');
       notify();
       const text = await files.read(row.original_path).catch(() => null);
       if (text === null) {
@@ -100,33 +182,45 @@ export function createStore({
         notify();
         continue;
       }
-      let result: 'saved' | 'rejected' | 'offline';
-      try {
-        const { data } = await api.PUT('/api/materials/{id}', {
-          params: { path: { id: row.id } },
-          headers: authHeader(session.token),
-          body: { kind: 'text', inputPath: 'text_input', savedAt: row.saved_at, text },
-          bodySerializer: (body) => {
-            const form = new FormData();
-            for (const [key, value] of Object.entries(body)) if (value !== undefined) form.append(key, value);
-            return form;
-          },
-        });
-        result = data?.transferState === 'server_saved' ? 'saved' : 'rejected';
-      } catch {
-        // 네트워크 오류: 기기에 남겨 두고 다음 기회에 같은 자료 ID로 다시 보낸다.
-        result = 'offline';
-      }
+      const result = await upload(row, text, session.token);
       if (result === 'saved') {
-        await setTransferState(row.id, 'server_saved');
+        await setState(row.id, 'server_saved');
         await files.remove(row.original_path);
+      } else if (result === 'failed') {
+        await setState(row.id, 'device_saved', 'failed_retryable');
       } else {
-        // shortcut: 실패 사유를 나누지 않는다. 대기 사유와 재전송 시점은 오프라인 저장 티켓(#46)에서 붙인다.
-        await setTransferState(row.id, 'device_saved');
+        await setState(row.id, 'device_saved');
+        // 연결·서버 공간·인증 문제는 뒤 자료에도 같으니 여기서 멈춘다.
+        if (result === 'offline') await waitAll(session.accountId, 'waiting_network');
+        if (result === 'server_full') await waitAll(session.accountId, 'waiting_server_space');
+        notify();
+        return true;
       }
       notify();
-      // 거절된 자료 하나가 뒤 자료를 막지 않게, 연결이 끊긴 경우에만 멈춘다.
-      if (result === 'offline') return;
+    }
+    return false;
+  }
+
+  async function recordRecent(id: string, accountId: string, snapshot: Snapshot) {
+    const json = JSON.stringify(snapshot);
+    await sql.runAsync(
+      `insert into recent_views (material_id, account_id, snapshot, bytes, viewed_at) values (?, ?, ?, ?, ?)
+       on conflict (material_id) do update set
+         account_id = excluded.account_id, snapshot = excluded.snapshot, bytes = excluded.bytes,
+         viewed_at = excluded.viewed_at`,
+      [id, accountId, json, byteLength(json), now().toISOString()],
+    );
+    // 상한을 넘으면 마지막 열람이 오래된 것부터 지운다. 미전송 원본은 이 표에 없으니 정리 대상이 아니다.
+    const views = await sql.getAllAsync<{ material_id: string; bytes: number }>(
+      `select material_id, bytes from recent_views order by viewed_at desc`,
+      [],
+    );
+    let total = 0;
+    for (const view of views) {
+      total += view.bytes;
+      if (total > recentLimitBytes) {
+        await sql.runAsync(`delete from recent_views where material_id = ?`, [view.material_id]);
+      }
     }
   }
 
@@ -146,6 +240,21 @@ export function createStore({
           original_lost integer not null default 0
         );
       `);
+      const [{ user_version: version }] = await sql.getAllAsync<{ user_version: number }>(`pragma user_version`, []);
+      if (version < 2) {
+        await sql.execAsync(`
+          alter table materials add column wait_reason text;
+          create table recent_views (
+            material_id text primary key not null,
+            account_id text not null,
+            snapshot text not null,
+            bytes integer not null,
+            viewed_at text not null
+          );
+          create table settings (key text primary key not null, value text not null);
+          pragma user_version = ${SCHEMA_VERSION};
+        `);
+      }
       // 보내는 도중 앱이 꺼졌으면 다시 보낼 대상으로 돌린다.
       await sql.runAsync(`update materials set transfer_state = 'device_saved' where transfer_state = 'sending'`, []);
       for (const name of await files.list(TMP)) await files.remove(`${TMP}/${name}`);
@@ -204,6 +313,7 @@ export function createStore({
           kind: row.kind,
           savedAt: row.saved_at,
           transferState: row.transfer_state,
+          waitReason: row.wait_reason,
           originalLost: row.original_lost === 1,
           // 보내는 도중 서버 보관이 확인돼 사본이 지워졌을 수 있다.
           preview: row.original_lost === 1 ? '' : (await files.read(row.original_path).catch(() => '')).slice(0, 200),
@@ -211,51 +321,99 @@ export function createStore({
       );
     },
 
-    /** 현재 계정의 대기 자료를 보낸다. 이미 보내는 중이면 끝난 뒤 한 번 더 확인한다. */
+    /**
+     * 현재 계정의 대기 자료를 보낸다. 앱 시작·포그라운드 복귀·연결 복구·‘지금 다시 보내기’에서 부른다.
+     * 이미 보내는 중이면 끝난 뒤 한 번 더 확인한다.
+     */
     sendPending(): Promise<void> {
       if (sending) {
         sendAgain = true;
         return sending;
       }
       sending = (async () => {
+        let stopped: boolean;
         do {
           sendAgain = false;
-          await sendOnce();
-        } while (sendAgain);
+          stopped = await sendOnce();
+        } while (sendAgain && !stopped);
       })().finally(() => (sending = null));
       return sending;
+    },
+
+    /** 보내지 않은 자료를 기기에서 지운다. 되찾을 수 없다. 오프라인에서도 된다. */
+    async deletePending(id: string) {
+      const session = await auth.current();
+      if (!session) return;
+      const [row] = await sql.getAllAsync<Row>(
+        `select * from materials where id = ? and account_id = ? and transfer_state = 'device_saved'`,
+        [id, session.accountId],
+      );
+      if (!row) return;
+      await sql.runAsync(`delete from materials where id = ?`, [id]);
+      await files.remove(row.original_path);
+      notify();
+    },
+
+    /** 기기 로컬 설정 ‘모바일 데이터로도 원본 보내기’. 기본 켜짐. */
+    async cellularUpload(): Promise<boolean> {
+      return (await setting(CELLULAR_UPLOAD)) !== 'off';
+    },
+
+    async setCellularUpload(enabled: boolean) {
+      await sql.runAsync(
+        `insert into settings (key, value) values (?, ?) on conflict (key) do update set value = excluded.value`,
+        [CELLULAR_UPLOAD, enabled ? 'on' : 'off'],
+      );
+      void store.sendPending();
     },
 
     async serverList(): Promise<ServerMaterial[]> {
       const session = await auth.current();
       if (!session) return [];
-      const { data } = await api.GET('/api/materials', {
-        headers: authHeader(session.token),
-      });
+      const { data } = await api.GET('/api/materials', { headers: authHeader(session.token) });
       if (!data) throw new Error('material list unavailable');
       return data.materials;
     },
 
-    /** 자료 원본 글. 아직 기기에만 있으면 기기 사본을, 아니면 서버를 읽는다. */
-    async readOriginalText(id: string): Promise<string | null> {
+    /**
+     * 자료 상세. 아직 기기에만 있으면 기기 사본을, 온라인이면 서버를 읽어 최근 본 사본으로 남긴다.
+     * 서버를 못 읽으면 최근 본 사본을, 그것도 없으면 `unavailable`을 돌려준다.
+     */
+    async detail(id: string): Promise<Detail> {
       const session = await auth.current();
-      if (!session) return null;
+      if (!session) return { source: 'unavailable' };
       const [local] = await sql.getAllAsync<Row>(
         `select * from materials
          where id = ? and account_id = ? and transfer_state <> 'server_saved' and original_lost = 0`,
         [id, session.accountId],
       );
-      if (local) return files.read(local.original_path);
-      const { data } = await api.GET('/api/materials/{id}', {
-        params: { path: { id } },
-        headers: authHeader(session.token),
-      });
-      return data?.text ?? null;
+      const localText = local && (await files.read(local.original_path).catch(() => null));
+      if (localText != null) return { source: 'device', snapshot: { title: titleOf(localText), text: localText } };
+      const fetched = await api
+        .GET('/api/materials/{id}', { params: { path: { id } }, headers: authHeader(session.token) })
+        .catch(() => null);
+      if (fetched?.data) {
+        const text = fetched.data.text ?? '';
+        const snapshot = { title: titleOf(text), text };
+        await recordRecent(id, session.accountId, snapshot);
+        return { source: 'server', snapshot };
+      }
+      const [recent] = await sql.getAllAsync<{ snapshot: string }>(
+        `select snapshot from recent_views where material_id = ? and account_id = ?`,
+        [id, session.accountId],
+      );
+      return recent ? { source: 'recent', snapshot: JSON.parse(recent.snapshot) } : { source: 'unavailable' };
     },
 
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
+    },
+
+    /** 기다리던 자료를 다시 보내기 시작할 때 한 번 불린다. 인자는 보낼 자료 수다. */
+    onResume(listener: (count: number) => void) {
+      resumeListeners.add(listener);
+      return () => void resumeListeners.delete(listener);
     },
   };
   return store;
