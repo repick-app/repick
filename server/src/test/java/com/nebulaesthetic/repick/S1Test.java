@@ -1,0 +1,123 @@
+package com.nebulaesthetic.repick;
+
+import com.nebulaesthetic.repick.auth.AuthMailSender;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.client.RestClient;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * S1 경계: 실제 PostgreSQL과 함께 앱을 띄우고 HTTP로만 호출한다.
+ * 가짜로 바꾸는 것은 포트(인증 메일 발송 등)와 시계뿐이다.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(S1Test.Fakes.class)
+public abstract class S1Test {
+
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    protected FakeAuthMailSender mail;
+
+    @Autowired
+    protected MutableClock clock;
+
+    protected RestClient http;
+
+    @BeforeEach
+    void setUpHttp() {
+        http = RestClient.builder()
+                .baseUrl("http://localhost:" + port)
+                .defaultStatusHandler(status -> true, (req, res) -> { })
+                .build();
+    }
+
+    protected ResponseEntity<Map> post(String path, Object body) {
+        return http.post().uri(path).body(body).retrieve().toEntity(Map.class);
+    }
+
+    protected ResponseEntity<Map> get(String path, String token) {
+        return http.get().uri(path)
+                .headers(h -> { if (token != null) h.set(HttpHeaders.AUTHORIZATION, "Bearer " + token); })
+                .retrieve().toEntity(Map.class);
+    }
+
+    /** 분석 작업이 생기면 ‘대기 작업이 없을 때까지 실행’을 여기서 부른다. 지금은 작업이 없다. */
+    protected void runAllPendingJobs() {
+    }
+
+    public static class FakeAuthMailSender implements AuthMailSender {
+        private final Map<String, String> lastCodes = new ConcurrentHashMap<>();
+
+        @Override
+        public void send(String email, String code) {
+            lastCodes.put(email, code);
+        }
+
+        public String lastCodeFor(String email) {
+            return lastCodes.get(email);
+        }
+    }
+
+    public static class MutableClock extends Clock {
+        private Instant now = Instant.parse("2026-11-03T00:00:00Z");
+
+        public synchronized void advance(Duration d) {
+            now = now.plus(d);
+        }
+
+        @Override
+        public synchronized Instant instant() {
+            return now;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class Fakes {
+        @Bean
+        @ServiceConnection
+        PostgreSQLContainer postgres() {
+            return new PostgreSQLContainer("postgres:18");
+        }
+
+        @Bean
+        @Primary
+        FakeAuthMailSender fakeAuthMailSender() {
+            return new FakeAuthMailSender();
+        }
+
+        @Bean
+        @Primary
+        MutableClock mutableClock() {
+            return new MutableClock();
+        }
+    }
+}
