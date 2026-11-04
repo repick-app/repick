@@ -39,8 +39,10 @@ export interface Sql {
   getAllAsync<T>(source: string, params: Bind[]): Promise<T[]>;
 }
 
+export type Session = { token: string; accountId: string };
+
 export interface Auth {
-  current(): Promise<{ token: string; accountId: string } | null>;
+  current(): Promise<Session | null>;
 }
 
 /** 지금 연결 상태. `wifi`가 아니면 모바일 데이터로 본다. */
@@ -210,7 +212,8 @@ export function createStore({
       await sql.execAsync(statements);
       await sql.execAsync('commit');
     } catch (e) {
-      await sql.execAsync('rollback');
+      // SQLite가 이미 스스로 되돌렸으면 rollback이 실패하는데, 그 오류로 원래 오류를 가리지 않는다.
+      await sql.execAsync('rollback').catch(() => {});
       throw e;
     }
   }
@@ -357,10 +360,10 @@ export function createStore({
       [],
     );
     let total = 0;
-    for (const [i, view] of views.entries()) {
+    for (const view of views) {
       total += view.bytes;
-      // 방금 본 사본(맨 앞)은 혼자 상한을 넘어도 남긴다. 정리는 더 오래 전에 본 것부터다.
-      if (i > 0 && total > recentLimitBytes) {
+      // 방금 본 사본은 혼자 상한을 넘어도 남긴다. 정리는 더 오래 전에 본 것부터다.
+      if (view.material_id !== id && total > recentLimitBytes) {
         await sql.runAsync(`delete from recent_views where material_id = ?`, [view.material_id]);
         const old: Snapshot = JSON.parse(view.snapshot);
         if (old.thumbnail) await files.remove(old.thumbnail);
@@ -382,9 +385,11 @@ export function createStore({
   }
 
   /** 이 계정의 마지막 서버 목록. 메모리에 없으면 기기에 남긴 것을 읽는다. */
-  async function cachedServerList(session: { accountId: string; token: string }) {
+  async function cachedServerList(session: Session) {
     if (lastServerList.accountId !== session.accountId) {
       const saved = await setting(SERVER_LIST);
+      // 읽는 사이 다른 호출이 이미 이 계정 목록을 채웠으면 덮어쓰지 않는다.
+      if (lastServerList.accountId === session.accountId) return lastServerList.materials;
       const parsed = saved ? (JSON.parse(saved) as { accountId: string; materials: ServerMaterial[] }) : null;
       lastServerList =
         parsed?.accountId === session.accountId
@@ -400,7 +405,7 @@ export function createStore({
     return lastServerList.materials;
   }
 
-  async function rememberSent(session: { accountId: string; token: string }, row: Row, snapshot: Snapshot | null) {
+  async function rememberSent(session: Session, row: Row, snapshot: Snapshot | null) {
     sentOrder.set(row.id, ++sentCount);
     await cachedServerList(session);
     if (lastServerList.materials.some((m) => m.id === row.id)) return;

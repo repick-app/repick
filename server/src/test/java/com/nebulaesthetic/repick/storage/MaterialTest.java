@@ -13,6 +13,9 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -333,11 +336,11 @@ class MaterialTest extends S1Test {
     void twoAccountsRacingForTheSameNewIdGetSavedAndTakenNeverAServerError() throws Exception {
         var a = login();
         var b = login();
-        var statuses = java.util.concurrent.ConcurrentHashMap.<Integer>newKeySet();
-        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+        var statuses = ConcurrentHashMap.<Integer>newKeySet();
+        try (var pool = Executors.newFixedThreadPool(2)) {
             for (int i = 0; i < 20; i++) {
                 var id = UUID.randomUUID();
-                var start = new java.util.concurrent.CountDownLatch(1);
+                var start = new CountDownLatch(1);
                 var first = pool.submit(() -> { start.await(); return upload(a, id, "2026-11-03T01:00:00Z", "a"); });
                 var second = pool.submit(() -> { start.await(); return upload(b, id, "2026-11-03T01:00:00Z", "b"); });
                 start.countDown();
