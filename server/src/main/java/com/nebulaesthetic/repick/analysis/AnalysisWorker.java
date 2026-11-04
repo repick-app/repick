@@ -41,7 +41,7 @@ public class AnalysisWorker implements SmartLifecycle {
             if (budget.hold(job, owner)) return true;
             // 임대 만료로 거듭 이어받은 작업이 끝없이 다시 호출되지 않게 시도 횟수에 상한을 둔다.
             if (job.attempts() > props.maxRetries() + 1) {
-                queue.fail(job, owner, "A", ClaudeGateway.ErrorClass.TRANSIENT.code, "too many attempts");
+                queue.fail(job, owner, OrganizeMaterial.STAGE, ClaudeGateway.ErrorClass.TRANSIENT.code, "too many attempts");
             } else {
                 organize.run(job, owner);
             }

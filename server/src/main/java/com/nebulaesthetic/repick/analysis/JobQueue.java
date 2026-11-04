@@ -100,13 +100,16 @@ public class JobQueue {
      * 가져간 작업을 모델을 부르기 전에 기다리게 해야 하면 기다리게 하고 true를 돌려준다.
      * 비용 상한에 닿았거나, 예산을 기다리는 작업이 하나라도 있으면 기다린다.
      * 재개와 같은 잠금을 잡아, 확인과 대기 사이에 재개가 끼어 이 작업만 홀로 남지 않게 한다.
+     * (모델 호출 중 예산 소진으로 기다리는 경우는 잠금 없이 들어가, 재개와 겹치면 다음 확인까지 기다릴 수 있다.)
      */
     @Transactional
     public boolean holdForBudget(Job job, String owner, String stage, boolean capReached) {
         lockBudget();
         var paused = capReached || db.sql("select exists (select 1 from jobs where status = 'waiting_budget')")
                 .query(Boolean.class).single();
-        return paused && waitBudget(job, owner, stage, "waiting for AI budget");
+        // 임대를 잃어 바꾸지 못했어도 멈춘 동안에는 모델을 부르지 않는다.
+        if (paused) waitBudget(job, owner, stage, "waiting for AI budget");
+        return paused;
     }
 
     private void lockBudget() {
