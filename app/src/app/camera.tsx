@@ -1,12 +1,10 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { File } from 'expo-file-system';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
-import { captureInfo } from '../core/exif';
-import { type PickedPhoto, pickPhotos, toNewMaterial } from '../photos';
+import { type PickedPhoto, pickPhotos, toNewMaterial, toPicked } from '../photos';
 import { DeviceFullSheet, type Failure, RetryBar, failureOf } from '../saving';
 import { colors } from '../ui';
 
@@ -25,12 +23,7 @@ export default function Camera() {
     try {
       const shot = await camera.current?.takePictureAsync({ exif: true, quality: 1 });
       if (!shot) throw new Error('no picture');
-      setPhoto({
-        uri: shot.uri,
-        mimeType: shot.format === 'png' ? 'image/png' : 'image/jpeg',
-        fileSize: new File(shot.uri).size,
-        ...captureInfo(shot.exif),
-      });
+      setPhoto(toPicked({ uri: shot.uri, mimeType: shot.format === 'png' ? 'image/png' : 'image/jpeg', exif: shot.exif }));
     } catch {
       setShotFailed(true);
     }
@@ -64,15 +57,10 @@ export default function Camera() {
         <View style={styles.fallback}>
           <Text style={styles.title}>{shotFailed ? '촬영하지 못했어요' : '카메라를 쓸 수 없어요'}</Text>
           <Text style={styles.muted}>저장된 사진 없음</Text>
-          {!shotFailed && (
-            <Pressable
-              style={styles.primary}
-              onPress={() => (permission.canAskAgain ? requestPermission() : Linking.openSettings())}
-              accessibilityRole="button"
-            >
-              <Text style={styles.primaryText}>{permission.canAskAgain ? '카메라 허용' : '설정에서 허용'}</Text>
-            </Pressable>
-          )}
+          {/* 권한 거부·촬영 실패 모두 같은 세 가지 대안을 보여 준다. */}
+          <Pressable style={styles.primary} onPress={() => Linking.openSettings()} accessibilityRole="button">
+            <Text style={styles.primaryText}>설정에서 허용</Text>
+          </Pressable>
           <Pressable
             style={styles.secondary}
             onPress={async () => {
@@ -82,11 +70,18 @@ export default function Camera() {
           >
             <Text style={styles.secondaryText}>사진 가져오기</Text>
           </Pressable>
-          {permission.granted && (
-            <Pressable style={styles.secondary} onPress={retake} accessibilityRole="button">
-              <Text style={styles.secondaryText}>다시 찍기</Text>
-            </Pressable>
-          )}
+          <Pressable
+            style={styles.secondary}
+            onPress={() => {
+              // 권한이 없으면 다시 묻고, 더 물을 수 없으면 설정으로 보낸다. 권한이 있으면 촬영 화면으로 돌아간다.
+              if (!permission.granted && !permission.canAskAgain) return void Linking.openSettings();
+              if (!permission.granted) void requestPermission();
+              retake();
+            }}
+            accessibilityRole="button"
+          >
+            <Text style={styles.secondaryText}>다시 찍기</Text>
+          </Pressable>
           <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
             <Text style={styles.link}>닫기</Text>
           </Pressable>

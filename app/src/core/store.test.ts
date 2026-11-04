@@ -621,7 +621,7 @@ test('links are saved with an optional memo and must be web addresses', async ()
   expect((await store.serverList()).find((m) => m.id === longLink.id)?.preview).toBe(long.slice(0, 200));
 });
 
-test('photo cards and details use the device copy, then the server original and thumbnail with the session', async () => {
+test('photo cards and details use the device copy, then the server thumbnail with the session', async () => {
   const { store, files, server } = setup();
   server.setOnline(false);
   await store.init();
@@ -640,7 +640,7 @@ test('photo cards and details use the device copy, then the server original and 
   });
   expect(await store.detail(id)).toMatchObject({
     source: 'server',
-    image: { uri: `http://repick.test/api/materials/${id}/original`, headers: auth },
+    image: { uri: `http://repick.test/api/materials/${id}/thumbnail`, headers: auth },
   });
   server.setOnline(false);
   expect(await store.detail(id)).toMatchObject({ source: 'recent', image: { uri: `mem://recent/${id}.jpg` } });
@@ -698,8 +698,9 @@ test('HEIC photos are uploaded as received together with a JPEG preview for the 
   expect(await store.detail(heic.id)).toMatchObject({
     image: { uri: `http://repick.test/api/materials/${heic.id}/thumbnail` },
   });
+  // 썸네일이 있으면 형식과 관계없이 상세도 썸네일을 쓴다(#47 “썸네일을 만들고 카드·상세에 쓴다”).
   expect(await store.detail(png.id)).toMatchObject({
-    image: { uri: `http://repick.test/api/materials/${png.id}/original` },
+    image: { uri: `http://repick.test/api/materials/${png.id}/thumbnail` },
   });
 });
 

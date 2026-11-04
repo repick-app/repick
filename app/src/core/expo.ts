@@ -16,9 +16,6 @@ const baseUrl =
 
 const api = createClient<paths>({ baseUrl });
 
-/** 서버에서 상한(/api/storage/limits)을 받기 전에 쓰는 원본 파일 크기 상한 */
-export const MAX_ORIGINAL_BYTES = 30 * 1024 * 1024;
-
 export const session = createSessionCore({
   kv: { get: SecureStore.getItemAsync, set: SecureStore.setItemAsync },
   api,
@@ -85,6 +82,5 @@ export const store = createStore({
   auth: session,
   network,
   baseUrl,
-  maxOriginalBytes: MAX_ORIGINAL_BYTES,
   newId: randomUUID,
 });

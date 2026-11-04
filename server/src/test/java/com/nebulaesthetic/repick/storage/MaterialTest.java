@@ -10,6 +10,7 @@ import org.springframework.util.LinkedMultiValueMap;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -350,6 +351,46 @@ class MaterialTest extends S1Test {
             }
         }
         assertThat(statuses).doesNotContain(500);
+    }
+
+    @Test
+    void captureInfoIsOnlyAcceptedForPhotos() {
+        var token = login();
+        var link = Map.<String, Object>of("kind", "link", "inputPath", "link_input",
+                "savedAt", "2026-11-03T01:00:00Z", "url", "https://example.com");
+        for (var extra : List.of(Map.of("capturedAt", "2026-11-02T09:30:00Z"), Map.of("captureLat", "33.4"),
+                Map.of("captureLng", "126.3"), Map.of("locationEnabled", "false"))) {
+            var fields = new HashMap<String, Object>(link);
+            fields.putAll(extra);
+
+            var res = uploadForm(token, UUID.randomUUID(), fields);
+
+            assertThat(res.getStatusCode().value()).as(extra.toString()).isEqualTo(400);
+            assertThat(res.getBody()).containsEntry("error", "material_invalid");
+        }
+        var res = uploadForm(token, UUID.randomUUID(), Map.of("kind", "text", "inputPath", "text_input",
+                "savedAt", "2026-11-03T01:00:00Z", "text", "메모", "captureLat", "33.4", "captureLng", "126.3"));
+        assertThat(res.getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test
+    void locationEnabledMustBeTrueOrFalse() throws IOException {
+        var res = uploadImage(login(), UUID.randomUUID(), ImagesTest.png(4, 4), Map.of("locationEnabled", "yes"));
+
+        assertThat(res.getStatusCode().value()).isEqualTo(400);
+        assertThat(res.getBody()).containsEntry("error", "material_invalid");
+    }
+
+    @Test
+    void downloadsTellBrowsersNotToSniffTheContentType() throws IOException {
+        var token = login();
+        var id = UUID.randomUUID();
+        uploadImage(token, id, ImagesTest.png(10, 10), Map.of());
+
+        for (var path : List.of("/original", "/thumbnail")) {
+            assertThat(download(token, "/api/materials/" + id + path).getHeaders().getFirst("X-Content-Type-Options"))
+                    .as(path).isEqualTo("nosniff");
+        }
     }
 
     @Test
