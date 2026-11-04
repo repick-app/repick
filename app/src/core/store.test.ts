@@ -226,3 +226,18 @@ test('a material the server rejects does not hold back the ones saved after it',
   expect(server.saved.has(next.id)).toBe(true);
   expect(await store.pending()).toMatchObject([{ id: rejected.id, transferState: 'device_saved' }]);
 });
+
+test('a pending material whose file vanished is marked lost and does not stop the rest', async () => {
+  const { store, files, server } = setup();
+  server.setOnline(false);
+  await store.init();
+  const lost = await store.saveText('사라질 메모');
+  const next = await store.saveText('다음 메모');
+  files.data.delete(`originals/${lost.id}`);
+  server.setOnline(true);
+
+  await store.sendPending();
+
+  expect(server.saved.has(next.id)).toBe(true);
+  expect(await store.pending()).toMatchObject([{ id: lost.id, originalLost: true }]);
+});

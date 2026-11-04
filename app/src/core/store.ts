@@ -92,9 +92,16 @@ export function createStore({
     for (const row of rows) {
       await setTransferState(row.id, 'sending');
       notify();
+      const text = await files.read(row.original_path).catch(() => null);
+      if (text === null) {
+        await sql.runAsync(`update materials set original_lost = 1, transfer_state = 'device_saved' where id = ?`, [
+          row.id,
+        ]);
+        notify();
+        continue;
+      }
       let result: 'saved' | 'rejected' | 'offline';
       try {
-        const text = await files.read(row.original_path);
         const { data } = await api.PUT('/api/materials/{id}', {
           params: { path: { id: row.id } },
           headers: authHeader(session.token),
