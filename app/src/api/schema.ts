@@ -76,6 +76,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/materials/{id}/original": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 받은 그대로의 원본 파일. 원본 파일이 없는 자료(링크)는 404다. */
+        get: operations["downloadOriginal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/{id}/thumbnail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 업로드 때 만든 긴 변 480px JPEG 썸네일 */
+        get: operations["downloadThumbnail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/storage/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 저장 상한(설정값). 앱은 저장 전에 같은 상한으로 거른다. */
+        get: operations["getStorageLimits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materials": {
         parameters: {
             query?: never;
@@ -115,11 +170,12 @@ export interface components {
             accountId: string;
             email: string;
         };
+        /** @description 종류별 입력 경로는 `text`→`text_input`, `link`→`link_input`, `image`→`photo_import`·`camera`다. */
         MaterialUpload: {
             /** @enum {string} */
-            kind: "text";
+            kind: "text" | "link" | "image";
             /** @enum {string} */
-            inputPath: "text_input";
+            inputPath: "text_input" | "link_input" | "photo_import" | "camera";
             /**
              * Format: date-time
              * @description 사용자가 기기에서 저장한 시각
@@ -127,6 +183,29 @@ export interface components {
             savedAt: string;
             /** @description `text` 자료의 원본 글 */
             text?: string;
+            /** @description `link` 자료의 URL(http·https) */
+            url?: string;
+            /** @description 링크 입력의 ‘메모 덧붙이기(선택)’ */
+            memo?: string;
+            /**
+             * Format: binary
+             * @description `image` 자료의 원본 파일. 받은 그대로 보관한다.
+             */
+            file?: string;
+            /**
+             * Format: binary
+             * @description 서버가 읽지 못하는 원본(HEIC 등)일 때 앱이 함께 보내는 JPEG 미리보기. 썸네일을 만드는 데만 쓰고 보관하지 않는다.
+             */
+            preview?: string;
+            /** Format: date-time */
+            capturedAt?: string;
+            captureLat?: number;
+            captureLng?: number;
+            /**
+             * @description 이 사진의 촬영 위치를 단서로 쓸지(기본 꺼짐). 켜려면 좌표가 있어야 한다.
+             * @enum {string}
+             */
+            locationEnabled?: "true" | "false";
         };
         UploadResult: {
             /** Format: uuid */
@@ -146,8 +225,9 @@ export interface components {
             kind: "image" | "link" | "text";
             /** Format: date-time */
             savedAt: string;
-            /** @description 텍스트 자료의 앞부분 */
+            /** @description 텍스트 자료의 앞부분이나 링크 URL */
             preview?: string;
+            hasThumbnail: boolean;
             processing: components["schemas"]["Processing"];
         };
         MaterialList: {
@@ -162,11 +242,22 @@ export interface components {
             /** Format: date-time */
             savedAt: string;
             text?: string;
+            url?: string;
+            memo?: string;
+            contentType?: string;
+            hasThumbnail: boolean;
+            /** Format: date-time */
+            capturedAt?: string;
+            locationEnabled: boolean;
             processing: components["schemas"]["Processing"];
+        };
+        StorageLimits: {
+            /** Format: int64 */
+            maxOriginalBytes: number;
         };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full";
+            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type";
             /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
             retryAfterSeconds?: number;
         };
@@ -360,6 +451,24 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description 원본 파일이 크기 상한(설정값)을 넘었다(`material_too_large`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 사진이 아니다(동영상·임의 파일, `material_unsupported_type`). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description 계정 보관 상한이나 서버 디스크 임계값을 넘었다(`server_storage_full`). 기존 자료는 그대로다. 앱은 원본을 기기에 남기고 ‘서버 공간을 기다려요’로 둔다. */
             507: {
                 headers: {
@@ -369,6 +478,92 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    downloadOriginal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 원본 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                    "text/plain": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 자료이거나 원본 파일이 없다(`material_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    downloadThumbnail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 썸네일 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 자료이거나 썸네일이 없다(`material_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getStorageLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 상한 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageLimits"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     listMaterials: {

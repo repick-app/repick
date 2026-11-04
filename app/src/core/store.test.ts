@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from '../api/schema';
-import { type Files, type Sql, createStore } from './store';
+import { type Files, type NewMaterial, type Sql, createStore } from './store';
 
 // S2 경계: 파일 시스템은 메모리 구현, SQLite는 Node 내장 SQLite(22.13 이상), API는 생성된 클라이언트에 가짜 서버를 꽂는다.
 
@@ -15,8 +15,14 @@ type DatabaseSync = {
 };
 const { DatabaseSync } = require('node:sqlite') as { DatabaseSync: new (path: string) => DatabaseSync };
 
+const text = (value: string) => ({ kind: 'text' as const, text: value });
+
 function memoryFiles() {
   const data = new Map<string, string>();
+  /** 앱 밖 파일(사진 선택 결과 등) */
+  const outside = new Map<string, string>();
+  const downloads = { fetch: async (_url: string, _headers: Record<string, string>): Promise<string> => '' };
+  let free = 10 * 1024 * 1024 * 1024;
   const files: Files = {
     write: async (path, content) => void data.set(path, content),
     read: async (path) => {
@@ -30,8 +36,20 @@ function memoryFiles() {
     },
     remove: async (path) => void data.delete(path),
     list: async (dir) => [...data.keys()].filter((p) => p.startsWith(`${dir}/`)).map((p) => p.slice(dir.length + 1)),
+    copyIn: async (uri, to) => {
+      const value = outside.get(uri);
+      if (value === undefined) throw new Error(`missing ${uri}`);
+      data.set(to, value);
+    },
+    copy: async (from, to) => void data.set(to, await files.read(from)),
+    size: async (path) => (await files.read(path)).length,
+    uri: (path) => `mem://${path}`,
+    formPart: async (path, _name, type) => new Blob([await files.read(path)], { type }),
+    jpegPreview: async (path) => new Blob([`preview:${await files.read(path)}`], { type: 'image/jpeg' }),
+    download: async (url, headers, to) => void data.set(to, await downloads.fetch(url, headers)),
+    freeBytes: async () => free,
   };
-  return { files, data };
+  return { files, data, outside, downloads, setFree: (bytes: number) => (free = bytes) };
 }
 
 function nodeSql(db = new DatabaseSync(':memory:')): Sql & { db: DatabaseSync } {
@@ -45,13 +63,18 @@ function nodeSql(db = new DatabaseSync(':memory:')): Sql & { db: DatabaseSync } 
 }
 
 function fakeServer() {
-  const saved = new Map<string, { accountId: string; text: string; savedAt: string }>();
+  type Saved = { accountId: string; kind: string; inputPath: string; savedAt: string; fields: Record<string, string> };
+  const saved = new Map<
+    string,
+    Saved & { text?: string; url?: string; memo?: string; file?: string; preview?: string }
+  >();
   const calls: string[] = [];
   const rejected = new Set<string>();
   const loseResponseFor = new Set<string>();
   let online = true;
   let wifi = true;
   let full = false;
+  let maxOriginalBytes = 30 * 1024 * 1024;
   const fetch = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
     const url = new URL(req.url);
@@ -63,25 +86,76 @@ function fakeServer() {
       calls.push(id);
       if (rejected.has(id)) return json(500, {});
       if (full && !saved.has(id)) return json(507, { error: 'server_storage_full' });
-      const form = (await req.formData()) as unknown as { get(name: string): unknown };
-      saved.set(id, { accountId, text: String(form.get('text')), savedAt: String(form.get('savedAt')) });
+      const form = (await req.formData()) as unknown as {
+        get(name: string): unknown;
+        entries(): IterableIterator<[string, unknown]>;
+      };
+      const fields: Record<string, string> = {};
+      let file: string | undefined;
+      let preview: string | undefined;
+      for (const [key, value] of form.entries()) {
+        if (typeof value === 'string') fields[key] = value;
+        else if (key === 'preview') preview = await (value as Blob).text();
+        else file = await (value as Blob).text();
+      }
+      saved.set(id, {
+        accountId,
+        kind: fields.kind,
+        inputPath: fields.inputPath,
+        savedAt: fields.savedAt,
+        text: fields.text,
+        url: fields.url,
+        memo: fields.memo,
+        file,
+        preview,
+        fields,
+      });
       if (loseResponseFor.delete(id)) throw new TypeError('Network request failed');
       return json(200, { id, transferState: 'server_saved' });
     }
+    const download = url.pathname.match(/^\/api\/materials\/([^/]+)\/(original|thumbnail)$/);
+    if (download) {
+      const m = saved.get(download[1]);
+      if (!m?.file || m.accountId !== accountId) return json(404, { error: 'material_not_found' });
+      return new Response(download[2] === 'original' ? m.file : `thumb:${m.file}`);
+    }
     if (id) {
       const m = saved.get(id);
-      return m ? json(200, { id, kind: 'text', inputPath: 'text_input', processing: 'organizing', ...m }) : json(404, {});
+      return m && m.accountId === accountId
+        ? json(200, {
+            id,
+            kind: m.kind,
+            inputPath: m.inputPath,
+            savedAt: m.savedAt,
+            text: m.text,
+            url: m.url,
+            memo: m.memo,
+            contentType: m.file ? (m.file.startsWith('HEIC') ? 'image/heic' : 'image/png') : undefined,
+            hasThumbnail: !!m.file,
+            locationEnabled: m.fields.locationEnabled === 'true',
+            processing: 'organizing',
+          })
+        : json(404, {});
     }
+    if (url.pathname === '/api/storage/limits') return json(200, { maxOriginalBytes });
     if (url.pathname === '/api/materials') {
       const materials = [...saved.entries()]
         .filter(([, m]) => m.accountId === accountId)
-        .map(([mid, m]) => ({ id: mid, kind: 'text', savedAt: m.savedAt, preview: m.text, processing: 'organizing' }));
+        .map(([mid, m]) => ({
+          id: mid,
+          kind: m.kind,
+          savedAt: m.savedAt,
+          preview: m.text ?? m.url,
+          hasThumbnail: !!m.file,
+          processing: 'organizing',
+        }));
       return json(200, { materials });
     }
     return json(404, {});
   };
   return {
     api: createClient<paths>({ baseUrl: 'http://repick.test', fetch }),
+    fetch,
     network: { state: async () => ({ online, wifi }) },
     saved,
     calls,
@@ -90,6 +164,7 @@ function fakeServer() {
     setFull: (value: boolean) => (full = value),
     reject: (id: string) => rejected.add(id),
     loseResponse: (id: string) => loseResponseFor.add(id),
+    setMaxOriginalBytes: (bytes: number) => (maxOriginalBytes = bytes),
   };
 }
 
@@ -102,7 +177,9 @@ function setup({
 } = {}) {
   let n = 0;
   let clock = Date.parse('2026-11-03T00:00:00Z');
+  files.downloads.fetch = async (url, headers) => (await server.fetch(new Request(url, { headers }))).text();
   const store = createStore({
+    baseUrl: 'http://repick.test',
     files: files.files,
     sql,
     api: server.api,
@@ -120,7 +197,7 @@ test('saving writes the file, then commits the row, then reports saved', async (
   server.setOnline(false);
   await store.init();
 
-  const { id } = await store.saveText('제주 카페 메모');
+  const { id } = await store.save(text('제주 카페 메모'));
 
   expect(files.data.get(`originals/${id}`)).toBe('제주 카페 메모');
   expect([...files.data.keys()].some((p) => p.startsWith('tmp/'))).toBe(false);
@@ -136,7 +213,7 @@ test('a failed file write leaves no row and no files', async () => {
     throw new Error('disk full');
   };
 
-  await expect(store.saveText('사라지면 안 되는 메모')).rejects.toThrow('disk full');
+  await expect(store.save(text('사라지면 안 되는 메모'))).rejects.toThrow('disk full');
 
   expect(sql.db.prepare('select count(*) as n from materials').get()).toEqual({ n: 0 });
   expect(files.data.size).toBe(0);
@@ -147,7 +224,7 @@ test('a failed row commit removes the confirmed file', async () => {
   await store.init();
   sql.db.exec('drop table materials');
 
-  await expect(store.saveText('메모')).rejects.toThrow();
+  await expect(store.save(text('메모'))).rejects.toThrow();
 
   expect(files.data.size).toBe(0);
 });
@@ -156,7 +233,7 @@ test('the device copy is removed only after the server confirms server_saved', a
   const { store, files, server } = setup();
   server.setOnline(false);
   await store.init();
-  const { id } = await store.saveText('메모');
+  const { id } = await store.save(text('메모'));
   await store.sendPending();
   expect(files.data.has(`originals/${id}`)).toBe(true);
   expect(await store.pending()).toMatchObject([{ id, transferState: 'device_saved' }]);
@@ -174,7 +251,7 @@ test('saving while online sends right away and the same id is never sent twice',
   const { store, server } = setup();
   await store.init();
 
-  const { id } = await store.saveText('바로 보내기');
+  const { id } = await store.save(text('바로 보내기'));
   await store.sendPending();
   await store.sendPending();
 
@@ -185,13 +262,13 @@ test('detail uses the device copy before it is sent and the server after', async
   const { store, server } = setup();
   server.setOnline(false);
   await store.init();
-  const { id } = await store.saveText('원본 글');
-  expect(await store.detail(id)).toEqual({ source: 'device', snapshot: { title: '원본 글', text: '원본 글' } });
+  const { id } = await store.save(text('원본 글'));
+  expect(await store.detail(id)).toEqual({ source: 'device', snapshot: { kind: 'text', title: '원본 글', text: '원본 글' } });
 
   server.setOnline(true);
   await store.sendPending();
 
-  expect(await store.detail(id)).toEqual({ source: 'server', snapshot: { title: '원본 글', text: '원본 글' } });
+  expect(await store.detail(id)).toEqual({ source: 'server', snapshot: { kind: 'text', title: '원본 글', text: '원본 글' } });
 });
 
 test('startup removes files without rows, marks rows without files as lost, and resumes interrupted sends', async () => {
@@ -201,8 +278,8 @@ test('startup removes files without rows, marks rows without files as lost, and 
   server.setOnline(false);
   const first = setup({ files, sql, server });
   await first.store.init();
-  const kept = await first.store.saveText('남은 메모');
-  const lost = await first.store.saveText('파일이 사라진 메모');
+  const kept = await first.store.save(text('남은 메모'));
+  const lost = await first.store.save(text('파일이 사라진 메모'));
   files.data.delete(`originals/${lost.id}`);
   files.data.set('originals/orphan', '행 없는 파일');
   files.data.set('tmp/half-written', '쓰다 만 파일');
@@ -223,7 +300,7 @@ test('only the current account sees and sends its pending materials', async () =
   server.setOnline(false);
   const a = setup({ files, sql, server, accountId: 'a1' });
   await a.store.init();
-  await a.store.saveText('a1의 메모');
+  await a.store.save(text('a1의 메모'));
   const b = setup({ files, sql, server, accountId: 'b2' });
 
   expect(await b.store.pending()).toEqual([]);
@@ -236,8 +313,8 @@ test('a material the server rejects does not hold back the ones saved after it',
   const { store, server } = setup();
   server.setOnline(false);
   await store.init();
-  const rejected = await store.saveText('거절될 메모');
-  const next = await store.saveText('다음 메모');
+  const rejected = await store.save(text('거절될 메모'));
+  const next = await store.save(text('다음 메모'));
   server.reject(rejected.id);
   server.setOnline(true);
 
@@ -253,8 +330,8 @@ test('a pending material whose file vanished is marked lost and does not stop th
   const { store, files, server } = setup();
   server.setOnline(false);
   await store.init();
-  const lost = await store.saveText('사라질 메모');
-  const next = await store.saveText('다음 메모');
+  const lost = await store.save(text('사라질 메모'));
+  const next = await store.save(text('다음 메모'));
   files.data.delete(`originals/${lost.id}`);
   server.setOnline(true);
 
@@ -268,7 +345,7 @@ test('saving offline waits for the network, then sends on recovery and removes t
   const { store, files, server } = setup();
   server.setOnline(false);
   await store.init();
-  const { id } = await store.saveText('오프라인 메모');
+  const { id } = await store.save(text('오프라인 메모'));
   await store.sendPending();
   expect(await store.pending()).toMatchObject([{ id, waitReason: 'waiting_network' }]);
 
@@ -284,7 +361,7 @@ test('a lost response keeps the copy and the resend with the same id does not du
   const { store, files, server } = setup();
   server.setOnline(false);
   await store.init();
-  const { id } = await store.saveText('응답이 사라질 메모');
+  const { id } = await store.save(text('응답이 사라질 메모'));
   await store.sendPending();
   server.setOnline(true);
   server.loseResponse(id);
@@ -306,7 +383,7 @@ test('with mobile data upload off, materials wait for Wi-Fi', async () => {
   await store.setCellularUpload(false);
   server.setWifi(false);
 
-  const { id } = await store.saveText('Wi-Fi에서만');
+  const { id } = await store.save(text('Wi-Fi에서만'));
   await store.sendPending();
   expect(server.calls).toEqual([]);
   expect(await store.pending()).toMatchObject([{ id, waitReason: 'waiting_wifi' }]);
@@ -319,12 +396,12 @@ test('with mobile data upload off, materials wait for Wi-Fi', async () => {
 test('when the server is full, new originals stay on the device waiting for space', async () => {
   const { store, files, server } = setup();
   await store.init();
-  const before = await store.saveText('이미 보관된 메모');
+  const before = await store.save(text('이미 보관된 메모'));
   await store.sendPending();
   server.setFull(true);
   server.setOnline(false);
-  const a = await store.saveText('공간을 기다릴 메모 1');
-  const b = await store.saveText('공간을 기다릴 메모 2');
+  const a = await store.save(text('공간을 기다릴 메모 1'));
+  const b = await store.save(text('공간을 기다릴 메모 2'));
   server.setOnline(true);
 
   await store.sendPending();
@@ -342,13 +419,13 @@ test('the resume notice appears once per batch of waiting materials', async () =
   const notices: number[] = [];
   store.onResume((count) => notices.push(count));
   await store.init();
-  await store.saveText('바로 보내진 메모');
+  await store.save(text('바로 보내진 메모'));
   await store.sendPending();
   expect(notices).toEqual([]);
 
   server.setOnline(false);
-  await store.saveText('대기 1');
-  await store.saveText('대기 2');
+  await store.save(text('대기 1'));
+  await store.save(text('대기 2'));
   await store.sendPending();
   server.setOnline(true);
   await Promise.all([store.sendPending(), store.sendPending()]);
@@ -361,7 +438,7 @@ test('pending materials can be deleted offline and are gone for good', async () 
   const { store, files, server } = setup();
   server.setOnline(false);
   await store.init();
-  const { id } = await store.saveText('지울 메모');
+  const { id } = await store.save(text('지울 메모'));
 
   await store.deletePending(id);
 
@@ -375,8 +452,8 @@ test('pending materials can be deleted offline and are gone for good', async () 
 test('details opened online stay readable offline; others are unavailable', async () => {
   const { store, server } = setup();
   await store.init();
-  const seen = await store.saveText('본 적 있는 메모');
-  const unseen = await store.saveText('안 본 메모');
+  const seen = await store.save(text('본 적 있는 메모'));
+  const unseen = await store.save(text('안 본 메모'));
   await store.sendPending();
   await store.detail(seen.id);
 
@@ -384,20 +461,20 @@ test('details opened online stay readable offline; others are unavailable', asyn
 
   expect(await store.detail(seen.id)).toEqual({
     source: 'recent',
-    snapshot: { title: '본 적 있는 메모', text: '본 적 있는 메모' },
+    snapshot: { kind: 'text', title: '본 적 있는 메모', text: '본 적 있는 메모' },
   });
   expect(await store.detail(unseen.id)).toEqual({ source: 'unavailable' });
 });
 
 test('recent copies over the limit are evicted oldest-viewed first, never unsent originals', async () => {
-  const snapshotBytes = new TextEncoder().encode(JSON.stringify({ title: 'x1', text: 'x1' })).length;
+  const snapshotBytes = new TextEncoder().encode(JSON.stringify({ kind: 'text', title: 'x1', text: 'x1' })).length;
   const { store, files, server } = setup({ recentLimitBytes: snapshotBytes * 2 });
   await store.init();
   const ids = [];
-  for (const text of ['x1', 'x2', 'x3']) ids.push((await store.saveText(text)).id);
+  for (const value of ['x1', 'x2', 'x3']) ids.push((await store.save(text(value))).id);
   await store.sendPending();
   server.setOnline(false);
-  const unsent = await store.saveText('미전송');
+  const unsent = await store.save(text('미전송'));
   server.setOnline(true);
   server.reject(unsent.id);
   for (const id of ids) await store.detail(id);
@@ -429,5 +506,202 @@ test('a database from the previous app version is upgraded and its pending rows 
   await store.sendPending();
 
   expect(server.saved.get('old-1')).toMatchObject({ text: '이전 버전 메모' });
-  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 2 });
+  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 3 });
+});
+
+const photo = (uri: string, extra: Partial<Extract<NewMaterial, { kind: 'image' }>> = {}) => ({
+  kind: 'image' as const,
+  inputPath: 'photo_import' as const,
+  uri,
+  mimeType: 'image/png',
+  fileSize: 100,
+  locationEnabled: false,
+  ...extra,
+});
+
+test('each selected photo becomes its own material and is uploaded as received with capture info', async () => {
+  const { store, files, server } = setup();
+  await store.init();
+  files.outside.set('picker://1', 'PNG-1');
+  files.outside.set('picker://2', 'PNG-2');
+
+  const a = await store.save(
+    photo('picker://1', {
+      capturedAt: '2026-11-02T09:30:00.000Z',
+      location: { lat: 33.46, lng: 126.31 },
+      locationEnabled: true,
+    }),
+  );
+  const b = await store.save(photo('picker://2', { inputPath: 'camera', location: { lat: 1, lng: 2 } }));
+  await store.sendPending();
+
+  expect(server.saved.get(a.id)).toMatchObject({ kind: 'image', inputPath: 'photo_import', file: 'PNG-1' });
+  expect(server.saved.get(a.id)?.fields).toMatchObject({
+    capturedAt: '2026-11-02T09:30:00.000Z',
+    captureLat: '33.46',
+    captureLng: '126.31',
+    locationEnabled: 'true',
+  });
+  expect(server.saved.get(b.id)).toMatchObject({ inputPath: 'camera', file: 'PNG-2' });
+  expect(server.saved.get(b.id)?.fields.locationEnabled).toBe('false');
+  expect(files.data.size).toBe(0);
+});
+
+test('videos, arbitrary files and oversized photos are refused before anything is written', async () => {
+  const { store, files, sql } = setup();
+  await store.init();
+  files.outside.set('picker://video', 'MP4');
+
+  await expect(store.save(photo('picker://video', { mimeType: 'video/mp4' }))).rejects.toMatchObject({
+    reason: 'unsupported',
+  });
+  await expect(store.save(photo('picker://video', { mimeType: 'application/pdf' }))).rejects.toMatchObject({
+    reason: 'unsupported',
+  });
+  await expect(store.save(photo('picker://video', { fileSize: 31 * 1024 * 1024 }))).rejects.toMatchObject({
+    reason: 'too_large',
+  });
+
+  expect(files.data.size).toBe(0);
+  expect(sql.db.prepare('select count(*) as n from materials').get()).toEqual({ n: 0 });
+});
+
+test('a full phone refuses the save without writing anything', async () => {
+  const { store, files, sql } = setup();
+  await store.init();
+  files.outside.set('picker://1', 'PNG');
+  files.setFree(1024);
+
+  await expect(store.save(photo('picker://1'))).rejects.toMatchObject({ reason: 'device_full' });
+
+  expect(files.data.size).toBe(0);
+  expect(sql.db.prepare('select count(*) as n from materials').get()).toEqual({ n: 0 });
+});
+
+test('a failed photo copy leaves no row and no files', async () => {
+  const { store, files, sql } = setup();
+  await store.init();
+
+  await expect(store.save(photo('picker://gone'))).rejects.toThrow('missing');
+
+  expect(files.data.size).toBe(0);
+  expect(sql.db.prepare('select count(*) as n from materials').get()).toEqual({ n: 0 });
+});
+
+test('links are saved with an optional memo and must be web addresses', async () => {
+  const { store, server } = setup();
+  await store.init();
+
+  const { id } = await store.save({ kind: 'link', url: ' https://example.com/cafe ', memo: '주말에 가 보기' });
+  await store.sendPending();
+
+  expect(server.saved.get(id)).toMatchObject({
+    kind: 'link',
+    inputPath: 'link_input',
+    url: 'https://example.com/cafe',
+    memo: '주말에 가 보기',
+  });
+  await expect(store.save({ kind: 'link', url: 'javascript:alert(1)' })).rejects.toMatchObject({ reason: 'invalid' });
+});
+
+test('photo cards and details use the device copy, then the server original and thumbnail with the session', async () => {
+  const { store, files, server } = setup();
+  server.setOnline(false);
+  await store.init();
+  files.outside.set('picker://1', 'PNG-1');
+  const { id } = await store.save(photo('picker://1'));
+  expect((await store.pending())[0].image).toEqual({ uri: `mem://originals/${id}` });
+  expect(await store.detail(id)).toMatchObject({ source: 'device', image: { uri: `mem://originals/${id}` } });
+
+  server.setOnline(true);
+  await store.sendPending();
+
+  const auth = { Authorization: 'Bearer token-a1' };
+  expect((await store.serverList())[0].thumbnail).toEqual({
+    uri: `http://repick.test/api/materials/${id}/thumbnail`,
+    headers: auth,
+  });
+  expect(await store.detail(id)).toMatchObject({
+    source: 'server',
+    image: { uri: `http://repick.test/api/materials/${id}/original`, headers: auth },
+  });
+  server.setOnline(false);
+  expect(await store.detail(id)).toMatchObject({ source: 'recent', image: { uri: `mem://recent/${id}.jpg` } });
+  expect(files.data.get(`recent/${id}.jpg`)).toBe('thumb:PNG-1');
+});
+
+test('evicting a recent photo copy removes its thumbnail file', async () => {
+  const { store, files } = setup({ recentLimitBytes: 120 });
+  await store.init();
+  files.outside.set('picker://1', 'PNG-1');
+  files.outside.set('picker://2', 'PNG-2');
+  const a = await store.save(photo('picker://1'));
+  const b = await store.save(photo('picker://2'));
+  await store.sendPending();
+
+  await store.detail(a.id);
+  await store.detail(b.id);
+
+  expect(files.data.has(`recent/${a.id}.jpg`)).toBe(false);
+  expect(files.data.has(`recent/${b.id}.jpg`)).toBe(true);
+});
+
+test('exporting a photo for the photo library gives a file with the right extension, removed on next start', async () => {
+  const { store, files, server } = setup();
+  server.setOnline(false);
+  await store.init();
+  files.outside.set('picker://1', 'PNG-1');
+  files.outside.set('picker://2', 'PNG-2');
+  const local = await store.save(photo('picker://1'));
+  expect(await store.exportOriginal(local.id)).toBe(`mem://exports/${local.id}.png`);
+  expect(files.data.get(`exports/${local.id}.png`)).toBe('PNG-1');
+
+  server.setOnline(true);
+  const sent = await store.save(photo('picker://2'));
+  await store.sendPending();
+  expect(await store.exportOriginal(sent.id)).toBe(`mem://exports/${sent.id}.png`);
+  expect(files.data.get(`exports/${sent.id}.png`)).toBe('PNG-2');
+
+  await store.init();
+  expect([...files.data.keys()].filter((p) => p.startsWith('exports/'))).toEqual([]);
+});
+
+test('HEIC photos are uploaded as received together with a JPEG preview for the thumbnail', async () => {
+  const { store, files, server } = setup();
+  await store.init();
+  files.outside.set('picker://heic', 'HEIC-1');
+  files.outside.set('picker://png', 'PNG-1');
+
+  const heic = await store.save(photo('picker://heic', { mimeType: 'image/heic' }));
+  const png = await store.save(photo('picker://png'));
+  await store.sendPending();
+
+  expect(server.saved.get(heic.id)).toMatchObject({ file: 'HEIC-1', preview: 'preview:HEIC-1' });
+  expect(server.saved.get(png.id)?.preview).toBeUndefined();
+  expect(await store.detail(heic.id)).toMatchObject({
+    image: { uri: `http://repick.test/api/materials/${heic.id}/thumbnail` },
+  });
+  expect(await store.detail(png.id)).toMatchObject({
+    image: { uri: `http://repick.test/api/materials/${png.id}/original` },
+  });
+});
+
+test('the size limit follows the server setting once it is known', async () => {
+  const { store, files, server } = setup();
+  await store.init();
+  files.outside.set('picker://1', 'PNG-1');
+  server.setMaxOriginalBytes(1000);
+  await store.save(text('상한을 받아 오는 첫 전송'));
+  await store.sendPending();
+
+  await expect(store.save(photo('picker://1', { fileSize: 1001 }))).rejects.toMatchObject({ reason: 'too_large' });
+  await expect(store.save(photo('picker://1', { fileSize: 1000 }))).resolves.toHaveProperty('id');
+});
+
+test('links with non-ASCII paths are accepted like the server does', async () => {
+  const { store } = setup();
+  await store.init();
+
+  await expect(store.save({ kind: 'link', url: 'https://ko.wikipedia.org/wiki/제주' })).resolves.toHaveProperty('id');
+  await expect(store.save({ kind: 'link', url: 'https://example.com/a b' })).rejects.toMatchObject({ reason: 'invalid' });
 });

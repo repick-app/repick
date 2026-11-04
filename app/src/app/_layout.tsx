@@ -59,6 +59,9 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="save" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' }} />
           <Stack.Screen name="save-text" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="save-link" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="save-photos" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="camera" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="material/[id]" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="pending" />

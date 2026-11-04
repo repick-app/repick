@@ -24,6 +24,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-mail")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.flywaydb:flyway-database-postgresql")
+    // 썸네일: WebP 읽기와 EXIF 방향
+    implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
+    implementation("com.drewnoakes:metadata-extractor:2.22.0")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")

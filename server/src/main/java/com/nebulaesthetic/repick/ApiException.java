@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /** OpenAPI의 Error 응답(`{"error": "<code>"}`)으로 바뀌는 예외. */
 public class ApiException extends RuntimeException {
@@ -33,6 +34,12 @@ public class ApiException extends RuntimeException {
         @ExceptionHandler(ApiException.class)
         ResponseEntity<Body> handle(ApiException e) {
             return ResponseEntity.status(e.status).body(new Body(e.code, e.retryAfterSeconds));
+        }
+
+        // 멀티파트 상한은 컨트롤러에 닿기 전에 걸린다.
+        @ExceptionHandler(MaxUploadSizeExceededException.class)
+        ResponseEntity<Body> tooLarge() {
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(new Body("material_too_large", null));
         }
     }
 }

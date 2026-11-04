@@ -8,6 +8,11 @@ spring:
   mail:
     host: localhost
     port: 1025
+  servlet:
+    multipart:
+      # 파일 하나는 원본 크기 상한까지. 요청 전체는 원본 + HEIC 미리보기 + 필드를 담을 만큼.
+      max-file-size: ${repick.storage.max-original-size}
+      max-request-size: 64MB
 
 # 시작값. 실제 운영 수치는 정하지 않았다(명세 #43 ‘수치를 정하지 않은 설정값’).
 repick:
@@ -23,4 +28,5 @@ repick:
     originals-dir: ${REPICK_ORIGINALS_DIR:./data/originals}
     # 넘으면 새 업로드를 server_storage_full로 거절한다. 기존 자료는 그대로 둔다.
     account-quota: 1GB
+    max-original-size: 30MB
     min-free-disk: 1GB

@@ -2,12 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNetworkState } from 'expo-network';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { isOnline, store } from './core/expo';
-import type { LocalMaterial, ServerMaterial } from './core/store';
+import type { ImageRef, Kind, LocalMaterial, ServerMaterial } from './core/store';
 import { colors } from './ui';
 
-export type Card = { id: string; savedAt: string; preview: string; badge: string };
+export type Card = { id: string; kind: Kind; savedAt: string; preview: string; badge: string; image?: ImageRef };
 
 /** 기기에만 있는 자료의 배지. 전송 상태와 대기 사유로 정한다. */
 export function badgeFor(m: LocalMaterial) {
@@ -47,8 +47,15 @@ export function useMaterials() {
       [
         ...pending
           .filter((m) => !onServer.has(m.id))
-          .map((m) => ({ id: m.id, savedAt: m.savedAt, preview: m.preview, badge: badgeFor(m) })),
-        ...server.map((m) => ({ id: m.id, savedAt: m.savedAt, preview: m.preview ?? '', badge: '저장됨 · 정리 중' })),
+          .map((m) => ({ id: m.id, kind: m.kind, savedAt: m.savedAt, preview: m.preview, badge: badgeFor(m), image: m.image })),
+        ...server.map((m) => ({
+          id: m.id,
+          kind: m.kind,
+          savedAt: m.savedAt,
+          preview: m.preview ?? '',
+          badge: '저장됨 · 정리 중',
+          image: m.thumbnail,
+        })),
       ].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt)),
     );
   }, []);
@@ -87,14 +94,17 @@ export function SearchBar() {
   );
 }
 
+const FALLBACK_TITLE: Record<Kind, string> = { text: '텍스트 메모', link: '링크', image: '사진' };
+
 export function MaterialCard({ card }: { card: Card }) {
-  const title = card.preview.split('\n')[0] || '텍스트 메모';
+  const title = card.preview.split('\n')[0] || FALLBACK_TITLE[card.kind];
   return (
     <Pressable
       style={styles.card}
       onPress={() => router.push({ pathname: '/material/[id]', params: { id: card.id } })}
       accessibilityRole="button"
     >
+      {card.image && <Image source={card.image} style={styles.thumb} accessibilityIgnoresInvertColors />}
       <Text style={styles.title} numberOfLines={2}>
         {title}
       </Text>
@@ -141,6 +151,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   title: { fontSize: 16, fontWeight: '600', color: colors.text, lineHeight: 22 },
+  thumb: { width: '100%', aspectRatio: 4 / 3, borderRadius: 8, backgroundColor: colors.border },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   badge: {
     fontSize: 12,

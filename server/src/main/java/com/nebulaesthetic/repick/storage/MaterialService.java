@@ -14,6 +14,10 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Pattern;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -27,43 +31,63 @@ public class MaterialService {
     private final Clock clock;
     private final DataSize accountQuota;
     private final DataSize minFreeDisk;
+    private final DataSize maxOriginalSize;
 
     MaterialService(JdbcClient db, TransactionTemplate tx, OriginalStore originals, Clock clock,
                     @Value("${repick.storage.account-quota}") DataSize accountQuota,
-                    @Value("${repick.storage.min-free-disk}") DataSize minFreeDisk) {
+                    @Value("${repick.storage.min-free-disk}") DataSize minFreeDisk,
+                    @Value("${repick.storage.max-original-size}") DataSize maxOriginalSize) {
         this.db = db;
         this.tx = tx;
         this.originals = originals;
         this.clock = clock;
         this.accountQuota = accountQuota;
         this.minFreeDisk = minFreeDisk;
+        this.maxOriginalSize = maxOriginalSize;
     }
 
-    public record NewText(UUID id, String kind, String inputPath, Instant savedAt, String text) {
+    /** 업로드 입력. 종류에 따라 text, url(+memo), file(+촬영 정보) 중 하나를 쓴다. */
+    public record NewMaterial(UUID id, String kind, String inputPath, Instant savedAt,
+                              String text, String url, String memo, byte[] file, byte[] preview,
+                              Instant capturedAt, Double captureLat, Double captureLng, boolean locationEnabled) {
     }
 
     /** 분석 전이라 처리 상태는 아직 ‘정리 중’ 하나다. */
-    public record Summary(UUID id, String kind, Instant savedAt, String preview, String processing) {
+    public record Summary(UUID id, String kind, Instant savedAt, String preview, boolean hasThumbnail,
+                          String processing) {
     }
 
-    public record Detail(UUID id, String kind, String inputPath, Instant savedAt, String text, String processing) {
+    public record Detail(UUID id, String kind, String inputPath, Instant savedAt, String text, String url,
+                         String memo, String contentType, boolean hasThumbnail, Instant capturedAt,
+                         boolean locationEnabled, String processing) {
     }
+
+    /** 원본·썸네일 내려받기 */
+    public record Download(byte[] bytes, String contentType) {
+    }
+
+    private record Original(byte[] bytes, String contentType, byte[] thumbnail) {
+    }
+
+    private static final Map<String, Set<String>> INPUT_PATHS = Map.of(
+            "text", Set.of("text_input"),
+            "link", Set.of("link_input"),
+            "image", Set.of("photo_import", "camera"));
 
     /**
      * 앱이 만든 자료 ID로 멱등이다. 같은 계정이 다시 보내면 기존 자료로 성공하고,
      * 다른 계정의 같은 ID는 거절한다.
      */
-    public void uploadText(CurrentAccount account, NewText in) {
-        // 사진·링크 입력은 #47에서 받는다.
-        if (!"text".equals(in.kind()) || in.savedAt() == null || !"text_input".equals(in.inputPath())
-                || in.text() == null || in.text().isBlank()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
-        }
-        var bytes = in.text().getBytes(StandardCharsets.UTF_8);
+    public void upload(CurrentAccount account, NewMaterial in) {
+        var original = validate(in);
         // 재전송끼리 같은 파일을 덮거나 지우지 않도록 시도마다 다른 키를 쓴다.
-        var key = account.id() + "/" + in.id() + "-" + UUID.randomUUID();
-        originals.write(key, bytes);
+        var attempt = account.id() + "/" + in.id() + "-" + UUID.randomUUID();
+        var key = original.bytes() == null ? null : attempt;
+        var thumbKey = original.thumbnail() == null ? null : attempt + ".thumb.jpg";
+        var size = original.bytes() == null ? 0 : original.bytes().length;
         try {
+            if (key != null) originals.write(key, original.bytes());
+            if (thumbKey != null) originals.write(thumbKey, original.thumbnail());
             // 자료 기록과 원본 키 확정을 한 트랜잭션으로 커밋한다(분석 작업 등록도 여기에 붙는다).
             var created = Boolean.TRUE.equals(tx.execute(status -> {
                 // 같은 계정의 동시 업로드가 함께 상한을 넘지 않게 계정 행을 잠근다.
@@ -79,35 +103,90 @@ public class MaterialService {
                 }
                 var used = db.sql("select coalesce(sum(byte_size), 0) from materials where account_id = :account")
                         .param("account", account.id()).query(Long.class).single();
-                if (used + bytes.length > accountQuota.toBytes()
-                        || originals.usableBytes() - bytes.length < minFreeDisk.toBytes()) {
+                if (used + size > accountQuota.toBytes()
+                        || originals.usableBytes() - size < minFreeDisk.toBytes()) {
                     throw new ApiException(HttpStatus.INSUFFICIENT_STORAGE, "server_storage_full");
                 }
                 db.sql("""
                                 insert into materials (id, account_id, kind, input_path, original_key, content_type,
-                                                       byte_size, text_body, saved_at, server_saved_at)
-                                values (:id, :account, 'text', :inputPath, :key, 'text/plain; charset=utf-8',
-                                        :size, :text, :savedAt, :now)
+                                                       byte_size, thumbnail_key, text_body, url, memo, saved_at,
+                                                       captured_at, capture_lat, capture_lng, location_enabled,
+                                                       server_saved_at)
+                                values (:id, :account, :kind, :inputPath, :key, :contentType, :size, :thumbKey,
+                                        :text, :url, :memo, :savedAt, :capturedAt, :lat, :lng, :locationEnabled, :now)
                                 """)
-                        .param("id", in.id()).param("account", account.id()).param("inputPath", in.inputPath())
-                        .param("key", key).param("size", bytes.length).param("text", in.text())
-                        .param("savedAt", Timestamp.from(in.savedAt())).param("now", Timestamp.from(clock.instant()))
+                        .param("id", in.id()).param("account", account.id()).param("kind", in.kind())
+                        .param("inputPath", in.inputPath()).param("key", key)
+                        .param("contentType", original.contentType()).param("size", key == null ? null : size)
+                        .param("thumbKey", thumbKey).param("text", in.text()).param("url", in.url())
+                        .param("memo", in.memo()).param("savedAt", Timestamp.from(in.savedAt()))
+                        .param("capturedAt", in.capturedAt() == null ? null : Timestamp.from(in.capturedAt()))
+                        .param("lat", in.captureLat()).param("lng", in.captureLng())
+                        .param("locationEnabled", in.locationEnabled())
+                        .param("now", Timestamp.from(clock.instant()))
                         .update();
                 return true;
             }));
-            if (!created) {
-                originals.delete(key);
-            }
+            if (!created) deleteKeys(key, thumbKey);
         } catch (RuntimeException e) {
-            originals.delete(key);
+            deleteKeys(key, thumbKey);
             throw e;
         }
+    }
+
+    private void deleteKeys(String... keys) {
+        for (var key : keys) if (key != null) originals.delete(key);
+    }
+
+    private Original validate(NewMaterial in) {
+        var invalid = new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
+        if (in.kind() == null || in.savedAt() == null
+                || !INPUT_PATHS.getOrDefault(in.kind(), Set.of()).contains(in.inputPath())) {
+            throw invalid;
+        }
+        if (in.locationEnabled() && (in.captureLat() == null || in.captureLng() == null)) throw invalid;
+        return switch (in.kind()) {
+            case "text" -> {
+                if (in.text() == null || in.text().isBlank()) throw invalid;
+                yield new Original(in.text().getBytes(StandardCharsets.UTF_8), "text/plain; charset=utf-8", null);
+            }
+            case "link" -> {
+                if (!isWebUrl(in.url())) throw invalid;
+                yield new Original(null, null, null);
+            }
+            default -> {
+                if (in.file() == null || in.file().length == 0) throw invalid;
+                if (in.file().length > maxOriginalSize.toBytes()) {
+                    throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "material_too_large");
+                }
+                var type = Images.detectType(in.file())
+                        .orElseThrow(() -> new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "material_unsupported_type"));
+                // 서버가 못 읽는 형식(HEIC 등)이면 앱이 보낸 JPEG 미리보기로 썸네일을 만든다.
+                var thumbnail = Images.thumbnail(in.file())
+                        .or(() -> in.preview() != null && Images.detectType(in.preview()).isPresent()
+                                ? Images.thumbnail(in.preview()) : Optional.empty());
+                yield new Original(in.file(), type, thumbnail.orElse(null));
+            }
+        };
+    }
+
+    /** 앱의 `isWebUrl`과 같은 규칙이다. 둘이 다르면 앱이 저장한 링크를 서버가 계속 거절한다. */
+    private static final Pattern WEB_URL = Pattern.compile("^https?://[^\\s/?#]+\\S*$", Pattern.CASE_INSENSITIVE);
+
+    private static boolean isWebUrl(String url) {
+        return url != null && WEB_URL.matcher(url.trim()).matches();
+    }
+
+    /** 앱이 저장 전에 같은 상한으로 거르도록 알려 준다. */
+    public long maxOriginalBytes() {
+        return maxOriginalSize.toBytes();
     }
 
     // shortcut: 페이지 없이 최근 200개만 준다. 보관함이 커지면 saved_at 커서로 나눈다.
     public List<Summary> list(CurrentAccount account) {
         return db.sql("""
-                        select id, kind, saved_at, left(text_body, :len) as preview, 'organizing' as processing
+                        select id, kind, saved_at, left(coalesce(text_body, url), :len) as preview,
+                               thumbnail_key is not null as has_thumbnail, 'organizing' as processing
                         from materials where account_id = :account
                         order by saved_at desc, id limit 200
                         """)
@@ -117,11 +196,36 @@ public class MaterialService {
 
     public Detail get(CurrentAccount account, UUID id) {
         return db.sql("""
-                        select id, kind, input_path, saved_at, text_body as text, 'organizing' as processing
+                        select id, kind, input_path, saved_at, text_body as text, url, memo, content_type,
+                               thumbnail_key is not null as has_thumbnail, captured_at, location_enabled,
+                               'organizing' as processing
                         from materials where account_id = :account and id = :id
                         """)
                 .param("account", account.id()).param("id", id)
                 .query(Detail.class).optional()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "material_not_found"));
+    }
+
+    /** 원본 파일. 계정 범위 밖이거나 파일이 없는 자료(링크)는 404다. */
+    public Download original(CurrentAccount account, UUID id) {
+        return download(db.sql("""
+                select original_key as key, content_type from materials where account_id = :account and id = :id
+                """).param("account", account.id()).param("id", id).query(Keyed.class).optional());
+    }
+
+    public Download thumbnail(CurrentAccount account, UUID id) {
+        return download(db.sql("""
+                select thumbnail_key as key, 'image/jpeg' as content_type from materials
+                where account_id = :account and id = :id
+                """).param("account", account.id()).param("id", id).query(Keyed.class).optional());
+    }
+
+    private record Keyed(String key, String contentType) {
+    }
+
+    private Download download(Optional<Keyed> row) {
+        var found = row.filter(r -> r.key() != null)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "material_not_found"));
+        return new Download(originals.read(found.key()), found.contentType());
     }
 }

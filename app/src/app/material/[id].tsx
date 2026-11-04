@@ -1,10 +1,25 @@
+import { saveToLibraryAsync, requestPermissionsAsync } from 'expo-media-library';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { Detail } from '../../core/store';
 import { colors } from '../../ui';
+
+async function saveToPhotos(id: string) {
+  try {
+    const { granted } = await requestPermissionsAsync(true);
+    if (!granted) throw new Error('permission');
+    await saveToLibraryAsync(await store.exportOriginal(id));
+    Alert.alert('사진첩에 저장했어요');
+  } catch {
+    Alert.alert('사진첩에 저장하지 못했어요', '권한과 연결을 확인해 주세요.', [
+      { text: '닫기', style: 'cancel' },
+      { text: '다시 시도', onPress: () => void saveToPhotos(id) },
+    ]);
+  }
+}
 
 export default function MaterialDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -21,12 +36,32 @@ export default function MaterialDetail() {
     };
   }, [id]);
 
+  // 최근 본 사본은 썸네일뿐이라 원본을 사진첩에 저장할 수 없다.
+  const canSaveToPhotos = detail?.source === 'device' || (detail?.source === 'server' && detail.snapshot.kind === 'image');
+
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-          <Text style={styles.link}>뒤로</Text>
-        </Pressable>
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.link}>뒤로</Text>
+          </Pressable>
+          {canSaveToPhotos && detail.snapshot.kind === 'image' && (
+            <Pressable
+              onPress={() =>
+                Alert.alert('', undefined, [
+                  { text: '사진첩에 저장', onPress: () => void saveToPhotos(id) },
+                  { text: '취소', style: 'cancel' },
+                ])
+              }
+              accessibilityRole="button"
+              accessibilityLabel="더 보기"
+              hitSlop={8}
+            >
+              <Text style={styles.more}>•••</Text>
+            </Pressable>
+          )}
+        </View>
         {!detail ? (
           <Text style={styles.muted}>불러오는 중…</Text>
         ) : detail.source === 'unavailable' ? (
@@ -34,11 +69,31 @@ export default function MaterialDetail() {
         ) : (
           <>
             {detail.source === 'recent' && <Text style={styles.notice}>최근 본 사본이에요 · 읽기 전용</Text>}
-            <Text style={styles.title}>{detail.snapshot.title}</Text>
-            <Text style={styles.section}>원본 텍스트</Text>
-            <Text style={styles.body} selectable>
-              {detail.snapshot.text}
-            </Text>
+            {detail.image && (
+              <Image source={detail.image} style={styles.image} resizeMode="contain" accessibilityLabel="저장한 사진" />
+            )}
+            {detail.snapshot.kind !== 'image' && <Text style={styles.title}>{detail.snapshot.title}</Text>}
+            {detail.snapshot.kind === 'text' && (
+              <>
+                <Text style={styles.section}>원본 텍스트</Text>
+                <Text style={styles.body} selectable>
+                  {detail.snapshot.text}
+                </Text>
+              </>
+            )}
+            {detail.snapshot.kind === 'link' && (
+              <>
+                <Pressable onPress={() => detail.snapshot.url && Linking.openURL(detail.snapshot.url)} accessibilityRole="link">
+                  <Text style={styles.url}>{detail.snapshot.url}</Text>
+                </Pressable>
+                {detail.snapshot.memo && (
+                  <>
+                    <Text style={styles.section}>메모</Text>
+                    <Text style={styles.body}>{detail.snapshot.memo}</Text>
+                  </>
+                )}
+              </>
+            )}
           </>
         )}
       </ScrollView>
@@ -49,10 +104,14 @@ export default function MaterialDetail() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 16, gap: 14 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   link: { fontSize: 16, fontWeight: '600', color: colors.primary },
+  more: { fontSize: 18, fontWeight: '700', color: colors.text },
   muted: { fontSize: 15, color: colors.muted, marginTop: 40, textAlign: 'center' },
   notice: { fontSize: 13, color: colors.muted },
+  image: { width: '100%', aspectRatio: 3 / 4, borderRadius: 12, backgroundColor: colors.border },
   title: { fontSize: 20, fontWeight: '700', color: colors.text },
+  url: { fontSize: 15, color: colors.primary, textDecorationLine: 'underline' },
   section: { fontSize: 15, fontWeight: '700', color: colors.muted, marginTop: 8 },
   body: {
     fontSize: 16,

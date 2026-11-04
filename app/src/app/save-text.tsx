@@ -15,7 +15,7 @@ export default function SaveText() {
     setBusy(true);
     setError(false);
     try {
-      await store.saveText(text);
+      await store.save({ kind: 'text', text });
       router.back();
     } catch {
       // 원본 저장 실패는 배지가 아니라 저장 화면에서 알린다.
