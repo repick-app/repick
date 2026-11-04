@@ -7,4 +7,5 @@ export const colors = {
   muted: '#6B6B6B',
   primary: '#1F3FD8',
   danger: '#C62828',
+  notice: '#FFF4D6',
 };

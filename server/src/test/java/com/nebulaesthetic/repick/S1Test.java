@@ -37,6 +37,9 @@ import java.util.concurrent.ConcurrentHashMap;
 @Import(S1Test.Fakes.class)
 public abstract class S1Test {
 
+    /** 계정당 보관 상한. 테스트에서 넘기기 쉽게 작게 둔다. */
+    protected static final int ACCOUNT_QUOTA_BYTES = 64 * 1024;
+
     /** 원본 저장소(로컬 디스크) 위치. 테스트 실행마다 새 폴더다. */
     protected static final Path ORIGINALS_DIR;
 
@@ -51,6 +54,8 @@ public abstract class S1Test {
     @DynamicPropertySource
     static void storage(DynamicPropertyRegistry registry) {
         registry.add("repick.storage.originals-dir", ORIGINALS_DIR::toString);
+        registry.add("repick.storage.account-quota", () -> ACCOUNT_QUOTA_BYTES + "B");
+        registry.add("repick.storage.min-free-disk", () -> "0B");
     }
 
     @LocalServerPort

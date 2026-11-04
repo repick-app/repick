@@ -1,8 +1,14 @@
+import { addNetworkStateListener } from 'expo-network';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { session, store } from '../core/expo';
+import { AppState, StyleSheet, Text } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { isOnline, session, store } from '../core/expo';
 import type { SessionState } from '../core/session';
+import { colors } from '../ui';
+
+const RESUME_NOTICE_MS = 3000;
 
 const SignedIn = createContext<() => void>(() => {});
 export const useOnSignedIn = () => useContext(SignedIn);
@@ -17,8 +23,30 @@ export default function RootLayout() {
       .then(setState);
   }, []);
 
+  const [resumeNotice, setResumeNotice] = useState<string | null>(null);
+
+  // 재전송 시점: 앱 시작(로그인 확인 뒤)·포그라운드 복귀·연결 복구. ‘지금 다시 보내기’는 보내지 못한 자료 화면에 있다.
   useEffect(() => {
-    if (state === 'signed_in') void store.sendPending();
+    if (state !== 'signed_in') return;
+    void store.sendPending();
+    const foreground = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void store.sendPending();
+    });
+    const connectivity = addNetworkStateListener((event) => {
+      if (isOnline(event)) void store.sendPending();
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = store.onResume((count) => {
+      clearTimeout(timer);
+      setResumeNotice(`연결됐어요. 보내지 못한 자료 ${count}개를 보내요.`);
+      timer = setTimeout(() => setResumeNotice(null), RESUME_NOTICE_MS);
+    });
+    return () => {
+      clearTimeout(timer);
+      foreground.remove();
+      connectivity.remove();
+      unsubscribe();
+    };
   }, [state]);
 
   if (state === 'loading') return null;
@@ -32,11 +60,33 @@ export default function RootLayout() {
           <Stack.Screen name="save" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' }} />
           <Stack.Screen name="save-text" options={{ presentation: 'modal' }} />
           <Stack.Screen name="material/[id]" />
+          <Stack.Screen name="settings" />
+          <Stack.Screen name="pending" />
         </Stack.Protected>
         <Stack.Protected guard={state === 'signed_out'}>
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
       </Stack>
+      {resumeNotice && (
+        <SafeAreaView style={styles.notice} edges={['top']} pointerEvents="none">
+          <Text style={styles.noticeText} accessibilityLiveRegion="polite">
+            {resumeNotice}
+          </Text>
+        </SafeAreaView>
+      )}
     </SignedIn.Provider>
   );
 }
+
+const styles = StyleSheet.create({
+  notice: { position: 'absolute', top: 0, left: 16, right: 16 },
+  noticeText: {
+    backgroundColor: colors.text,
+    color: '#fff',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    overflow: 'hidden',
+  },
+});

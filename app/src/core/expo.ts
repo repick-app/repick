@@ -1,12 +1,13 @@
 import { randomUUID } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
+import { NetworkStateType, type NetworkState, getNetworkStateAsync } from 'expo-network';
 import * as SecureStore from 'expo-secure-store';
 import { openDatabaseSync } from 'expo-sqlite';
 import createClient from 'openapi-fetch';
 import { Platform } from 'react-native';
 import type { paths } from '../api/schema';
 import { createSessionCore } from './session';
-import { type Files, createStore } from './store';
+import { type Files, type Network, createStore } from './store';
 
 // Android 에뮬레이터에서 호스트 PC는 10.0.2.2다.
 const baseUrl =
@@ -40,10 +41,24 @@ const files: Files = {
   },
 };
 
+/** 연결 여부. 아직 모르면(앱 시작 직후 등) 연결된 것으로 본다. */
+export const isOnline = (state: NetworkState) => state.isConnected !== false && state.isInternetReachable !== false;
+
+const network: Network = {
+  state: async () => {
+    const state = await getNetworkStateAsync();
+    return {
+      online: isOnline(state),
+      wifi: state.type === NetworkStateType.WIFI || state.type === NetworkStateType.ETHERNET,
+    };
+  },
+};
+
 export const store = createStore({
   files,
   sql: openDatabaseSync('repick.db'),
   api,
   auth: session,
+  network,
   newId: randomUUID,
 });

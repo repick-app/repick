@@ -166,7 +166,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found";
+            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full";
             /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
             retryAfterSeconds?: number;
         };
@@ -353,6 +353,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             /** @description 다른 계정이 이미 쓴 자료 ID다(`material_id_taken`). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 계정 보관 상한이나 서버 디스크 임계값을 넘었다(`server_storage_full`). 기존 자료는 그대로다. 앱은 원본을 기기에 남기고 ‘서버 공간을 기다려요’로 둔다. */
+            507: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -57,4 +57,14 @@ class LocalDiskOriginalStore implements OriginalStore {
             throw new UncheckedIOException(e);
         }
     }
+
+    @Override
+    public long usableBytes() {
+        try {
+            Files.createDirectories(root);
+            return Files.getFileStore(root).getUsableSpace();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 }
