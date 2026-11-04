@@ -378,7 +378,7 @@ CREATE UNIQUE INDEX ux_share_active ON share_pages (target_id) WHERE status = 'a
 -- =============================================================================
 
 -- AI 예산 소진: waiting_budget 작업이 하나라도 있으면 새 작업을 가져가지 않는다.
--- 재개는 관리 명령이 waiting_budget을 등록 순서대로 queued로 되돌린다.
+-- 재개는 주기적 확인(repick.analysis.cost-cap.check-interval)이 waiting_budget을 등록 순서대로 queued로 되돌린다.
 CREATE TABLE jobs (
     id                    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     account_id            uuid NOT NULL REFERENCES accounts(id),

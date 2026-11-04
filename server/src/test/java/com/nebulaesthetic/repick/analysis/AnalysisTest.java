@@ -1,6 +1,7 @@
 package com.nebulaesthetic.repick.analysis;
 
 import com.nebulaesthetic.repick.S1Test;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,6 +31,9 @@ class AnalysisTest extends S1Test {
     @Autowired
     ResultApplier applier;
 
+    @Autowired
+    AiBudget budget;
+
     String token;
 
     @BeforeEach
@@ -40,6 +44,18 @@ class AnalysisTest extends S1Test {
         token = (String) post("/api/auth/email/session",
                 Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-1"))
                 .getBody().get("token");
+    }
+
+    @AfterEach
+    void releaseWaitingJobs() {
+        // 예산 대기는 모든 작업을 멈추므로 다음 테스트 전에 풀어 둔다.
+        budget.checkAndResume();
+        runAllPendingJobs();
+    }
+
+    /** 요청 본문의 마지막 줄 = 저장한 텍스트 */
+    static String lastLine(ClaudeGateway.ExtractRequest request) {
+        return request.text().lines().reduce((a, b) -> b).orElse("");
     }
 
     UUID uploadText(String text) {
@@ -222,6 +238,103 @@ class AnalysisTest extends S1Test {
         assertThat(detail(invalid).get("problem")).isEqualTo(Map.of("stage", "A", "errorClass", "schema_violation"));
         assertThat(runs(invalid)).extracting(r -> r.get("outcome")).containsExactly("schema_violation", "schema_violation");
         assertThat(detail(invalid).get("organization")).isNull();
+    }
+
+    @Test
+    void anExhaustedBudgetMakesThatJobAndTheNextOnesWaitInsteadOfFailing() {
+        claude.thenFail(ClaudeGateway.ErrorClass.BUDGET_EXHAUSTED);
+        var first = uploadText("예산 소진 메모");
+        var second = uploadText("뒤에 온 메모");
+
+        runAllPendingJobs();
+
+        assertThat(detail(first)).containsEntry("processing", "waiting_budget").containsEntry("problem", null);
+        assertThat(detail(second)).containsEntry("processing", "waiting_budget").containsEntry("problem", null);
+        assertThat(runs(first)).extracting(r -> r.get("outcome")).containsExactly("budget_exhausted");
+        assertThat(runs(second)).isEmpty(); // 기다리는 동안 새 작업은 모델을 부르지 않는다
+    }
+
+    @Test
+    void thePeriodicCheckResumesWaitingJobsInTheOrderTheyWereSaved() {
+        claude.thenFail(ClaudeGateway.ErrorClass.BUDGET_EXHAUSTED);
+        var first = uploadText("첫 번째");
+        var second = uploadText("두 번째");
+        var third = uploadText("세 번째");
+        runAllPendingJobs();
+        var before = claude.requests.size();
+
+        budget.checkAndResume();
+        assertThat(detail(first)).containsEntry("processing", "processing");
+        runAllPendingJobs();
+
+        assertThat(claude.requests.subList(before, claude.requests.size()))
+                .extracting(AnalysisTest::lastLine)
+                .containsExactly("첫 번째", "두 번째", "세 번째");
+        for (var id : List.of(first, second, third)) assertThat(detail(id)).containsEntry("processing", "done");
+    }
+
+    @Test
+    void resumingSkipsMaterialsDeletedWhileWaiting() {
+        claude.thenFail(ClaudeGateway.ErrorClass.BUDGET_EXHAUSTED);
+        var kept = uploadText("남은 메모");
+        var deleted = uploadText("지운 메모");
+        runAllPendingJobs();
+        // 자료 삭제 기능(#60) 전이라 행을 직접 지운다.
+        db.sql("delete from materials where id = :id").param("id", deleted).update();
+        var before = claude.requests.size();
+
+        budget.checkAndResume();
+        runAllPendingJobs();
+
+        assertThat(claude.requests.subList(before, claude.requests.size()))
+                .extracting(AnalysisTest::lastLine)
+                .containsExactly("남은 메모");
+        assertThat(detail(kept)).containsEntry("processing", "done");
+        assertThat(db.sql("select status from jobs where material_id = :id").param("id", deleted)
+                .query(String.class).single()).isEqualTo("cancelled");
+    }
+
+    @Test
+    void reachingThePeriodCostCapMakesNewJobsWaitUntilThePeriodPasses() {
+        claude.thenRespondCosting(CAFE, "25"); // 기간 상한 $20을 넘긴다
+        var spent = uploadText("비싼 메모");
+        runAllPendingJobs();
+        var next = uploadText("상한 뒤 메모");
+        try {
+            runAllPendingJobs();
+
+            assertThat(detail(spent)).containsEntry("processing", "done");
+            assertThat(detail(next)).containsEntry("processing", "waiting_budget").containsEntry("problem", null);
+
+            budget.checkAndResume(); // 아직 같은 기간이면 이어 가지 않는다
+            runAllPendingJobs();
+            assertThat(detail(next)).containsEntry("processing", "waiting_budget");
+        } finally {
+            // 실패해도 비용이 기간 밖으로 나가야 다음 테스트가 상한에 막히지 않는다.
+            clock.advance(Duration.ofDays(31));
+        }
+        budget.checkAndResume();
+        runAllPendingJobs();
+        assertThat(detail(next)).containsEntry("processing", "done");
+    }
+
+    @Test
+    void resumingSkipsAccountsThatAreNoLongerActive() {
+        claude.thenFail(ClaudeGateway.ErrorClass.BUDGET_EXHAUSTED);
+        var waiting = uploadText("탈퇴 중 계정 메모");
+        runAllPendingJobs();
+        var account = db.sql("select account_id from materials where id = :id").param("id", waiting)
+                .query(UUID.class).single();
+        // 계정 삭제 기능 전이라 상태를 직접 바꾼다.
+        db.sql("update accounts set status = 'deleting' where id = :id").param("id", account).update();
+        var before = claude.requests.size();
+
+        budget.checkAndResume();
+        runAllPendingJobs();
+
+        assertThat(claude.requests).hasSize(before);
+        assertThat(db.sql("select status from jobs where material_id = :id").param("id", waiting)
+                .query(String.class).single()).isEqualTo("cancelled");
     }
 
     @Test

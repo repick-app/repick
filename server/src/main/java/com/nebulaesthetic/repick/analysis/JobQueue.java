@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -11,11 +12,16 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
-/** `jobs` 테이블 작업 큐. 상태 변경은 모두 ‘아직 running이고 임대 소유자가 나’일 때만 한다. */
+/**
+ * `jobs` 테이블 작업 큐. 실행 중 상태 변경은 모두 ‘아직 running이고 임대 소유자가 나’일 때만 한다.
+ * 예외로 AI 예산 재개({@link #resumeWaitingBudget()})는 임대가 없는 waiting_budget 작업만 바꾼다.
+ */
 @Component
 public class JobQueue {
 
     private static final Logger log = LoggerFactory.getLogger(JobQueue.class);
+    /** AI 예산 대기·재개를 한 줄로 세우는 advisory lock 키 */
+    private static final long BUDGET_LOCK = 52_0001L;
 
     private final JdbcClient db;
     private final Clock clock;
@@ -72,6 +78,65 @@ public class JobQueue {
                         """)
                 .param("runAfter", Timestamp.from(runAfter)).param("stage", stage).param("class", errorClass)
                 .param("message", message).param("id", job.id()).param("owner", owner).update() == 1;
+    }
+
+    /**
+     * AI 예산이 다해 작업을 기다리게 한다. 실패가 아니므로 이번 시도는 시도 횟수에 세지 않는다
+     * (그래서 모델을 부른 뒤 기다리면 재개 뒤 호출 기록에 같은 시도 번호가 다시 나올 수 있다).
+     * 재개는 {@link #resumeWaitingBudget()}가 한다.
+     */
+    boolean waitBudget(Job job, String owner, String stage, String message) {
+        return db.sql("""
+                        update jobs set status = 'waiting_budget', attempts = attempts - 1, lease_owner = null,
+                                        lease_expires_at = null, error_stage = :stage, error_class = 'budget_exhausted',
+                                        error_message = :message
+                        where id = :id and status = 'running' and lease_owner = :owner
+                        """)
+                .param("stage", stage).param("message", message).param("id", job.id()).param("owner", owner)
+                .update() == 1;
+    }
+
+    /**
+     * 가져간 작업을 모델을 부르기 전에 기다리게 해야 하면 기다리게 하고 true를 돌려준다.
+     * 비용 상한에 닿았거나, 예산을 기다리는 작업이 하나라도 있으면 기다린다.
+     * 재개와 같은 잠금을 잡아, 확인과 대기 사이에 재개가 끼어 이 작업만 홀로 남지 않게 한다.
+     * (모델 호출 중 예산 소진으로 기다리는 경우는 잠금 없이 들어가, 재개와 겹치면 다음 확인까지 기다릴 수 있다.)
+     */
+    @Transactional
+    public boolean holdForBudget(Job job, String owner, String stage, boolean capReached) {
+        lockBudget();
+        var paused = capReached || db.sql("select exists (select 1 from jobs where status = 'waiting_budget')")
+                .query(Boolean.class).single();
+        // 임대를 잃어 바꾸지 못했어도 멈춘 동안에는 모델을 부르지 않는다.
+        if (paused) waitBudget(job, owner, stage, "waiting for AI budget");
+        return paused;
+    }
+
+    private void lockBudget() {
+        db.sql("select pg_advisory_xact_lock(:key)").param("key", BUDGET_LOCK).query().singleRow();
+    }
+
+    /**
+     * 예산을 기다리던 작업을 등록 순서대로 다시 실행 대기로 돌린다(동시 실행은 작업 스레드 수가 정한다).
+     * 그 사이 지워진 자료·활성이 아닌 계정의 작업은 취소한다. 다시 돌린 작업 수를 돌려준다.
+     */
+    @Transactional
+    public int resumeWaitingBudget() {
+        lockBudget();
+        var now = Timestamp.from(clock.instant());
+        db.sql("""
+                        update jobs j set status = 'cancelled', finished_at = :now
+                        where j.status = 'waiting_budget'
+                          and (not exists (select 1 from materials m where m.id = j.material_id)
+                               or not exists (select 1 from accounts a where a.id = j.account_id and a.status = 'active'))
+                        """)
+                .param("now", now).update();
+        // 실행 순서(run_after, id)가 등록 순서를 따르도록 지난 run_after는 그대로 둔다.
+        return db.sql("""
+                        update jobs set status = 'queued', run_after = least(run_after, :now)
+                        where status = 'waiting_budget'
+                        """)
+                .param("now", now).update();
     }
 
     boolean fail(Job job, String owner, String stage, String errorClass, String message) {

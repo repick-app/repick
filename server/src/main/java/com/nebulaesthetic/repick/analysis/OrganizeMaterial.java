@@ -16,7 +16,7 @@ import java.time.Instant;
 class OrganizeMaterial {
 
     static final String PROMPT_VERSION = "a-2026-11-04";
-    private static final String STAGE = "A";
+    static final String STAGE = "A";
     private static final Logger log = LoggerFactory.getLogger(OrganizeMaterial.class);
 
     private final AnalysisInput input;
@@ -108,6 +108,12 @@ class OrganizeMaterial {
      * 그 밖의 오류나 횟수를 넘으면 problem(failed)이 된다. 이전 적용 결과는 남는다.
      */
     private void fail(JobQueue.Job job, String owner, ClaudeGateway.ErrorClass errorClass, String message) {
+        if (errorClass == ClaudeGateway.ErrorClass.BUDGET_EXHAUSTED) {
+            // 실패가 아니다. 저장은 그대로 두고 예산이 돌아오면 이어서 정리한다.
+            queue.waitBudget(job, owner, STAGE, message);
+            log.warn("analysis A waiting for AI budget: {}", message);
+            return;
+        }
         var retries = switch (errorClass) {
             case TRANSIENT -> props.maxRetries();
             case SCHEMA_VIOLATION -> 1; // ‘반복’ 스키마 위반만 실패로 본다.
@@ -118,7 +124,6 @@ class OrganizeMaterial {
             queue.retryLater(job, owner, clock.instant().plus(delay), STAGE, errorClass.code, message);
             log.warn("analysis A attempt failed, retrying in {}: {}", delay, message);
         } else {
-            // shortcut: 예산 소진도 지금은 실패로 둔다. 기다렸다가 이어 가는 waiting_budget은 #52에서 붙인다.
             queue.fail(job, owner, STAGE, errorClass.code, message);
             log.warn("analysis A failed ({}): {}", errorClass.code, message);
         }

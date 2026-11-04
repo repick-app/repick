@@ -76,6 +76,7 @@ class SearchSupplement {
                     b1System, prepared.images(), prepared.text() + "\n\n[확인이 필요한 대상]\n" + json(targets),
                     targetNos, searchesLeft(job)));
         } catch (ClaudeGateway.GatewayException e) {
+            // 예산 소진도 검색 실패로 보고 A 결과로 적용한다(이미 받은 정리를 버리지 않는다). 다음 작업은 A에서 기다린다.
             runs.record(job, "B1", call(B1_PROMPT_VERSION, null, prepared, e.partial), startedAt, e.errorClass.outcome, null);
             return all(a, targets, "search_failed");
         }
