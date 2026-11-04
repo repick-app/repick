@@ -25,19 +25,22 @@ class OrganizeMaterial {
     private final JobQueue queue;
     private final AnalysisRuns runs;
     private final LinkFetchStep links;
+    private final SearchSupplement search;
     private final Clock clock;
     private final AnalysisProperties props;
     private final String system = resource("analysis/prompt-v1.txt");
     private final String schema = resource("analysis/schema-v1.json");
 
     OrganizeMaterial(AnalysisInput input, ClaudeGateway gateway, ResultApplier applier, JobQueue queue,
-                     AnalysisRuns runs, LinkFetchStep links, Clock clock, AnalysisProperties props) {
+                     AnalysisRuns runs, LinkFetchStep links, SearchSupplement search, Clock clock,
+                     AnalysisProperties props) {
         this.input = input;
         this.gateway = gateway;
         this.applier = applier;
         this.queue = queue;
         this.runs = runs;
         this.links = links;
+        this.search = search;
         this.clock = clock;
         this.props = props;
     }
@@ -94,8 +97,10 @@ class OrganizeMaterial {
             return;
         }
         runs.record(job, STAGE, call(prepared, extraction), startedAt, "ok", null);
-        var applied = applier.apply(job, owner, output);
-        log.info("analysis A finished: {}", applied);
+        // 분석 B: 보완이 필요한 항목만 검색으로 보완한다. 한도·실패 시 A 결과를 그대로 쓴다.
+        var supplemented = search.run(job, prepared, output);
+        var applied = applier.apply(job, owner, supplemented.output(), supplemented.searched());
+        log.info("organize finished: {}", applied);
     }
 
     /**

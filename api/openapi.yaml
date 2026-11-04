@@ -375,7 +375,7 @@ components:
       enum: [original, inferred, searched, user]
     InfoValue:
       type: object
-      required: [key, value, basis]
+      required: [key, value, basis, evidence]
       properties:
         key:
           type: string
@@ -384,6 +384,21 @@ components:
           type: string
         basis:
           $ref: '#/components/schemas/Basis'
+        evidence:
+          type: array
+          description: '`searched` 값의 근거 링크(분석 B1에서 모은 번호 붙은 근거)'
+          items:
+            $ref: '#/components/schemas/Evidence'
+    Evidence:
+      type: object
+      required: [refNo, url, title]
+      properties:
+        refNo:
+          type: integer
+        url:
+          type: string
+        title:
+          type: string
     OrganizedItem:
       type: object
       description: 자료 속 대상 항목
@@ -407,6 +422,12 @@ components:
         supplementNeeded:
           type: string
           enum: [none, missing_clues, conflicting_clues, hard_to_read]
+        searchOutcome:
+          description: 분석 B(웹 검색 보완)를 거친 항목의 결과 구분. 거치지 않았으면 null
+          anyOf:
+            - type: string
+              enum: [search_no_candidates, search_failed, search_ambiguous, search_resolved]
+            - type: 'null'
         reason:
           type: string
         attributes:

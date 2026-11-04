@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Organization } from './core/store';
 import { colors } from './ui';
 
@@ -21,8 +21,32 @@ const STATUS: Record<Item['status'], string> = {
 
 const AXIS: Record<string, string> = { kind: '종류', topic: '주제', region: '지역' };
 
+/** 분석 B 결과 구분. 서로 다르게 보이게 한다. */
+const SEARCH: Record<NonNullable<Item['searchOutcome']>, string> = {
+  search_resolved: '검색으로 확인함',
+  search_ambiguous: '검색 결과가 여러 후보',
+  search_no_candidates: '검색해도 찾지 못함',
+  search_failed: '검색하지 못함',
+};
+
 function Basis({ value }: { value: Value }) {
   return <Text style={styles.basis}>{BASIS[value.basis]}</Text>;
+}
+
+/** 검색 근거 값의 근거 링크 */
+function EvidenceLinks({ value }: { value?: Value | null }) {
+  if (!value || value.basis !== 'searched' || value.evidence.length === 0) return null;
+  return (
+    <View style={styles.links}>
+      {value.evidence.map((e) => (
+        <Pressable key={e.refNo} onPress={() => Linking.openURL(e.url).catch(() => {})} accessibilityRole="link">
+          <Text style={styles.link} numberOfLines={1}>
+            근거 {e.refNo} · {e.title || e.url}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
 }
 
 /** 자료 상세의 정리 내용. 설명형 제목은 확인된 이름처럼 보이지 않게 설명 문장으로 보여 준다. */
@@ -61,13 +85,18 @@ export function OrganizationView({ organization }: { organization: Organization 
               {item.identityUnit ? ` · 구분 ${BASIS[item.identityUnit.basis]}` : ''}
             </Text>
           )}
+          {item.searchOutcome && <Text style={styles.search}>{SEARCH[item.searchOutcome]}</Text>}
+          <EvidenceLinks value={item.name} />
           {item.reason ? <Text style={styles.reason}>{item.reason}</Text> : null}
           {[...item.classifications, ...item.attributes].map((v) => (
-            <View key={`${v.key}:${v.value}`} style={styles.row}>
-              <Text style={styles.value}>
-                {AXIS[v.key] ?? v.key}: {v.value}
-              </Text>
-              <Basis value={v} />
+            <View key={`${v.key}:${v.value}`}>
+              <View style={styles.row}>
+                <Text style={styles.value}>
+                  {AXIS[v.key] ?? v.key}: {v.value}
+                </Text>
+                <Basis value={v} />
+              </View>
+              <EvidenceLinks value={v} />
             </View>
           ))}
         </View>
@@ -105,4 +134,7 @@ const styles = StyleSheet.create({
   reason: { fontSize: 13, color: colors.muted },
   value: { fontSize: 14, color: colors.text, flexShrink: 1 },
   basis: { fontSize: 11, color: colors.muted },
+  search: { fontSize: 12, fontWeight: '600', color: colors.primary },
+  links: { gap: 2 },
+  link: { fontSize: 12, color: colors.primary, textDecorationLine: 'underline' },
 });

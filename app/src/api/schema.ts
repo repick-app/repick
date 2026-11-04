@@ -247,6 +247,13 @@ export interface components {
             key: string;
             value: string;
             basis: components["schemas"]["Basis"];
+            /** @description `searched` 값의 근거 링크(분석 B1에서 모은 번호 붙은 근거) */
+            evidence: components["schemas"]["Evidence"][];
+        };
+        Evidence: {
+            refNo: number;
+            url: string;
+            title: string;
         };
         /** @description 자료 속 대상 항목 */
         OrganizedItem: {
@@ -261,6 +268,8 @@ export interface components {
             status: "identified" | "candidate" | "undeterminable" | "not_needed";
             /** @enum {string} */
             supplementNeeded: "none" | "missing_clues" | "conflicting_clues" | "hard_to_read";
+            /** @description 분석 B(웹 검색 보완)를 거친 항목의 결과 구분. 거치지 않았으면 null */
+            searchOutcome?: ("search_no_candidates" | "search_failed" | "search_ambiguous" | "search_resolved") | null;
             reason: string;
             attributes: components["schemas"]["InfoValue"][];
             classifications: components["schemas"]["InfoValue"][];
