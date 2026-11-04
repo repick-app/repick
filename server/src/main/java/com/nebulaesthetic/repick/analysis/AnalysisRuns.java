@@ -33,12 +33,13 @@ class AnalysisRuns {
     void record(JobQueue.Job job, String stage, ModelCall call, Instant startedAt, String outcome,
                 Map<String, Object> output) {
         var usage = call == null ? null : call.usage();
+        var latency = Duration.between(startedAt, clock.instant()).toMillis();
         db.sql("""
                         insert into analysis_runs (job_id, attempt, stage, model, prompt_version, schema_version,
-                                                   input_transform, input_tokens, output_tokens, cost_usd, latency_ms,
-                                                   outcome, canned_response, started_at, output)
+                                                   input_transform, input_tokens, output_tokens, search_count, cost_usd,
+                                                   latency_ms, outcome, canned_response, started_at, output)
                         values (:job, :attempt, :stage, :model, :prompt, :schema, cast(:transform as jsonb), :in, :out,
-                                :cost, :latency, :outcome, :canned, :started, cast(:output as jsonb))
+                                :searches, :cost, :latency, :outcome, :canned, :started, cast(:output as jsonb))
                         """)
                 .param("job", job.id()).param("attempt", job.attempts()).param("stage", stage)
                 .param("model", call == null ? null : call.model())
@@ -47,11 +48,21 @@ class AnalysisRuns {
                 .param("transform", json(call == null ? Map.of() : call.transform()))
                 .param("in", usage == null ? null : usage.inputTokens())
                 .param("out", usage == null ? null : usage.outputTokens())
+                .param("searches", usage == null ? 0 : usage.searchCount())
                 .param("cost", usage == null ? null : usage.costUsd())
-                .param("latency", Duration.between(startedAt, clock.instant()).toMillis())
+                .param("latency", latency)
                 .param("outcome", outcome).param("canned", usage != null && usage.canned())
                 .param("started", Timestamp.from(startedAt))
                 .param("output", output == null ? null : json(output)).update();
+        // 작업 전체 한도(재시도 포함)는 이 누적값으로 판단한다.
+        db.sql("""
+                        update jobs set usage_search_count = usage_search_count + :searches,
+                                        usage_cost_usd = usage_cost_usd + :cost, usage_elapsed_ms = usage_elapsed_ms + :latency
+                        where id = :job
+                        """)
+                .param("searches", usage == null ? 0 : usage.searchCount())
+                .param("cost", usage == null || usage.costUsd() == null ? java.math.BigDecimal.ZERO : usage.costUsd())
+                .param("latency", latency).param("job", job.id()).update();
     }
 
     private static String json(Object value) {

@@ -23,16 +23,20 @@ public class AnalysisReader {
         this.db = db;
     }
 
-    /** 값과 근거 종류(original 원본에서 읽음 / inferred AI 추정 / searched / user) */
-    public record Value(String key, String value, String basis) {
+    /** 값과 근거 종류(original 원본에서 읽음 / inferred AI 추정 / searched 검색 근거 / user). 검색 근거면 링크가 있다. */
+    public record Value(String key, String value, String basis, List<Evidence> evidence) {
+    }
+
+    public record Evidence(int refNo, String url, String title) {
     }
 
     public record Clue(String text, String location) {
     }
 
+    /** searchOutcome: 분석 B를 거쳤으면 search_no_candidates / search_failed / search_ambiguous / search_resolved */
     public record Item(UUID id, int mentionNo, Value name, Value identityUnit, String targetType, String status,
-                       String supplementNeeded, String reason, List<Value> attributes, List<Value> classifications,
-                       List<Clue> clues) {
+                       String supplementNeeded, String searchOutcome, String reason, List<Value> attributes,
+                       List<Value> classifications, List<Clue> clues) {
     }
 
     public record Organization(Value descriptiveTitle, Value summary, String pageKind, List<Value> keywords,
@@ -43,11 +47,11 @@ public class AnalysisReader {
     public record Processing(String state, String errorStage, String errorClass) {
     }
 
-    private record Row(UUID itemId, String field, String key, String valueText, String basis) {
+    private record Row(UUID itemId, String field, String key, String valueText, String basis, String evidence) {
     }
 
     private record ItemRow(UUID id, int mentionNo, String clues, String identification, String supplementNeeded,
-                           String reason) {
+                           String searchOutcome, String reason) {
     }
 
     public Processing processing(UUID materialId) {
@@ -61,7 +65,7 @@ public class AnalysisReader {
     /** 적용된 정리 내용이 없으면 null이다. */
     public Organization organization(UUID accountId, UUID materialId) {
         var rows = db.sql("""
-                        select item_id, field, key, value_text, basis from info_values
+                        select item_id, field, key, value_text, basis, evidence::text as evidence from info_values
                         where account_id = :account and material_id = :material and state = 'current'
                         order by created_at, value_text
                         """)
@@ -74,7 +78,8 @@ public class AnalysisReader {
             else byItem.computeIfAbsent(row.itemId(), k -> new ArrayList<>()).add(row);
         }
         var items = db.sql("""
-                        select id, mention_no, clues::text as clues, identification, supplement_needed, reason
+                        select id, mention_no, clues::text as clues, identification, supplement_needed, search_outcome,
+                               reason
                         from items where account_id = :account and material_id = :material order by mention_no
                         """)
                 .param("account", accountId).param("material", materialId).query(ItemRow.class).list().stream()
@@ -82,7 +87,7 @@ public class AnalysisReader {
                     var values = byItem.getOrDefault(item.id(), List.of());
                     return new Item(item.id(), item.mentionNo(), one(values, "target_name"),
                             one(values, "identity_unit"), text(one(values, "target_type")), item.identification(),
-                            item.supplementNeeded(), item.reason(), all(values, "attribute"),
+                            item.supplementNeeded(), item.searchOutcome(), item.reason(), all(values, "attribute"),
                             all(values, "classification"), clues(item.clues()));
                 }).toList();
         return new Organization(one(material, "descriptive_title"), one(material, "summary"),
@@ -91,13 +96,21 @@ public class AnalysisReader {
     }
 
     private static Value one(List<Row> rows, String field) {
-        return rows.stream().filter(r -> r.field().equals(field)).findFirst()
-                .map(r -> new Value(r.key(), r.valueText(), r.basis())).orElse(null);
+        return rows.stream().filter(r -> r.field().equals(field)).findFirst().map(AnalysisReader::value).orElse(null);
     }
 
     private static List<Value> all(List<Row> rows, String field) {
-        return rows.stream().filter(r -> r.field().equals(field))
-                .map(r -> new Value(r.key(), r.valueText(), r.basis())).toList();
+        return rows.stream().filter(r -> r.field().equals(field)).map(AnalysisReader::value).toList();
+    }
+
+    private static Value value(Row r) {
+        try {
+            List<Evidence> evidence = JSON.readValue(r.evidence(), new TypeReference<>() {
+            });
+            return new Value(r.key(), r.valueText(), r.basis(), evidence);
+        } catch (Exception e) {
+            return new Value(r.key(), r.valueText(), r.basis(), List.of());
+        }
     }
 
     private static String text(Value value) {

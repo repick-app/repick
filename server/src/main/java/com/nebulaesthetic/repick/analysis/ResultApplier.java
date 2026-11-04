@@ -43,6 +43,11 @@ class ResultApplier {
     enum Outcome { APPLIED, LOST_LEASE, MATERIAL_GONE }
 
     Outcome apply(JobQueue.Job job, String owner, OrganizeOutput out) {
+        return apply(job, owner, out, Map.of());
+    }
+
+    /** `searched`는 분석 B를 거친 항목(mention 번호)별 검색 결과 구분과 인용 근거다. */
+    Outcome apply(JobQueue.Job job, String owner, OrganizeOutput out, Map<Integer, SearchSupplement.Searched> searched) {
         return tx.execute(status -> {
             var lock = db.sql("select status, lease_owner from jobs where id = :id for update")
                     .param("id", job.id()).query(Lock.class).single();
@@ -80,11 +85,14 @@ class ResultApplier {
             for (var mention : out.mentions()) {
                 var itemId = UUID.randomUUID();
                 var clues = nonNull(mention.legibleClues());
+                var search = searched.get(mention.mentionNo());
+                var cited = search == null ? List.<ClaudeGateway.EvidenceItem>of() : search.cited();
+                values.evidence(cited);
                 db.sql("""
                                 insert into items (id, account_id, material_id, mention_no, clues, identification,
-                                                   supplement_needed, reason, created_at)
+                                                   supplement_needed, reason, search_outcome, created_at)
                                 values (:id, :account, :material, :no, cast(:clues as jsonb), :identification,
-                                        :supplement, :reason, :now)
+                                        :supplement, :reason, :search, :now)
                                 """)
                         .param("id", itemId).param("account", job.accountId()).param("material", job.materialId())
                         .param("no", mention.mentionNo()).param("clues", json(clues.stream()
@@ -92,10 +100,13 @@ class ResultApplier {
                                 .toList()))
                         .param("identification", OrganizeOutput.STATUS.get(mention.status()))
                         .param("supplement", OrganizeOutput.SUPPLEMENT.get(mention.supplementNeeded()))
-                        .param("reason", mention.reason() == null ? "" : mention.reason()).param("now", now)
+                        .param("reason", mention.reason() == null ? "" : mention.reason())
+                        .param("search", search == null ? null : search.outcome()).param("now", now)
                         .update();
-                values.add(itemId, "target_name", "", mention.targetName(), basisOfName(mention.targetName(), clues));
-                values.add(itemId, "identity_unit", "", mention.identityUnit(), basisOfName(mention.identityUnit(), clues));
+                values.add(itemId, "target_name", "", mention.targetName(),
+                        basisOfName(mention.targetName(), clues, cited));
+                values.add(itemId, "identity_unit", "", mention.identityUnit(),
+                        basisOfName(mention.identityUnit(), clues, cited));
                 values.add(itemId, "target_type", "", OrganizeOutput.TARGET_TYPE.get(mention.targetType()), "inferred");
                 for (var a : nonNull(mention.attributes())) {
                     values.add(itemId, "attribute", a.name(), a.value(), OrganizeOutput.BASIS.get(a.basis()));
@@ -105,15 +116,21 @@ class ResultApplier {
                             OrganizeOutput.BASIS.get(c.basis()));
                 }
             }
+            values.evidence(List.of());
             finish(job, "succeeded", now);
             return Outcome.APPLIED;
         });
     }
 
-    /** 이름·구분 단위는 실제로 읽은 단서에 그대로 있으면 ‘원본에서 읽음’, 아니면 ‘AI 추정’이다. */
-    private static String basisOfName(String value, List<OrganizeOutput.Clue> clues) {
+    /**
+     * 이름·구분 단위는 실제로 읽은 단서에 그대로 있으면 ‘원본에서 읽음’, 검색 근거를 인용한 항목이면 ‘검색 근거’,
+     * 아니면 ‘AI 추정’이다.
+     */
+    private static String basisOfName(String value, List<OrganizeOutput.Clue> clues,
+                                      List<ClaudeGateway.EvidenceItem> cited) {
         if (value == null || value.isBlank()) return "inferred";
-        return clues.stream().anyMatch(c -> c.text() != null && c.text().contains(value)) ? "original" : "inferred";
+        if (clues.stream().anyMatch(c -> c.text() != null && c.text().contains(value))) return "original";
+        return cited.isEmpty() ? "inferred" : "searched";
     }
 
     private void finish(JobQueue.Job job, String status, Timestamp now) {
@@ -125,11 +142,16 @@ class ResultApplier {
                 .param("status", status).param("now", now).param("id", job.id()).update();
     }
 
-    /** 같은 칸의 같은 값은 한 번만 넣는다. */
+    /** 같은 칸의 같은 값은 한 번만 넣는다. 검색 근거 값에는 지금 항목이 인용한 근거를 붙인다. */
     private final class Values {
         private final JobQueue.Job job;
         private final Timestamp now;
         private final Set<String> seen = new HashSet<>();
+        private List<ClaudeGateway.EvidenceItem> evidence = List.of();
+
+        void evidence(List<ClaudeGateway.EvidenceItem> cited) {
+            this.evidence = cited;
+        }
 
         Values(JobQueue.Job job, Timestamp now) {
             this.job = job;
@@ -142,15 +164,16 @@ class ResultApplier {
             if (!seen.add(itemId + "|" + field + "|" + key + "|" + norm)) return;
             db.sql("""
                             insert into info_values (id, account_id, material_id, item_id, field, key, value_text,
-                                                     value_norm, basis, state, job_id, created_at)
+                                                     value_norm, basis, state, job_id, created_at, evidence)
                             values (:id, :account, :material, :item, :field, :key, :value, :norm, :basis, 'current',
-                                    :job, :now)
+                                    :job, :now, cast(:evidence as jsonb))
                             on conflict do nothing
                             """)
                     .param("id", UUID.randomUUID()).param("account", job.accountId())
                     .param("material", job.materialId()).param("item", itemId).param("field", field)
                     .param("key", key).param("value", value.trim()).param("norm", norm).param("basis", basis)
-                    .param("job", job.id()).param("now", now).update();
+                    .param("job", job.id()).param("now", now)
+                    .param("evidence", json(basis.equals("searched") ? evidence : List.of())).update();
         }
     }
 

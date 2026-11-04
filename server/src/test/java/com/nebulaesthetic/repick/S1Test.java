@@ -125,10 +125,39 @@ public abstract class S1Test {
         private final java.util.Deque<java.util.function.Function<ExtractRequest, Extraction>> script =
                 new java.util.concurrent.ConcurrentLinkedDeque<>();
         public final java.util.List<ExtractRequest> requests = new java.util.concurrent.CopyOnWriteArrayList<>();
+        private final java.util.Deque<java.util.function.Function<SearchRequest, Evidence>> searchScript =
+                new java.util.concurrent.ConcurrentLinkedDeque<>();
+        public final java.util.List<SearchRequest> searches = new java.util.concurrent.CopyOnWriteArrayList<>();
 
         public void reset() {
             script.clear();
             requests.clear();
+            searchScript.clear();
+            searches.clear();
+        }
+
+        /** B1 웹 검색 결과를 준비한다. 근거는 1번부터 차례로 번호가 붙는다. */
+        public void thenEvidence(int searchCount, String cost, String... urls) {
+            searchScript.add(request -> {
+                var items = new java.util.ArrayList<EvidenceItem>();
+                for (int i = 0; i < urls.length; i++) items.add(new EvidenceItem(i + 1, urls[i], "근거 " + (i + 1)));
+                return new Evidence(items, "검색 요약", new Extraction("", 2000, 400, searchCount,
+                        new java.math.BigDecimal(cost), true));
+            });
+        }
+
+        public void thenSearchFails(ErrorClass errorClass) {
+            searchScript.add(request -> {
+                throw new GatewayException(errorClass, "scripted search " + errorClass);
+            });
+        }
+
+        @Override
+        public Evidence gatherEvidence(SearchRequest request) {
+            searches.add(request);
+            var step = searchScript.poll();
+            return step != null ? step.apply(request)
+                    : new Evidence(java.util.List.of(), "", new Extraction("", 0, 0, 0, java.math.BigDecimal.ZERO, true));
         }
 
         public void thenRespond(String json) {
@@ -155,7 +184,7 @@ public abstract class S1Test {
         }
 
         private static Extraction canned(String json) {
-            return new Extraction(json, 1200, 300, new java.math.BigDecimal("0.005400"), true);
+            return new Extraction(json, 1200, 300, 0, new java.math.BigDecimal("0.005400"), true);
         }
 
         public static String defaultJson(String text) {

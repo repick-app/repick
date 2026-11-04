@@ -47,6 +47,11 @@ repick:
     max-tokens: 16000
     # 서버가 못 읽는 원본(HEIC 등)을 분석 입력 JPEG로 바꿀 명령. 앞에서부터 있는 것을 쓴다.
     heic-commands: heif-convert,magick,sips
+    # 분석 B(웹 검색 보완)를 포함한 작업 전체 한도. 닿으면 검색을 멈추고 A 결과로 적용한다.
+    search-budget:
+      max-searches: 3
+      max-elapsed: 60s
+      max-cost-usd: 0.05
   link:
     # 링크 내용 확보 상한. 넘으면 시간초과·크기 초과로 남기고 URL만으로 정리한다.
     timeout: 10s

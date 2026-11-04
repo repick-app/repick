@@ -1,0 +1,218 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "material",
+    "mentions"
+  ],
+  "properties": {
+    "material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "page_kind",
+        "descriptive_title",
+        "summary",
+        "keywords",
+        "source",
+        "unreadable_regions"
+      ],
+      "properties": {
+        "page_kind": {
+          "type": "string",
+          "enum": [
+            "목록/검색",
+            "상세/본문",
+            "기타"
+          ]
+        },
+        "descriptive_title": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "title",
+            "author_or_channel",
+            "url"
+          ],
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "author_or_channel": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          }
+        },
+        "unreadable_regions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "mentions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mention_no",
+          "legible_clues",
+          "target_name",
+          "identity_unit",
+          "target_type",
+          "status",
+          "supplement_needed",
+          "attributes",
+          "classifications",
+          "reason",
+          "evidence_refs"
+        ],
+        "properties": {
+          "mention_no": {
+            "type": "integer"
+          },
+          "legible_clues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text",
+                "location"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "location": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "target_name": {
+            "type": "string"
+          },
+          "identity_unit": {
+            "type": "string"
+          },
+          "target_type": {
+            "type": "string",
+            "enum": [
+              "장소",
+              "상품",
+              "콘텐츠",
+              "일반 정보",
+              "기타"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "식별",
+              "후보",
+              "판단 불가",
+              "해당 없음"
+            ]
+          },
+          "supplement_needed": {
+            "type": "string",
+            "enum": [
+              "불필요",
+              "단서 부족",
+              "단서 충돌",
+              "판독 어려움"
+            ]
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "value",
+                "basis"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                },
+                "basis": {
+                  "type": "string",
+                  "enum": [
+                    "원본에서 읽음",
+                    "추정",
+                    "검색 근거"
+                  ]
+                }
+              }
+            }
+          },
+          "classifications": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "axis",
+                "value",
+                "basis"
+              ],
+              "properties": {
+                "axis": {
+                  "type": "string",
+                  "enum": [
+                    "종류",
+                    "주제",
+                    "지역"
+                  ]
+                },
+                "value": {
+                  "type": "string"
+                },
+                "basis": {
+                  "type": "string",
+                  "enum": [
+                    "원본에서 읽음",
+                    "추정",
+                    "검색 근거"
+                  ]
+                }
+              }
+            }
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  }
+}
