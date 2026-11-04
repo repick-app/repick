@@ -29,6 +29,18 @@ test('each shared image becomes its own material and only the link that actually
   expect(plan.materials.some((m) => m.kind === 'link')).toBe(false);
 });
 
+test('text that is just the shared link is not kept a second time', () => {
+  const plan = planShare({
+    type: 'media',
+    files: [jpeg],
+    text: 'https://cafe.example/bomnal',
+    webUrl: 'https://cafe.example/bomnal',
+  });
+
+  expect(plan.materials[0]).toMatchObject({ sharedUrl: 'https://cafe.example/bomnal' });
+  expect(plan.materials[0]).not.toHaveProperty('sharedText');
+});
+
 test('images without any link or text get no source', () => {
   const plan = planShare({ type: 'media', files: [jpeg], text: null, webUrl: null });
 

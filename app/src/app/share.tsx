@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useShareIntentContext } from 'expo-share-intent';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
@@ -19,6 +19,11 @@ export default function Share() {
   const plan = useMemo(() => planShare(shareIntent), [shareIntent]);
   const online = useOnline();
   const [state, setState] = useState<'ready' | 'saving' | 'saved' | 'failed'>('ready');
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // 다시 시도할 때 이미 저장한 자료를 또 저장하지 않도록 저장한 수를 기억한다.
+  const savedCount = useRef(0);
+
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
 
   function close() {
     resetShareIntent();
@@ -27,6 +32,7 @@ export default function Share() {
   }
 
   function openApp() {
+    clearTimeout(closeTimer.current);
     resetShareIntent();
     router.replace('/');
   }
@@ -34,10 +40,13 @@ export default function Share() {
   async function save() {
     setState('saving');
     try {
-      for (const material of plan.materials) await store.save(material);
+      for (const material of plan.materials.slice(savedCount.current)) {
+        await store.save(material);
+        savedCount.current += 1;
+      }
       setState('saved');
       // 저장이 끝나면 원래 앱으로 돌아간다(Android). iOS는 이전 앱으로 돌아갈 방법이 없어 완료를 보여 준다.
-      if (Platform.OS === 'android') setTimeout(close, CLOSE_AFTER_MS);
+      if (Platform.OS === 'android') closeTimer.current = setTimeout(close, CLOSE_AFTER_MS);
     } catch {
       setState('failed');
     }

@@ -14,14 +14,16 @@ export type SharePlan = { materials: NewMaterial[]; refused: number };
  * 공유 받은 것을 저장할 자료로 나눈다.
  * - 사진은 장마다 자료가 되고, 실제로 함께 받은 링크·글만 ‘함께 받은 링크’ 출처로 붙인다(별도 링크 자료를 만들지 않는다).
  * - 사진만 받을 수 있다. 동영상·임의 파일은 저장 전에 세어 알린다.
+ * shortcut: Android는 사진·글만 받는다(expo-share-intent 9.0.0이 파일 앱의 동영상에서 앱을 멈춘다). 라이브러리가 고쳐지면 app.json 필터를 넓힌다.
  * - 링크만 받았으면 링크 자료, 글이면 글 자료다(글 속 URL은 단서로만 쓴다).
  */
 export function planShare(shared: Shared): SharePlan {
   const files = shared.files ?? [];
   if (files.length > 0) {
     const images = files.filter((f) => EXTENSIONS[f.mimeType]);
-    const text = shared.text?.trim() || undefined;
     const url = shared.webUrl ?? undefined;
+    // 글이 받은 링크 그 자체면 같은 것을 두 번 보관하지 않는다.
+    const text = (shared.text?.trim() !== url && shared.text?.trim()) || undefined;
     return {
       refused: files.length - images.length,
       materials: images.map((f) => ({

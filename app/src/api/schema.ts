@@ -338,6 +338,7 @@ export interface components {
             link?: components["schemas"]["LinkContent"] | null;
             /** @description 공유로 사진과 함께 받은 링크 */
             sharedUrl?: string | null;
+            /** @description 공유로 사진과 함께 받은 글 */
             sharedText?: string | null;
         };
         /** @description 링크 자료의 확보한 외부 내용(URL 보관과 따로 둔다). 확보를 시도하기 전이면 자료 상세에 없다. `failed`면 ‘내용을 읽지 못함’으로 보여 주고 URL만으로 정리한다. */

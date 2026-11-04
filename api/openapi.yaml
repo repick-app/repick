@@ -571,6 +571,7 @@ components:
             - type: string
             - type: 'null'
         sharedText:
+          description: 공유로 사진과 함께 받은 글
           anyOf:
             - type: string
             - type: 'null'

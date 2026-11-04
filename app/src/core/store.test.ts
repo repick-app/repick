@@ -728,6 +728,20 @@ test('the size limit follows the server setting once it is known', async () => {
   await expect(store.save(photo('picker://1', { fileSize: 1000 }))).resolves.toHaveProperty('id');
 });
 
+test('a shared photo with unknown size is still checked against the limit by its copied size', async () => {
+  const { store, files, server } = setup();
+  await store.init();
+  files.outside.set('share://big', 'X'.repeat(1001));
+  server.setMaxOriginalBytes(1000);
+  await store.save(text('상한을 받아 오는 첫 전송'));
+  await store.sendPending();
+
+  await expect(store.save(photo('share://big', { fileSize: 0, inputPath: 'share_in' }))).rejects.toMatchObject({
+    reason: 'too_large',
+  });
+  expect(await store.pending()).toHaveLength(0);
+});
+
 test('links with non-ASCII paths are accepted like the server does', async () => {
   const { store } = setup();
   await store.init();

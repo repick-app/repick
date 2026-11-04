@@ -3,7 +3,7 @@ import { Stack, router } from 'expo-router';
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 import { StatusBar } from 'expo-status-bar';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { AppState, StyleSheet, Text } from 'react-native';
+import { AppState, Platform, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { isOnline, session, store } from '../core/expo';
 import type { SessionState } from '../core/session';
@@ -29,7 +29,7 @@ function App() {
 
   // Android는 공유가 딥링크 없이 들어오므로 받은 것이 있으면 수신 화면으로 보낸다(iOS는 +native-intent가 보낸다).
   useEffect(() => {
-    if (state === 'signed_in' && hasShareIntent) router.push('/share');
+    if (Platform.OS === 'android' && state === 'signed_in' && hasShareIntent) router.push('/share');
   }, [state, hasShareIntent]);
 
   useEffect(() => {

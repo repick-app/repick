@@ -39,7 +39,3 @@ yarn-error.*
 # generated native folders
 /ios
 /android
-
-# 네이티브 프로젝트는 prebuild가 app.json으로 만든다(CNG)
-/ios
-/android

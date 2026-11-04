@@ -58,8 +58,10 @@ export type Kind = 'text' | 'link' | 'image';
 /** 화면에 그릴 사진 주소. 서버 사진은 세션 헤더가 필요하다. */
 export type ImageRef = { uri: string; headers?: Record<string, string> };
 
-/** 저장 입력. 사진은 장마다 하나씩 저장한다. */
-/** 텍스트·링크는 직접 입력하거나 다른 앱에서 공유로 받는다(기본은 직접 입력). */
+/**
+ * 저장 입력. 사진은 장마다 하나씩 저장한다.
+ * 텍스트·링크는 직접 입력하거나 다른 앱에서 공유로 받는다(기본은 직접 입력).
+ */
 export type NewMaterial =
   | { kind: 'text'; text: string; inputPath?: 'text_input' | 'share_in' }
   | { kind: 'link'; url: string; memo?: string; inputPath?: 'link_input' | 'share_in' }
@@ -538,9 +540,9 @@ export function createStore({
       if (!session) throw new Error('signed out');
       if (input.kind === 'text' && !input.text.trim()) throw new SaveError('invalid');
       if (input.kind === 'link' && !isWebUrl(input.url)) throw new SaveError('invalid');
+      const limit = Number((await setting(MAX_ORIGINAL_BYTES)) ?? maxOriginalBytes);
       if (input.kind === 'image') {
         if (!EXTENSIONS[input.mimeType]) throw new SaveError('unsupported');
-        const limit = Number((await setting(MAX_ORIGINAL_BYTES)) ?? maxOriginalBytes);
         if (input.fileSize > limit) throw new SaveError('too_large');
         if (input.locationEnabled && !input.location) throw new SaveError('invalid');
       }
@@ -550,7 +552,11 @@ export function createStore({
       const id = newId();
       const tmp = `${TMP}/${id}`;
       try {
-        if (input.kind === 'image') await files.copyIn(input.uri, tmp);
+        if (input.kind === 'image') {
+          await files.copyIn(input.uri, tmp);
+          // 공유는 크기를 모른 채(0) 올 수 있어 복사한 실제 크기로 다시 본다.
+          if ((await files.size(tmp)) > limit) throw new SaveError('too_large');
+        }
         else await files.write(tmp, input.kind === 'text' ? input.text : input.url.trim());
         await files.move(tmp, original(id));
         await sql.runAsync(
