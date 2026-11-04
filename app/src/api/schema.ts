@@ -322,6 +322,14 @@ export interface components {
             processing: components["schemas"]["Processing"];
             problem?: components["schemas"]["Problem"] | null;
             organization?: components["schemas"]["Organization"] | null;
+            link?: components["schemas"]["LinkContent"] | null;
+        };
+        /** @description 링크 자료의 확보한 외부 내용(URL 보관과 따로 둔다). 확보를 시도하기 전이면 자료 상세에 없다. `failed`면 ‘내용을 읽지 못함’으로 보여 주고 URL만으로 정리한다. */
+        LinkContent: {
+            /** @enum {string} */
+            status: "fetched" | "failed";
+            error?: ("timeout" | "access_denied" | "too_large" | "unsupported_format") | null;
+            title?: string | null;
         };
         StorageLimits: {
             /** Format: int64 */

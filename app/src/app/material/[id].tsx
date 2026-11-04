@@ -24,6 +24,13 @@ async function saveToPhotos(id: string) {
 
 const STAGE: Record<string, string> = { A: '자료 판독' };
 
+const LINK_ERROR: Record<string, string> = {
+  timeout: '시간 초과',
+  access_denied: '접근할 수 없음',
+  too_large: '페이지가 너무 큼',
+  unsupported_format: '읽을 수 없는 형식',
+};
+
 export default function MaterialDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -115,6 +122,14 @@ export default function MaterialDetail() {
                 <Pressable onPress={() => detail.snapshot.url && Linking.openURL(detail.snapshot.url)} accessibilityRole="link">
                   <Text style={styles.url}>{detail.snapshot.url}</Text>
                 </Pressable>
+                {detail.snapshot.link?.status === 'failed' && (
+                  <Text style={styles.notice}>
+                    내용을 읽지 못함 · {LINK_ERROR[detail.snapshot.link.error ?? ''] ?? '알 수 없는 이유'} — 링크 주소만으로 정리했어요
+                  </Text>
+                )}
+                {detail.snapshot.link?.status === 'fetched' && detail.snapshot.link.title && (
+                  <Text style={styles.notice}>페이지 제목: {detail.snapshot.link.title}</Text>
+                )}
                 {detail.snapshot.memo && (
                   <>
                     <Text style={styles.section}>메모</Text>

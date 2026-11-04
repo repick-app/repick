@@ -1,20 +1,15 @@
 package com.nebulaesthetic.repick.analysis;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.sql.Timestamp;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.Map;
 
 /** `organize_material` 작업: 입력 준비 → 분석 A → 실행 기록 → 결과 적용. 실패해도 원본과 이전 결과는 남는다. */
 @Component
@@ -23,25 +18,26 @@ class OrganizeMaterial {
     static final String PROMPT_VERSION = "a-2026-11-04";
     private static final String STAGE = "A";
     private static final Logger log = LoggerFactory.getLogger(OrganizeMaterial.class);
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final AnalysisInput input;
     private final ClaudeGateway gateway;
     private final ResultApplier applier;
     private final JobQueue queue;
-    private final JdbcClient db;
+    private final AnalysisRuns runs;
+    private final LinkFetchStep links;
     private final Clock clock;
     private final AnalysisProperties props;
     private final String system = resource("analysis/prompt-v1.txt");
     private final String schema = resource("analysis/schema-v1.json");
 
     OrganizeMaterial(AnalysisInput input, ClaudeGateway gateway, ResultApplier applier, JobQueue queue,
-                     JdbcClient db, Clock clock, AnalysisProperties props) {
+                     AnalysisRuns runs, LinkFetchStep links, Clock clock, AnalysisProperties props) {
         this.input = input;
         this.gateway = gateway;
         this.applier = applier;
         this.queue = queue;
-        this.db = db;
+        this.runs = runs;
+        this.links = links;
         this.clock = clock;
         this.props = props;
     }
@@ -57,6 +53,14 @@ class OrganizeMaterial {
     }
 
     private void organize(JobQueue.Job job, String owner) {
+        try {
+            links.ensureFetched(job);
+        } catch (RuntimeException e) {
+            // 링크 확보 단계의 저장·DB 오류는 그 단계로 알린다.
+            log.error("link fetch failed unexpectedly", e);
+            queue.fail(job, owner, "LINK_FETCH", ClaudeGateway.ErrorClass.PERMANENT.code, "unexpected: " + e.getMessage());
+            return;
+        }
         AnalysisInput.Prepared prepared;
         try {
             var found = input.prepare(job.materialId());
@@ -76,7 +80,7 @@ class OrganizeMaterial {
         try {
             extraction = gateway.extract(request);
         } catch (ClaudeGateway.GatewayException e) {
-            record(job, prepared, startedAt, e.partial, e.errorClass.outcome);
+            runs.record(job, STAGE, call(prepared, e.partial), startedAt, e.errorClass.outcome, null);
             fail(job, owner, e.errorClass, e.getMessage());
             return;
         }
@@ -84,11 +88,12 @@ class OrganizeMaterial {
         try {
             output = OrganizeOutput.parse(extraction.json());
         } catch (OrganizeOutput.Invalid e) {
-            record(job, prepared, startedAt, extraction, ClaudeGateway.ErrorClass.SCHEMA_VIOLATION.outcome);
+            runs.record(job, STAGE, call(prepared, extraction), startedAt,
+                    ClaudeGateway.ErrorClass.SCHEMA_VIOLATION.outcome, null);
             fail(job, owner, ClaudeGateway.ErrorClass.SCHEMA_VIOLATION, e.getMessage());
             return;
         }
-        record(job, prepared, startedAt, extraction, "ok");
+        runs.record(job, STAGE, call(prepared, extraction), startedAt, "ok", null);
         var applied = applier.apply(job, owner, output);
         log.info("analysis A finished: {}", applied);
     }
@@ -114,33 +119,9 @@ class OrganizeMaterial {
         }
     }
 
-    /** 모델 호출마다 분석 실행 기록 한 행 */
-    private void record(JobQueue.Job job, AnalysisInput.Prepared prepared, Instant startedAt,
-                        ClaudeGateway.Extraction usage, String outcome) {
-        db.sql("""
-                        insert into analysis_runs (job_id, attempt, stage, model, prompt_version, schema_version,
-                                                   input_transform, input_tokens, output_tokens, cost_usd, latency_ms,
-                                                   outcome, canned_response, started_at)
-                        values (:job, :attempt, :stage, :model, :prompt, :schema, cast(:transform as jsonb), :in, :out,
-                                :cost, :latency, :outcome, :canned, :started)
-                        """)
-                .param("job", job.id()).param("attempt", job.attempts()).param("stage", STAGE)
-                .param("model", props.model()).param("prompt", PROMPT_VERSION)
-                .param("schema", OrganizeOutput.SCHEMA_VERSION).param("transform", json(prepared.transform()))
-                .param("in", usage == null ? null : usage.inputTokens())
-                .param("out", usage == null ? null : usage.outputTokens())
-                .param("cost", usage == null ? null : usage.costUsd())
-                .param("latency", Duration.between(startedAt, clock.instant()).toMillis())
-                .param("outcome", outcome).param("canned", usage != null && usage.canned())
-                .param("started", Timestamp.from(startedAt)).update();
-    }
-
-    private static String json(Map<String, Object> value) {
-        try {
-            return JSON.writeValueAsString(value);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+    private AnalysisRuns.ModelCall call(AnalysisInput.Prepared prepared, ClaudeGateway.Extraction usage) {
+        return new AnalysisRuns.ModelCall(props.model(), PROMPT_VERSION, OrganizeOutput.SCHEMA_VERSION,
+                prepared.transform(), usage);
     }
 
     private static String resource(String path) {

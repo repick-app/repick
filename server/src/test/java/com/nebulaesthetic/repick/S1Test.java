@@ -42,6 +42,9 @@ public abstract class S1Test {
     /** 계정당 보관 상한. 테스트에서 넘기기 쉽게 작게 둔다. */
     protected static final int ACCOUNT_QUOTA_BYTES = 64 * 1024;
 
+    /** 링크 페이지 크기 상한 */
+    protected static final int LINK_MAX_PAGE_BYTES = 50 * 1024;
+
     /** 원본 파일 크기 상한 */
     protected static final int MAX_ORIGINAL_BYTES = 40 * 1024;
 
@@ -64,6 +67,10 @@ public abstract class S1Test {
         registry.add("repick.storage.max-original-size", () -> MAX_ORIGINAL_BYTES + "B");
         // 작업 스레드를 띄우지 않고 테스트가 runAllPendingJobs()로 직접 돌린다.
         registry.add("repick.analysis.threads", () -> "0");
+        // S1 링크 스텁은 이 컴퓨터(루프백)에서 뜬다. 운영 기본값은 사설·루프백 주소를 막는다.
+        registry.add("repick.link.allow-private-addresses", () -> "true");
+        registry.add("repick.link.timeout", () -> "1s");
+        registry.add("repick.link.max-page-bytes", () -> LINK_MAX_PAGE_BYTES + "B");
     }
 
     @LocalServerPort
