@@ -4,6 +4,8 @@ import {
   UIImagePickerPreferredAssetRepresentationMode,
   launchImageLibraryAsync,
 } from 'expo-image-picker';
+import { requestPermissionsAsync } from 'expo-media-library';
+import { Platform } from 'react-native';
 import { captureInfo } from './core/exif';
 import { EXTENSIONS, type NewMaterial } from './core/store';
 
@@ -21,7 +23,9 @@ const BY_EXTENSION: Record<string, string> = {
   jpeg: 'image/jpeg',
 };
 
-export function toPicked(asset: Pick<ImagePickerAsset, 'uri' | 'mimeType' | 'fileSize' | 'exif' | 'fileName'>) {
+export function toPicked(
+  asset: Pick<ImagePickerAsset, 'uri' | 'mimeType' | 'exif'> & Partial<Pick<ImagePickerAsset, 'fileSize' | 'fileName'>>,
+) {
   const extension = (asset.fileName ?? asset.uri).split('.').pop()?.toLowerCase() ?? '';
   const file = new File(asset.uri);
   return {
@@ -46,6 +50,8 @@ export const lastPicked = () => picked;
 
 /** 사진첩에서 여러 장을 고른다. 동영상은 고르지 못하게 하고, 원본 표현(HEIC 등)을 그대로 받는다. */
 export async function pickPhotos(): Promise<boolean> {
+  // Android는 ACCESS_MEDIA_LOCATION을 받아야 가져온 사진의 GPS EXIF가 지워지지 않는다. 거절해도 사진은 고를 수 있다.
+  if (Platform.OS === 'android') await requestPermissionsAsync(false, ['photo']).catch(() => undefined);
   const result = await launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsMultipleSelection: true,

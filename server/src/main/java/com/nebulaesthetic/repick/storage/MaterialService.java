@@ -52,7 +52,7 @@ public class MaterialService {
     /** 업로드 입력. 종류에 따라 text, url(+memo), file(+촬영 정보) 중 하나를 쓴다. */
     public record NewMaterial(UUID id, String kind, String inputPath, Instant savedAt,
                               String text, String url, String memo, byte[] file, byte[] preview,
-                              Instant capturedAt, Double captureLat, Double captureLng, boolean locationEnabled) {
+                              Instant capturedAt, Double captureLat, Double captureLng, Boolean locationEnabled) {
     }
 
     /** 분석 전이라 처리 상태는 아직 ‘정리 중’ 하나다. */
@@ -127,7 +127,7 @@ public class MaterialService {
                             .param("memo", in.memo()).param("savedAt", Timestamp.from(in.savedAt()))
                             .param("capturedAt", in.capturedAt() == null ? null : Timestamp.from(in.capturedAt()))
                             .param("lat", in.captureLat()).param("lng", in.captureLng())
-                            .param("locationEnabled", in.locationEnabled())
+                            .param("locationEnabled", Boolean.TRUE.equals(in.locationEnabled()))
                             .param("now", Timestamp.from(clock.instant()))
                             .update();
                     return true;
@@ -156,7 +156,13 @@ public class MaterialService {
                 || !INPUT_PATHS.getOrDefault(in.kind(), Set.of()).contains(in.inputPath())) {
             throw invalid;
         }
-        if (in.locationEnabled() && (in.captureLat() == null || in.captureLng() == null)) throw invalid;
+        var hasCaptureInfo = in.capturedAt() != null || in.captureLat() != null || in.captureLng() != null
+                || in.locationEnabled() != null;
+        // 촬영 시각·위치는 사진에만 있다.
+        if (!"image".equals(in.kind()) && hasCaptureInfo) throw invalid;
+        if (Boolean.TRUE.equals(in.locationEnabled()) && (in.captureLat() == null || in.captureLng() == null)) {
+            throw invalid;
+        }
         return switch (in.kind()) {
             case "text" -> {
                 if (in.text() == null || in.text().isBlank()) throw invalid;

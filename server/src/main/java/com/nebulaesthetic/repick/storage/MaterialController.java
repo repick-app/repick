@@ -51,7 +51,7 @@ class MaterialController {
                         @RequestParam(required = false) String locationEnabled) throws IOException {
         materials.upload(account, new MaterialService.NewMaterial(id, kind, inputPath, parse(savedAt), text, url,
                 blankToNull(memo), bytes(file), bytes(preview), parse(capturedAt), number(captureLat),
-                number(captureLng), "true".equals(locationEnabled)));
+                number(captureLng), locationEnabled == null ? null : "true".equals(locationEnabled)));
         return new UploadResult(id, "server_saved");
     }
 
@@ -66,8 +66,9 @@ class MaterialController {
     }
 
     private static ResponseEntity<byte[]> body(MaterialService.Download d) {
+        // 사진이면서 HTML로도 읽히는 파일을 브라우저가 문서로 해석하지 않게 한다.
         return ResponseEntity.ok().contentType(MediaType.parseMediaType(d.contentType()))
-                .cacheControl(CacheControl.noStore()).body(d.bytes());
+                .cacheControl(CacheControl.noStore()).header("X-Content-Type-Options", "nosniff").body(d.bytes());
     }
 
     record Limits(long maxOriginalBytes) {

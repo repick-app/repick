@@ -686,13 +686,11 @@ export function createStore({
           snapshot,
           m.hasThumbnail ? serverImage(id, 'thumbnail', session.token) : undefined,
         );
-        // 화면이 그리지 못할 수 있는 원본(HEIC 등)은 썸네일로 보여 준다.
-        const showOriginal = SERVER_READS.has(m.contentType ?? '') || !m.hasThumbnail;
+        // 상세도 업로드 때 만든 썸네일을 쓴다. 썸네일이 없을 때만 원본을 받는다(원본은 사진첩 저장에 쓴다).
         return {
           source: 'server',
           snapshot,
-          image:
-            m.kind === 'image' ? serverImage(id, showOriginal ? 'original' : 'thumbnail', session.token) : undefined,
+          image: m.kind === 'image' ? serverImage(id, m.hasThumbnail ? 'thumbnail' : 'original', session.token) : undefined,
         };
       }
       const [recent] = await sql.getAllAsync<{ snapshot: string }>(
