@@ -31,7 +31,7 @@ public class MaterialService {
         this.clock = clock;
     }
 
-    public record NewText(UUID id, String inputPath, Instant savedAt, String text) {
+    public record NewText(UUID id, String kind, String inputPath, Instant savedAt, String text) {
     }
 
     /** 분석 전이라 처리 상태는 아직 ‘정리 중’ 하나다. */
@@ -46,7 +46,8 @@ public class MaterialService {
      * 다른 계정의 같은 ID는 거절한다.
      */
     public void uploadText(CurrentAccount account, NewText in) {
-        if (in.id() == null || in.savedAt() == null || !"text_input".equals(in.inputPath())
+        // 사진·링크 입력은 #47에서 받는다.
+        if (!"text".equals(in.kind()) || in.savedAt() == null || !"text_input".equals(in.inputPath())
                 || in.text() == null || in.text().isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
         }
@@ -56,6 +57,7 @@ public class MaterialService {
         originals.write(key, bytes);
         boolean inserted;
         try {
+            // 자료 기록과 원본 키 확정을 한 트랜잭션으로 커밋한다(분석 작업 등록도 여기에 붙는다).
             inserted = Boolean.TRUE.equals(tx.execute(status -> db.sql("""
                             insert into materials (id, account_id, kind, input_path, original_key, content_type,
                                                    byte_size, text_body, saved_at, server_saved_at)

@@ -47,6 +47,7 @@ function nodeSql(db = new DatabaseSync(':memory:')): Sql & { db: DatabaseSync } 
 function fakeServer() {
   const saved = new Map<string, { accountId: string; text: string; savedAt: string }>();
   const calls: string[] = [];
+  const rejected = new Set<string>();
   let online = true;
   const fetch = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
@@ -57,6 +58,7 @@ function fakeServer() {
     const id = url.pathname.match(/^\/api\/materials\/(.+)$/)?.[1];
     if (id && req.method === 'PUT') {
       calls.push(id);
+      if (rejected.has(id)) return json(409, { error: 'material_id_taken' });
       const form = (await req.formData()) as unknown as { get(name: string): unknown };
       saved.set(id, { accountId, text: String(form.get('text')), savedAt: String(form.get('savedAt')) });
       return json(200, { id, transferState: 'server_saved' });
@@ -75,6 +77,7 @@ function fakeServer() {
     saved,
     calls,
     setOnline: (value: boolean) => (online = value),
+    reject: (id: string) => rejected.add(id),
   };
 }
 
@@ -163,12 +166,12 @@ test('reading text uses the device copy before it is sent and the server after',
   server.setOnline(false);
   await store.init();
   const { id } = await store.saveText('원본 글');
-  expect(await store.text(id)).toBe('원본 글');
+  expect(await store.readOriginalText(id)).toBe('원본 글');
 
   server.setOnline(true);
   await store.sendPending();
 
-  expect(await store.text(id)).toBe('원본 글');
+  expect(await store.readOriginalText(id)).toBe('원본 글');
 });
 
 test('startup removes files without rows, marks rows without files as lost, and resumes interrupted sends', async () => {
@@ -207,4 +210,19 @@ test('only the current account sees and sends its pending materials', async () =
   server.setOnline(true);
   await b.store.sendPending();
   expect(server.calls).toEqual([]);
+});
+
+test('a material the server rejects does not hold back the ones saved after it', async () => {
+  const { store, server } = setup();
+  server.setOnline(false);
+  await store.init();
+  const rejected = await store.saveText('거절될 메모');
+  const next = await store.saveText('다음 메모');
+  server.reject(rejected.id);
+  server.setOnline(true);
+
+  await store.sendPending();
+
+  expect(server.saved.has(next.id)).toBe(true);
+  expect(await store.pending()).toMatchObject([{ id: rejected.id, transferState: 'device_saved' }]);
 });

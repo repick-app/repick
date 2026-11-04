@@ -47,6 +47,7 @@ type Row = {
   id: string;
   kind: 'text';
   saved_at: string;
+  original_path: string;
   transfer_state: TransferState;
   original_lost: number;
 };
@@ -76,23 +77,27 @@ export function createStore({
   let sending: Promise<void> | null = null;
   let sendAgain = false;
 
+  const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });
+  const setTransferState = (id: string, state: TransferState) =>
+    sql.runAsync(`update materials set transfer_state = ? where id = ?`, [state, id]);
+
   async function sendOnce() {
     const session = await auth.current();
     if (!session) return;
-    const rows = await sql.getAllAsync<Row & { input_path: string }>(
+    const rows = await sql.getAllAsync<Row>(
       `select * from materials where account_id = ? and transfer_state = 'device_saved' and original_lost = 0
        order by saved_at`,
       [session.accountId],
     );
     for (const row of rows) {
-      await sql.runAsync(`update materials set transfer_state = 'sending' where id = ?`, [row.id]);
+      await setTransferState(row.id, 'sending');
       notify();
-      let ok = false;
+      let result: 'saved' | 'rejected' | 'offline';
       try {
-        const text = await files.read(original(row.id));
+        const text = await files.read(row.original_path);
         const { data } = await api.PUT('/api/materials/{id}', {
           params: { path: { id: row.id } },
-          headers: { Authorization: `Bearer ${session.token}` },
+          headers: authHeader(session.token),
           body: { kind: 'text', inputPath: 'text_input', savedAt: row.saved_at, text },
           bodySerializer: (body) => {
             const form = new FormData();
@@ -100,19 +105,21 @@ export function createStore({
             return form;
           },
         });
-        ok = data?.transferState === 'server_saved';
+        result = data?.transferState === 'server_saved' ? 'saved' : 'rejected';
       } catch {
         // 네트워크 오류: 기기에 남겨 두고 다음 기회에 같은 자료 ID로 다시 보낸다.
+        result = 'offline';
       }
-      if (ok) {
-        await sql.runAsync(`update materials set transfer_state = 'server_saved' where id = ?`, [row.id]);
-        await files.remove(original(row.id));
+      if (result === 'saved') {
+        await setTransferState(row.id, 'server_saved');
+        await files.remove(row.original_path);
       } else {
         // shortcut: 실패 사유를 나누지 않는다. 대기 사유와 재전송 시점은 오프라인 저장 티켓(#46)에서 붙인다.
-        await sql.runAsync(`update materials set transfer_state = 'device_saved' where id = ?`, [row.id]);
+        await setTransferState(row.id, 'device_saved');
       }
       notify();
-      if (!ok) return;
+      // 거절된 자료 하나가 뒤 자료를 막지 않게, 연결이 끊긴 경우에만 멈춘다.
+      if (result === 'offline') return;
     }
   }
 
@@ -126,6 +133,8 @@ export function createStore({
           kind text not null,
           input_path text not null,
           saved_at text not null,
+          location_enabled integer not null default 0,
+          original_path text not null,
           transfer_state text not null,
           original_lost integer not null default 0
         );
@@ -133,15 +142,18 @@ export function createStore({
       // 보내는 도중 앱이 꺼졌으면 다시 보낼 대상으로 돌린다.
       await sql.runAsync(`update materials set transfer_state = 'device_saved' where transfer_state = 'sending'`, []);
       for (const name of await files.list(TMP)) await files.remove(`${TMP}/${name}`);
-      const unsent = new Set(
+      const unsent = new Map(
         (
-          await sql.getAllAsync<{ id: string }>(`select id from materials where transfer_state <> 'server_saved'`, [])
-        ).map((row) => row.id),
+          await sql.getAllAsync<{ id: string; original_path: string }>(
+            `select id, original_path from materials where transfer_state <> 'server_saved'`,
+            [],
+          )
+        ).map((row) => [row.original_path, row.id] as const),
       );
-      const onDisk = new Set(await files.list(ORIGINALS));
-      for (const name of onDisk) if (!unsent.has(name)) await files.remove(original(name));
-      for (const id of unsent) {
-        if (!onDisk.has(id)) await sql.runAsync(`update materials set original_lost = 1 where id = ?`, [id]);
+      const onDisk = new Set((await files.list(ORIGINALS)).map((name) => `${ORIGINALS}/${name}`));
+      for (const path of onDisk) if (!unsent.has(path)) await files.remove(path);
+      for (const [path, id] of unsent) {
+        if (!onDisk.has(path)) await sql.runAsync(`update materials set original_lost = 1 where id = ?`, [id]);
       }
     },
 
@@ -157,9 +169,9 @@ export function createStore({
         await files.write(`${TMP}/${id}`, text);
         await files.move(`${TMP}/${id}`, original(id));
         await sql.runAsync(
-          `insert into materials (id, account_id, kind, input_path, saved_at, transfer_state)
-           values (?, ?, 'text', 'text_input', ?, 'device_saved')`,
-          [id, session.accountId, now().toISOString()],
+          `insert into materials (id, account_id, kind, input_path, saved_at, original_path, transfer_state)
+           values (?, ?, 'text', 'text_input', ?, ?, 'device_saved')`,
+          [id, session.accountId, now().toISOString(), original(id)],
         );
       } catch (e) {
         await files.remove(`${TMP}/${id}`).catch(() => {});
@@ -186,7 +198,8 @@ export function createStore({
           savedAt: row.saved_at,
           transferState: row.transfer_state,
           originalLost: row.original_lost === 1,
-          preview: row.original_lost === 1 ? '' : (await files.read(original(row.id))).slice(0, 200),
+          // 보내는 도중 서버 보관이 확인돼 사본이 지워졌을 수 있다.
+          preview: row.original_lost === 1 ? '' : (await files.read(row.original_path).catch(() => '')).slice(0, 200),
         })),
       );
     },
@@ -210,23 +223,25 @@ export function createStore({
       const session = await auth.current();
       if (!session) return [];
       const { data } = await api.GET('/api/materials', {
-        headers: { Authorization: `Bearer ${session.token}` },
+        headers: authHeader(session.token),
       });
-      return data?.materials ?? [];
+      if (!data) throw new Error('material list unavailable');
+      return data.materials;
     },
 
     /** 자료 원본 글. 아직 기기에만 있으면 기기 사본을, 아니면 서버를 읽는다. */
-    async text(id: string): Promise<string | null> {
-      const local = await sql.getAllAsync<Row>(
-        `select * from materials where id = ? and transfer_state <> 'server_saved' and original_lost = 0`,
-        [id],
-      );
-      if (local.length) return files.read(original(id));
+    async readOriginalText(id: string): Promise<string | null> {
       const session = await auth.current();
       if (!session) return null;
+      const [local] = await sql.getAllAsync<Row>(
+        `select * from materials
+         where id = ? and account_id = ? and transfer_state <> 'server_saved' and original_lost = 0`,
+        [id, session.accountId],
+      );
+      if (local) return files.read(local.original_path);
       const { data } = await api.GET('/api/materials/{id}', {
         params: { path: { id } },
-        headers: { Authorization: `Bearer ${session.token}` },
+        headers: authHeader(session.token),
       });
       return data?.text ?? null;
     },

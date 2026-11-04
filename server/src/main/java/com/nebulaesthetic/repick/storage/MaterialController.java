@@ -31,12 +31,11 @@ class MaterialController {
 
     @PutMapping("/api/materials/{id}")
     UploadResult upload(CurrentAccount account, @PathVariable UUID id,
-                        @RequestParam String kind, @RequestParam String inputPath,
-                        @RequestParam String savedAt, @RequestParam(required = false) String text) {
-        if (!kind.equals("text")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
-        }
-        materials.uploadText(account, new MaterialService.NewText(id, inputPath, parse(savedAt), text));
+                        @RequestParam(required = false) String kind,
+                        @RequestParam(required = false) String inputPath,
+                        @RequestParam(required = false) String savedAt,
+                        @RequestParam(required = false) String text) {
+        materials.uploadText(account, new MaterialService.NewText(id, kind, inputPath, parse(savedAt), text));
         return new UploadResult(id, "server_saved");
     }
 
@@ -52,7 +51,7 @@ class MaterialController {
 
     private static Instant parse(String instant) {
         try {
-            return Instant.parse(instant);
+            return instant == null ? null : Instant.parse(instant);
         } catch (DateTimeParseException e) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
         }

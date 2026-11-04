@@ -1,5 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import type { ServerMaterial } from './core/store';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { store } from './core/expo';
 import { colors } from './ui';
@@ -9,8 +10,16 @@ export type Card = { id: string; savedAt: string; preview: string; badge: string
 /** 아직 기기에만 있는 자료와 서버 보관함 자료를 합쳐 최근 저장순으로 돌려준다. */
 export function useMaterials() {
   const [cards, setCards] = useState<Card[]>([]);
+  // 서버 목록을 못 받으면(오프라인 등) 마지막으로 받은 목록을 그대로 보여 준다.
+  const lastServerList = useRef<ServerMaterial[]>([]);
   const refresh = useCallback(async () => {
-    const [pending, server] = await Promise.all([store.pending(), store.serverList().catch(() => [])]);
+    const [pending, server] = await Promise.all([
+      store.pending(),
+      store.serverList().then(
+        (list) => (lastServerList.current = list),
+        () => lastServerList.current,
+      ),
+    ]);
     const onServer = new Set(server.map((m) => m.id));
     setCards(
       [
@@ -20,7 +29,7 @@ export function useMaterials() {
             id: m.id,
             savedAt: m.savedAt,
             preview: m.preview,
-            badge: m.originalLost ? '원본 손실' : '보내는 중',
+            badge: m.originalLost ? '원본 손실' : m.transferState === 'sending' ? '보내는 중' : '기기에 저장됨',
           })),
         ...server.map((m) => ({ id: m.id, savedAt: m.savedAt, preview: m.preview ?? '', badge: '저장됨 · 정리 중' })),
       ].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt)),

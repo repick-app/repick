@@ -10,7 +10,7 @@ export default function MaterialDetail() {
   const [text, setText] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
-    store.text(id).then(setText, () => setText(null));
+    store.readOriginalText(id).then(setText, () => setText(null));
   }, [id]);
 
   return (

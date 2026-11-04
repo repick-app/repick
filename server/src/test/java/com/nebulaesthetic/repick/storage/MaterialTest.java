@@ -112,6 +112,32 @@ class MaterialTest extends S1Test {
     }
 
     @Test
+    void failedCommitLeavesNoOriginalBehind() throws IOException {
+        var token = login();
+        var id = UUID.randomUUID();
+
+        // PostgreSQL text는 NUL 문자를 거절하므로 원본을 쓴 뒤 커밋이 실패한다.
+        var res = upload(token, id, "2026-11-03T01:00:00Z", "a\u0000b");
+
+        assertThat(res.getStatusCode().is5xxServerError()).isTrue();
+        assertThat(storedOriginals(token)).isZero();
+        assertThat(list(token)).isEmpty();
+    }
+
+    @Test
+    void missingFieldIsRejectedWithContractError() {
+        var form = new LinkedMultiValueMap<String, Object>();
+        form.add("kind", "text");
+        var res = http.put().uri("/api/materials/{id}", UUID.randomUUID())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + login())
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(form).retrieve().toEntity(Map.class);
+
+        assertThat(res.getStatusCode().value()).isEqualTo(400);
+        assertThat(res.getBody()).containsEntry("error", "material_invalid");
+    }
+
+    @Test
     void blankTextIsRejected() {
         var res = upload(login(), UUID.randomUUID(), "2026-11-03T01:00:00Z", "  ");
 

@@ -9,6 +9,7 @@ export default function SaveText() {
   const [text, setText] = useState('');
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const cannotSave = busy || !text.trim();
 
   async function save() {
     setBusy(true);
@@ -34,12 +35,12 @@ export default function SaveText() {
           <Text style={styles.title}>텍스트 메모</Text>
           <Pressable
             onPress={save}
-            disabled={busy || !text.trim()}
+            disabled={cannotSave}
             accessibilityRole="button"
-            accessibilityState={{ disabled: busy || !text.trim() }}
+            accessibilityState={{ disabled: cannotSave }}
             hitSlop={8}
           >
-            <Text style={[styles.link, (busy || !text.trim()) && styles.disabled]}>저장</Text>
+            <Text style={[styles.link, cannotSave && styles.disabled]}>저장</Text>
           </Pressable>
         </View>
         <TextInput
