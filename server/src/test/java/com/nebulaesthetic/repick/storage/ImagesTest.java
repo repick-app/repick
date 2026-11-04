@@ -72,6 +72,13 @@ class ImagesTest {
         // IHDR의 가로·세로(16~23바이트)를 50000×50000으로 바꾼다. 파일은 작지만 그대로 풀면 수 GB다.
         var huge = java.nio.ByteBuffer.wrap(bytes);
         huge.putInt(16, 50_000).putInt(20, 50_000);
+        // 체크섬도 맞춰야 크기 검사까지 간다(IHDR 종류+데이터 = 12~28바이트, CRC = 29~32바이트).
+        var crc = new java.util.zip.CRC32();
+        crc.update(bytes, 12, 17);
+        huge.putInt(29, (int) crc.getValue());
+        var reader = ImageIO.getImageReadersByFormatName("png").next();
+        reader.setInput(ImageIO.createImageInputStream(new ByteArrayInputStream(bytes)));
+        assertThat(reader.getWidth(0)).as("헤더가 유효해 크기를 읽을 수 있다").isEqualTo(50_000);
 
         assertThat(Images.thumbnail(bytes)).isEmpty();
     }

@@ -23,7 +23,7 @@ export interface Files {
   uri(path: string): string;
   /** 업로드 폼에 넣을 파일 값(RN은 `{ uri, name, type }`) */
   formPart(path: string, name: string, type: string): Promise<unknown>;
-  /** 긴 변 480px JPEG 미리보기의 업로드 폼 값. 서버가 못 읽는 원본(HEIC 등)의 썸네일 재료다. */
+  /** 가로 480px JPEG 미리보기의 업로드 폼 값(서버가 긴 변 480px로 다시 줄인다). 서버가 못 읽는 원본(HEIC 등)의 썸네일 재료다. */
   jpegPreview(path: string): Promise<unknown>;
   download(url: string, headers: Record<string, string>, to: string): Promise<void>;
   /** 기기에 남은 공간(바이트) */
