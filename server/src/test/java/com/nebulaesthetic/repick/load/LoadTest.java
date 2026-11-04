@@ -24,6 +24,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -180,7 +181,7 @@ class LoadTest {
         }
         // 새 요청을 멈추고 남은 작업을 비운다(최대 2분).
         var drainUntil = Instant.now().plusSeconds(120);
-        while (pending(account) > 0 && Instant.now().isBefore(drainUntil)) sleep(100);
+        while (pending(account) > 0 && workerError.get() == null && Instant.now().isBefore(drainUntil)) sleep(100);
         var elapsed = Duration.between(startedAt, Instant.now());
         stop.set(true);
         for (var t : threads) t.join();
@@ -221,7 +222,7 @@ class LoadTest {
                                max(ms) as max
                         from (select extract(epoch from finished_at - created_at) * 1000 as ms
                               from jobs where account_id = :a and status = 'succeeded' and created_at >= :started) x
-                        """).param("a", account).param("started", java.sql.Timestamp.from(startedAt))
+                        """).param("a", account).param("started", Timestamp.from(startedAt))
                 .query().singleRow();
         return new Result(scenario, requests, jobs, succeeded, (jobs - succeeded) + withoutJob, duplicateCalls,
                 duplicateApplies, notCanned, succeeded / (elapsed.toMillis() / 1000.0),
