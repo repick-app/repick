@@ -76,6 +76,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/materials/delete-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 자료 삭제 미리보기. 찾은 자료 수와 영향(대표 정보가 바뀌는 대상, 마지막 자료가 되는 대상)을 돌려준다. 다른 계정·이미 지운 자료는 세지 않는다. */
+        post: operations["previewMaterialDeletion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 자료 삭제(한 건·여러 건). 한 트랜잭션에서 자료·항목·정보값·연결·후보를 지우고 대기 작업을 취소한다. 전부 지우거나 아무것도 지우지 않는다. 원본 파일은 커밋 뒤 지운다. 휴지통·되돌리기는 없다. 마지막 자료를 잃은 대상은 ‘연결된 자료 없음’으로 남는다. 다른 계정·이미 지운 자료는 건너뛴다(다시 보내도 성공한다). */
+        post: operations["deleteMaterials"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materials/{id}/organize": {
         parameters: {
             query?: never;
@@ -885,6 +919,23 @@ export interface components {
         MaterialList: {
             materials: components["schemas"]["MaterialSummary"][];
         };
+        MaterialIds: {
+            ids: string[];
+        };
+        /** @description 삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름), last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다). 묶음·공유·보완 단서는 해당 티켓이 종류를 더한다. */
+        DeletionImpact: {
+            /** @enum {string} */
+            kind: "target_info" | "last_material";
+            /** Format: uuid */
+            id?: string;
+            name?: string | null;
+            fields: string[];
+        };
+        DeletionPreview: {
+            /** @description 이 계정에서 찾은 자료 수 */
+            count: number;
+            impacts: components["schemas"]["DeletionImpact"][];
+        };
         /**
          * @description 일치한 필드
          * @enum {string}
@@ -1233,6 +1284,72 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    previewMaterialDeletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialIds"];
+            };
+        };
+        responses: {
+            /** @description 영향 요약. 영향이 없으면 `impacts`가 비어 있다. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionPreview"];
+                };
+            };
+            /** @description ID가 없거나 200개를 넘는다(`material_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteMaterials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialIds"];
+            };
+        };
+        responses: {
+            /** @description 지웠다. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ID가 없거나 200개를 넘는다(`material_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     reorganizeMaterial: {

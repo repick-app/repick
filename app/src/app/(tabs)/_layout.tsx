@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs, router } from 'expo-router';
-import type { ComponentProps } from 'react';
+import { type ComponentProps, createContext, useContext, useState } from 'react';
 import { type ColorValue, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../../ui';
 
@@ -11,31 +11,40 @@ const tab = (title: string, icon: IconName) => ({
   tabBarIcon: ({ color, size }: { color: ColorValue; size: number }) => <Ionicons name={icon} color={color as string} size={size} />,
 });
 
+// 보관함 선택 모드처럼 화면 아래를 쓰는 동안 ‘+ 저장’을 숨긴다.
+const HideSave = createContext<(hidden: boolean) => void>(() => {});
+export const useHideSave = () => useContext(HideSave);
+
 export default function TabsLayout() {
+  const [saveHidden, setSaveHidden] = useState(false);
   return (
-    <View style={styles.root}>
-      <Tabs
-        screenOptions={{
-          headerShown: false,
-          tabBarActiveTintColor: colors.primary,
-          tabBarInactiveTintColor: colors.muted,
-          sceneStyle: { backgroundColor: colors.background },
-        }}
-      >
-        <Tabs.Screen name="index" options={tab('홈', 'home-outline')} />
-        <Tabs.Screen name="library" options={tab('보관함', 'archive-outline')} />
-        <Tabs.Screen name="collections" options={tab('묶음', 'albums-outline')} />
-        <Tabs.Screen name="targets" options={tab('대상', 'radio-button-on-outline')} />
-      </Tabs>
-      <Pressable
-        style={styles.save}
-        onPress={() => router.push('/save')}
-        accessibilityRole="button"
-        accessibilityLabel="저장"
-      >
-        <Text style={styles.saveText}>+ 저장</Text>
-      </Pressable>
-    </View>
+    <HideSave.Provider value={setSaveHidden}>
+      <View style={styles.root}>
+        <Tabs
+          screenOptions={{
+            headerShown: false,
+            tabBarActiveTintColor: colors.primary,
+            tabBarInactiveTintColor: colors.muted,
+            sceneStyle: { backgroundColor: colors.background },
+          }}
+        >
+          <Tabs.Screen name="index" options={tab('홈', 'home-outline')} />
+          <Tabs.Screen name="library" options={tab('보관함', 'archive-outline')} />
+          <Tabs.Screen name="collections" options={tab('묶음', 'albums-outline')} />
+          <Tabs.Screen name="targets" options={tab('대상', 'radio-button-on-outline')} />
+        </Tabs>
+        {!saveHidden && (
+          <Pressable
+            style={styles.save}
+            onPress={() => router.push('/save')}
+            accessibilityRole="button"
+            accessibilityLabel="저장"
+          >
+            <Text style={styles.saveText}>+ 저장</Text>
+          </Pressable>
+        )}
+      </View>
+    </HideSave.Provider>
   );
 }
 

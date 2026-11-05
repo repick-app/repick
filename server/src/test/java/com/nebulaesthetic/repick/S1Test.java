@@ -3,6 +3,7 @@ package com.nebulaesthetic.repick;
 import com.nebulaesthetic.repick.analysis.AnalysisWorker;
 import com.nebulaesthetic.repick.analysis.ClaudeGateway;
 import com.nebulaesthetic.repick.auth.AuthMailSender;
+import com.nebulaesthetic.repick.storage.MaterialDeletionHook;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -214,6 +215,14 @@ public abstract class S1Test {
             script.add(request -> new Extraction(json, 1200, 300, 0, new java.math.BigDecimal(cost), true));
         }
 
+        /** 모델이 답하는 사이에 일이 일어나게 한다(응답이 오기 전에 자료 삭제 등). */
+        public void thenRespondAfter(Runnable meanwhile, String json) {
+            script.add(request -> {
+                meanwhile.run();
+                return canned(json);
+            });
+        }
+
         public void thenThrow(RuntimeException error) {
             script.add(request -> {
                 throw error;
@@ -261,6 +270,17 @@ public abstract class S1Test {
         }
     }
 
+    /** 자료 삭제에 붙는 모듈 자리. 켜 두면 삭제 트랜잭션 안에서 실패한다(원자성 시험용). */
+    public static class FailingDeletionHook implements MaterialDeletionHook {
+        public volatile boolean fail;
+
+        @Override
+        public void beforeDelete(com.nebulaesthetic.repick.auth.CurrentAccount account,
+                                 java.util.Set<java.util.UUID> materialIds) {
+            if (fail) throw new IllegalStateException("scripted deletion failure");
+        }
+    }
+
     public static class MutableClock extends Clock {
         private Instant now = Instant.parse("2026-11-03T00:00:00Z");
 
@@ -302,6 +322,11 @@ public abstract class S1Test {
         @Primary
         FakeClaudeGateway fakeClaudeGateway() {
             return new FakeClaudeGateway();
+        }
+
+        @Bean
+        FailingDeletionHook failingDeletionHook() {
+            return new FailingDeletionHook();
         }
 
         @Bean

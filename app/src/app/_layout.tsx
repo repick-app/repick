@@ -9,7 +9,7 @@ import { isOnline, session, store } from '../core/expo';
 import type { SessionState } from '../core/session';
 import { colors } from '../ui';
 
-const RESUME_NOTICE_MS = 3000;
+const NOTICE_MS = 3000;
 
 const SignedIn = createContext<() => void>(() => {});
 export const useOnSignedIn = () => useContext(SignedIn);
@@ -39,7 +39,7 @@ function App() {
       .then(setState);
   }, []);
 
-  const [resumeNotice, setResumeNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // 재전송 시점: 앱 시작(로그인 확인 뒤)·포그라운드 복귀·연결 복구. ‘지금 다시 보내기’는 보내지 못한 자료 화면에 있다.
   useEffect(() => {
@@ -55,14 +55,21 @@ function App() {
     const unsubscribe = store.onResume((count) => {
       clearTimeout(timer);
       // 앱 시작·포그라운드·설정 변경에서도 불리므로 ‘연결됐어요’라고 단정하지 않는다.
-      setResumeNotice(`보내지 못한 자료 ${count}개를 다시 보내요.`);
-      timer = setTimeout(() => setResumeNotice(null), RESUME_NOTICE_MS);
+      setNotice(`보내지 못한 자료 ${count}개를 다시 보내요.`);
+      timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    });
+    // 삭제 완료(Figma C7): 짧은 알림만, 되돌리기는 없다. 알림 자리는 하나라 새 알림이 이전 알림을 바꾼다.
+    const unsubscribeDeleted = store.onDeleted((count) => {
+      clearTimeout(timer);
+      setNotice(count === 1 ? '자료를 삭제했어요' : `자료 ${count}개를 삭제했어요`);
+      timer = setTimeout(() => setNotice(null), NOTICE_MS);
     });
     return () => {
       clearTimeout(timer);
       foreground.remove();
       connectivity.remove();
       unsubscribe();
+      unsubscribeDeleted();
     };
   }, [state]);
 
@@ -94,10 +101,10 @@ function App() {
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
       </Stack>
-      {resumeNotice && (
+      {notice && (
         <SafeAreaView style={styles.notice} edges={['top']} pointerEvents="none">
           <Text style={styles.noticeText} accessibilityLiveRegion="polite">
-            {resumeNotice}
+            {notice}
           </Text>
         </SafeAreaView>
       )}

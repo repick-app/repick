@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from '../api/schema';
-import { type Files, type NewMaterial, type Sql, createStore } from './store';
+import { type Files, type NewMaterial, SendingError, type Sql, createStore } from './store';
 
 // S2 경계: 파일 시스템은 메모리 구현, SQLite는 Node 내장 SQLite(22.13 이상), API는 생성된 클라이언트에 가짜 서버를 꽂는다.
 
@@ -86,6 +86,7 @@ function fakeServer() {
   const linkDecisions: { id: string; body: unknown }[] = [];
   const linkReads: string[] = [];
   const deletedTargets: string[] = [];
+  const deleteRequests: string[][] = [];
   let failEdits = false;
   let failShare = false;
   let shareMemo: string | null = '첫 메모';
@@ -214,6 +215,20 @@ function fakeServer() {
     }
     if (url.pathname === '/api/values') {
       return json(200, { values: url.searchParams.get('field') === 'keyword' ? ['제주'] : ['카페', '북카페'] });
+    }
+    if (url.pathname === '/api/materials/delete-preview' || url.pathname === '/api/materials/delete') {
+      const { ids } = (await req.json()) as { ids: string[] };
+      const mine = ids.filter((mid) => saved.get(mid)?.accountId === accountId);
+      if (url.pathname.endsWith('preview')) {
+        return json(200, {
+          count: mine.length,
+          impacts: mine.length ? [{ kind: 'last_material', id: 't1', name: '책방 무사', fields: [] }] : [],
+        });
+      }
+      if (failEdits) return json(500, {});
+      deleteRequests.push(ids);
+      for (const mid of mine) saved.delete(mid);
+      return new Response(null, { status: 204 });
     }
     if (id && req.method === 'PUT') {
       calls.push(id);
@@ -353,6 +368,7 @@ function fakeServer() {
     linkDecisions,
     linkReads,
     deletedTargets,
+    deleteRequests,
     setFailEdits: (value: boolean) => (failEdits = value),
     setFailShare: (value: boolean) => (failShare = value),
     setShareMemo: (value: string | null) => (shareMemo = value),
@@ -1362,4 +1378,72 @@ test('a share page is previewed, created with the preview fingerprint, re-previe
   await expect(store.createShare('t1', selection, 'x')).rejects.toThrow();
   await expect(store.endShare('t1')).rejects.toThrow();
   expect(await store.shareStatus('t1')).toBe('unavailable');
+});
+
+test('deleting server and unsent materials previews both, then removes them everywhere', async () => {
+  const { store, server, sql, files } = setup();
+  await store.init();
+  const sent = await store.save(text('보낸 메모'));
+  await store.sendPending();
+  await store.detail(sent.id);
+  server.setOnline(false);
+  const unsent = await store.save(text('못 보낸 메모'));
+  await store.sendPending();
+  server.setOnline(true);
+  let deletedNotice = 0;
+  store.onDeleted((count) => (deletedNotice = count));
+
+  expect(await store.deletePreview([sent.id, unsent.id])).toEqual({
+    count: 1,
+    unsent: 1,
+    impacts: [{ kind: 'last_material', id: 't1', name: '책방 무사', fields: [] }],
+  });
+  await store.deleteMaterials([sent.id, unsent.id]);
+
+  expect(server.saved.has(sent.id)).toBe(false);
+  expect(await store.pending()).toEqual([]);
+  expect(files.data.has(`originals/${unsent.id}`)).toBe(false);
+  // 지운 자료는 마지막 목록·최근 본 사본에도 남지 않는다(오프라인에서 다시 보이지 않게).
+  server.setOnline(false);
+  expect(await store.serverList()).toEqual([]);
+  expect(sql.db.prepare('select count(*) as n from recent_views').get()).toEqual({ n: 0 });
+  expect(deletedNotice).toBe(2);
+});
+
+test('a failed server delete deletes nothing, and offline only unsent materials can be deleted', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const sent = await store.save(text('보낸 메모'));
+  await store.sendPending();
+  server.setOnline(false);
+  const unsent = await store.save(text('못 보낸 메모'));
+
+  expect(await store.deletePreview([sent.id, unsent.id])).toBe('unavailable');
+  await expect(store.deleteMaterials([sent.id, unsent.id])).rejects.toThrow();
+  expect((await store.pending()).map((m) => m.id)).toEqual([unsent.id]);
+
+  server.setOnline(true);
+  server.setFailEdits(true);
+  await expect(store.deleteMaterials([sent.id, unsent.id])).rejects.toThrow();
+  expect(server.saved.has(sent.id)).toBe(true);
+  expect((await store.pending()).map((m) => m.id)).toEqual([unsent.id]);
+
+  server.setOnline(false);
+  expect(await store.deletePreview([unsent.id])).toEqual({ count: 0, unsent: 1, impacts: [] });
+  await store.deleteMaterials([unsent.id]);
+  expect(await store.pending()).toEqual([]);
+});
+
+test('a material that is being sent cannot be deleted until it arrives', async () => {
+  const { store, server, sql } = setup();
+  server.setOnline(false);
+  await store.init();
+  const { id } = await store.save(text('보내는 중'));
+  sql.db.prepare(`update materials set transfer_state = 'sending' where id = ?`).run(id);
+  server.setOnline(true);
+
+  expect(await store.deletePreview([id])).toBe('sending');
+  await expect(store.deleteMaterials([id])).rejects.toBeInstanceOf(SendingError);
+  expect((await store.pending()).map((m) => m.id)).toEqual([id]);
+  expect(server.deleteRequests).toEqual([]);
 });

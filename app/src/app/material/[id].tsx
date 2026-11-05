@@ -5,6 +5,7 @@ import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInp
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { Detail } from '../../core/store';
+import { useDeleteMaterials } from '../../deletion';
 import { WaitingBudgetBand } from '../../materials';
 import { LinkFailedBanner, OrganizationView, reviewSummaries } from '../../organization';
 import { colors } from '../../ui';
@@ -197,12 +198,15 @@ export default function MaterialDetail() {
     }
   }
 
+  const deletion = useDeleteMaterials(() => router.back());
+
   function more() {
     Alert.alert('', undefined, [
       ...(detail?.source === 'server' ? [{ text: '재분석', onPress: () => void reanalyze() }] : []),
       ...(canSaveToPhotos && detail?.snapshot.kind === 'image'
         ? [{ text: '사진첩에 저장', onPress: () => void saveToPhotos(id) }]
         : []),
+      { text: '삭제', style: 'destructive' as const, onPress: () => void deletion.start([id]) },
       { text: '취소', style: 'cancel' as const },
     ]);
   }
@@ -225,7 +229,7 @@ export default function MaterialDetail() {
           <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
             <Text style={styles.link}>뒤로</Text>
           </Pressable>
-          {(editable || (canSaveToPhotos && detail.snapshot.kind === 'image')) && (
+          {detail && detail.source !== 'unavailable' && (
             <Pressable
               onPress={more}
               accessibilityRole="button"
@@ -355,6 +359,7 @@ export default function MaterialDetail() {
           </>
         )}
       </ScrollView>
+      {deletion.element}
     </SafeAreaView>
   );
 }
