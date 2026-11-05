@@ -1027,7 +1027,7 @@ export interface components {
         MaterialIds: {
             ids: string[];
         };
-        /** @description 삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름), last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다). 묶음·공유·보완 단서는 해당 티켓이 종류를 더한다. */
+        /** @description 삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름, 지울 자료에서 나온 자동 위치가 빠지면 ‘지도 정보’), last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다). 묶음·공유·보완 단서는 해당 티켓이 종류를 더한다. */
         DeletionImpact: {
             /** @enum {string} */
             kind: "target_info" | "last_material";

@@ -83,6 +83,15 @@ public class MapInfos {
     private record Stated(MapInfo info, String state) {
     }
 
+    /** 지울 자료에서 나온 자동 지금 위치가 있는 대상(삭제 미리보기의 ‘지도 정보’ 영향) */
+    public Set<UUID> locationFrom(CurrentAccount account, Set<UUID> materialIds) {
+        return Set.copyOf(db.sql("""
+                        select target_id from map_infos where account_id = :account and origin = 'auto'
+                          and state = 'current' and source_material_id in (:ids)
+                        """)
+                .param("account", account.id()).param("ids", materialIds).query(UUID.class).list());
+    }
+
     /** 계정의 대상 행을 잠근다(같은 대상의 지도 정보 변경끼리 겹치지 않게). 없으면 target_not_found. */
     private void lockTarget(UUID accountId, UUID targetId) {
         db.sql("select id from targets where account_id = :account and id = :id for update")

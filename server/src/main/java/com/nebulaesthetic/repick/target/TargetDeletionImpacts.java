@@ -1,6 +1,7 @@
 package com.nebulaesthetic.repick.target;
 
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.map.MapInfos;
 import com.nebulaesthetic.repick.storage.MaterialDeletionHook;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -20,10 +21,12 @@ class TargetDeletionImpacts implements MaterialDeletionHook {
 
     private final JdbcClient db;
     private final TargetService targets;
+    private final MapInfos maps;
 
-    TargetDeletionImpacts(JdbcClient db, TargetService targets) {
+    TargetDeletionImpacts(JdbcClient db, TargetService targets, MapInfos maps) {
         this.db = db;
         this.targets = targets;
+        this.maps = maps;
     }
 
     // shortcut: 영향받는 대상마다 대상 상세를 다시 읽는다(최대 200개 자료의 대상). 느려지면 값을 한 번에 읽어 나눈다.
@@ -36,6 +39,7 @@ class TargetDeletionImpacts implements MaterialDeletionHook {
                         """)
                 .param("account", account.id()).param("ids", materialIds).query(UUID.class).list();
         var impacts = new ArrayList<Impact>();
+        var locations = maps.locationFrom(account, materialIds);
         for (var id : ids) {
             var t = targets.detail(account, id);
             if (t.materials().stream().allMatch(m -> materialIds.contains(m.id()))) {
@@ -51,7 +55,9 @@ class TargetDeletionImpacts implements MaterialDeletionHook {
             var lost = fields.stream()
                     .filter(e -> e.getValue().values().stream().anyMatch(v -> v.sources().stream()
                             .allMatch(s -> materialIds.contains(s.materialId()))))
-                    .map(Map.Entry::getKey).distinct().toList();
+                    .map(Map.Entry::getKey).distinct().collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+            // 지울 자료에서 나온 자동 위치는 빠진다(MapDeletion).
+            if (locations.contains(id)) lost.add("지도 정보");
             if (!lost.isEmpty()) impacts.add(new Impact("target_info", id, t.name(), lost));
         }
         return impacts;

@@ -290,4 +290,43 @@ class MapTest extends S1Test {
         assertThat(current(target)).containsEntry("url", "https://naver.me/xYz123").containsEntry("origin", "user");
         assertThat(conflicts(target)).isEmpty();
     }
+
+    @Test
+    void deletingTheSourceMaterialDropsItsAutomaticLocationAndConflicts() {
+        save(place("오름결 카페", null), "오름결 카페 " + LINK);
+        var target = onlyTarget();
+        var other = "https://map.naver.com/p/entry/place/7654321";
+        var second = saveSame(target, place("오름결 카페", null), "다른 지도 " + other);
+        var third = saveSame(target, place("오름결 카페", null), "그냥 후기");
+        var first = UUID.fromString((String) current(target).get("sourceMaterialId"));
+        assertThat(conflicts(target)).hasSize(1);
+
+        // 미리보기: 지울 자료에서 나온 지도 정보가 빠진다.
+        var preview = http.post().uri("/api/materials/delete-preview").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(Map.of("ids", List.of(first, second))).retrieve().toEntity(Map.class).getBody();
+        assertThat((List<Map<String, Object>>) preview.get("impacts")).singleElement().satisfies(i -> assertThat(i)
+                .containsEntry("kind", "target_info")
+                .satisfies(m -> assertThat((List<String>) m.get("fields")).contains("지도 정보")));
+
+        http.post().uri("/api/materials/delete").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(Map.of("ids", List.of(first, second))).retrieve().toBodilessEntity();
+
+        // 근거가 사라진 자동 위치·충돌은 빠지고, 남은 자료로는 다시 만들지 않는다(이름만 있는 단서는 다음 정리 때).
+        assertThat(current(target)).isNull();
+        assertThat(conflicts(target)).isEmpty();
+        assertThat(third).isNotNull();
+    }
+
+    @Test
+    void deletingAMaterialKeepsAUserLocation() {
+        var id = save(place("오름결 카페", null), "오름결 카페");
+        var target = onlyTarget();
+        saveSame(target, place("오름결 카페", null), "다른 후기");
+        put(target, Map.of("address", "제주 제주시 애월읍 애월해안로 1"));
+
+        http.post().uri("/api/materials/delete").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(Map.of("ids", List.of(id))).retrieve().toBodilessEntity();
+
+        assertThat(current(target)).containsEntry("origin", "user");
+    }
 }
