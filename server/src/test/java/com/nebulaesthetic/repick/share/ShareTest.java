@@ -205,8 +205,8 @@ class ShareTest extends S1Test {
         assertThat(page.getBody()).contains("나이키 에어 조던 1", "나이키 매장에서 본 조던 1 메모",
                 "다음 달 세일 때 다시 보기", "흰·빨강 배색 요약", "시카고", "AI 추정");
         assertShowsEverything(page.getBody(), content);
-        // 공유자 계정 정보는 없다.
-        assertThat(page.getBody()).doesNotContain(email);
+        // 공유자 계정 정보도, 서버 템플릿 주석도 받는 사람에게 가지 않는다.
+        assertThat(page.getBody()).doesNotContain(email, "<!--");
     }
 
     @Test
