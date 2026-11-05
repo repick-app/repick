@@ -65,6 +65,12 @@ class MaterialController {
         materials.reorganize(account, id);
     }
 
+    @PostMapping("/api/materials/{id}/reanalyze")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void reanalyze(CurrentAccount account, @PathVariable UUID id) {
+        materials.reanalyze(account, id);
+    }
+
     @GetMapping("/api/materials/{id}/original")
     ResponseEntity<byte[]> original(CurrentAccount account, @PathVariable UUID id) {
         return body(materials.original(account, id));

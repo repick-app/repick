@@ -5,7 +5,11 @@ import com.nebulaesthetic.repick.storage.OriginalStore;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +35,26 @@ class AnalysisInput {
     }
 
     record Prepared(List<ClaudeGateway.InputImage> images, String text, Map<String, Object> transform) {
+
+        /**
+         * 입력 지문: AI에 들어간 입력(글과 이미지 바이트)만 해시한다. 모델·프롬프트 버전·회차·AI 문구는 넣지 않는다.
+         * 같은 지문이면 같은 근거라서, 사용자가 결정한 칸에 같은 근거의 제안을 다시 만들지 않는다.
+         * shortcut: 링크 본문은 모델에 보낸 글 전체를 해시한다(설계 Q1은 제목 + 앞부분). 본문 끝만 바뀌어도 새 근거가 된다.
+         * 링크 다시 확보(#59 등)가 생기면 Q1대로 줄인다.
+         */
+        String fingerprint() {
+            try {
+                var sha = MessageDigest.getInstance("SHA-256");
+                sha.update(text.getBytes(StandardCharsets.UTF_8));
+                for (var image : images) {
+                    sha.update((byte) 0);
+                    sha.update(image.bytes());
+                }
+                return HexFormat.of().formatHex(sha.digest());
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
+        }
     }
 
     private record Row(String kind, String textBody, String url, String memo, String contentType, String originalKey,

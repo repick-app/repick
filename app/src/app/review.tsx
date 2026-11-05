@@ -1,0 +1,101 @@
+import { router } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { ReviewList } from '../core/store';
+import { useReview } from '../materials';
+import { colors } from '../ui';
+
+type Entry = ReviewList['materials'][number];
+type Task = Entry['tasks'][number];
+
+const FALLBACK: Record<string, string> = { text: '텍스트 메모', link: '링크', image: '사진' };
+
+const titleOf = (e: Entry) =>
+  (e.material.title ?? e.material.preview ?? '').split('\n')[0] || FALLBACK[e.material.kind];
+
+/** 할 일 한 줄: ‘오름결 카페 · 변경 제안 2’ / ‘자료 · 변경 제안 1’ */
+const describe = (t: Task) =>
+  t.kind === 'processing_failed'
+    ? '정리하다 멈췄어요 · 원본은 저장돼 있어요'
+    : `${t.itemId ? t.itemName || '이름 없는 대상' : '자료'} · 변경 제안 ${t.count}`;
+
+function Section({ title, entries, category }: { title: string; entries: Entry[]; category: Task['category'] }) {
+  if (entries.length === 0) return null;
+  return (
+    <>
+      <Text style={styles.section}>
+        {title} {entries.length}
+      </Text>
+      {entries.map((e) => (
+        <Pressable
+          key={e.material.id}
+          style={styles.card}
+          onPress={() => router.push({ pathname: '/material/[id]', params: { id: e.material.id } })}
+          accessibilityRole="button"
+        >
+          <Text style={styles.title} numberOfLines={2}>
+            {titleOf(e)}
+          </Text>
+          {e.tasks
+            .filter((t) => t.category === category)
+            .map((t, i) => (
+              <Text key={`${t.kind}:${t.itemId ?? ''}:${i}`} style={styles.line}>
+                {describe(t)}
+              </Text>
+            ))}
+          <Text style={category === 'problem' ? styles.problemChip : styles.confirmChip}>
+            {category === 'problem' ? '정리 문제' : '변경 확인 필요'}
+          </Text>
+        </Pressable>
+      ))}
+    </>
+  );
+}
+
+/** 홈 ‘확인할 내용’: 확인 필요(변경 제안)와 처리 문제를 나눠 자료별로 보여 준다. */
+export default function Review() {
+  const review = useReview();
+  const entries = review && review !== 'unavailable' ? review.materials : [];
+  const of = (category: Task['category']) => entries.filter((e) => e.tasks.some((t) => t.category === category));
+  return (
+    <SafeAreaView style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.back}>‹</Text>
+          </Pressable>
+          <Text style={styles.heading}>확인할 내용</Text>
+        </View>
+        {review === null ? (
+          <Text style={styles.empty}>불러오는 중…</Text>
+        ) : review === 'unavailable' ? (
+          <Text style={styles.empty}>연결되면 볼 수 있어요.</Text>
+        ) : entries.length === 0 ? (
+          <Text style={styles.empty}>확인할 내용이 없어요.</Text>
+        ) : (
+          <>
+            <Section title="확인 필요" entries={of('confirm')} category="confirm" />
+            <Section title="처리 문제" entries={of('problem')} category="problem" />
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const chip = { fontSize: 12, fontWeight: '600' as const, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' as const, alignSelf: 'flex-start' as const };
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { padding: 16, gap: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  back: { fontSize: 28, color: colors.text, lineHeight: 30 },
+  heading: { fontSize: 18, fontWeight: '700', color: colors.text },
+  section: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 8 },
+  card: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 6 },
+  title: { fontSize: 16, fontWeight: '600', color: colors.text },
+  line: { fontSize: 13, color: colors.muted },
+  confirmChip: { ...chip, color: colors.text, backgroundColor: colors.notice },
+  problemChip: { ...chip, color: colors.danger, backgroundColor: '#FDE7E7' },
+  empty: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 40 },
+});

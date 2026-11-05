@@ -38,16 +38,27 @@ public class JobQueue {
 
     /** 자료 정리 작업을 등록한다. 호출한 쪽의 트랜잭션(업로드)에 함께 묶인다. */
     public void enqueueOrganize(UUID accountId, UUID materialId) {
+        enqueue(accountId, materialId, "organize_material");
+    }
+
+    /**
+     * 사용자가 요청한 재분석. 정리 작업과 같은 단계로 돌고, 사용자 결정이 있는 칸은 변경 제안으로만 바뀐다.
+     */
+    public void enqueueReanalyze(UUID accountId, UUID materialId) {
+        enqueue(accountId, materialId, "reanalyze_material");
+    }
+
+    private void enqueue(UUID accountId, UUID materialId, String kind) {
         var now = Timestamp.from(clock.instant());
         var jobId = db.sql("""
                         insert into jobs (account_id, kind, material_id, run_after, created_at)
-                        values (:account, 'organize_material', :material, :now, :now)
+                        values (:account, :kind, :material, :now, :now)
                         returning id
                         """)
-                .param("account", accountId).param("material", materialId).param("now", now)
+                .param("account", accountId).param("kind", kind).param("material", materialId).param("now", now)
                 .query(Long.class).single();
         // 요청 로그(requestId)와 작업 로그(jobId)를 이어 준다.
-        log.info("organize job queued: jobId={} materialId={}", jobId, materialId);
+        log.info("{} job queued: jobId={} materialId={}", kind, jobId, materialId);
     }
 
     /** 실행할 수 있는 작업 하나를 가져간다. 임대가 만료된 running 작업도 다시 가져갈 수 있다. */

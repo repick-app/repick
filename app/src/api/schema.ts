@@ -95,6 +95,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/materials/{id}/reanalyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** ‘재분석’(reanalyze_material) — 사용자가 요청한 재분석 작업을 등록한다. 사용자가 고친 칸은 덮지 않고, 새 근거로 다른 값이 오면 변경 제안으로 남는다. */
+        post: operations["reanalyzeMaterial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/{id}/organization": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 정리 정보 수정. 범위(자료 전체 / 항목 하나)의 값을 전부 저장하거나 전부 저장하지 않고, 그 범위의 값만 바꾼다. 바꾼 값은 근거 종류 `user`가 되고, 지운 값은 같은 근거로 되살아나지 않는다. 정리 중·정리 대기에도 고칠 수 있다. */
+        put: operations["editOrganization"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/{id}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 범위(자료 전체 / 항목 하나)의 남은 변경 제안을 ‘지금 값 유지’(keep) 또는 ‘제안 적용’(apply)한다. 유지하면 같은 근거로 다시 묻지 않는다. 응답(proposal_response)과 처리 결과(proposal_result: applied·kept·failed)는 따로 기록한다. */
+        post: operations["decideProposals"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 홈 ‘확인할 내용’. 자료별로 묶은 항목별 할 일이다. `confirm`(확인 필요: 변경 제안)과 `problem`(처리 문제: 정리 실패)을 나누고, 배지 수는 확인 필요가 있는 자료 수만 센다. */
+        get: operations["listReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** ‘+ 추가’ 후보 — 보관함에 이미 있는 값(그 칸에서 많이 쓴 순, 최대 20개) */
+        get: operations["listExistingValues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materials/{id}/original": {
         parameters: {
             query?: never;
@@ -316,7 +407,7 @@ export interface components {
          */
         Processing: "processing" | "problem" | "done" | "waiting_budget";
         /**
-         * @description 근거 종류. `original` 원본에서 읽음, `inferred` AI 추정, `searched` 검색 근거, `user` 사용자.
+         * @description 근거 종류. `original` 원본에서 읽음, `inferred` AI 추정, `searched` 검색 근거, `user` 사용자(내가 고침).
          * @enum {string}
          */
         Basis: "original" | "inferred" | "searched" | "user";
@@ -355,6 +446,63 @@ export interface components {
                 text: string;
                 location: string;
             }[];
+            /** @description 이 항목의 변경 제안·충돌 값 */
+            proposals: components["schemas"]["Proposal"][];
+        };
+        /** @description 현재 적용값과 따로 보여 줄 값. `proposed`는 사용자 결정이 있는 칸에 재분석이 낸 변경 제안, `conflict`는 현재값과 충돌하는 값이다. 적용하기 전까지 현재값은 그대로다. */
+        Proposal: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            field: "descriptive_title" | "summary" | "page_kind" | "source_title" | "source_author" | "source_url" | "target_name" | "identity_unit" | "target_type" | "keyword" | "classification" | "attribute";
+            key: string;
+            value: string;
+            basis: components["schemas"]["Basis"];
+            /** @enum {string} */
+            state: "proposed" | "conflict";
+            evidence: components["schemas"]["Evidence"][];
+        };
+        /** @description 범위의 값 전체. `itemId`가 없으면 자료 전체(설명형 제목·키워드·분류), 있으면 그 항목(이름·분류·속성)이다. 다른 범위의 칸을 보내면 거절한다. 빈 제목·이름과 빈 목록은 값을 지운다. */
+        OrganizationEdit: {
+            itemId?: string | null;
+            descriptiveTitle?: string | null;
+            name?: string | null;
+            keywords?: string[];
+            classifications: {
+                /** @enum {string} */
+                axis: "kind" | "topic" | "region";
+                value: string;
+            }[];
+            attributes?: {
+                name: string;
+                value: string;
+            }[];
+        };
+        ProposalDecision: {
+            /** @description 항목 범위면 항목 ID, 자료 전체면 null */
+            itemId?: string | null;
+            /** @enum {string} */
+            decision: "keep" | "apply";
+        };
+        ReviewTask: {
+            /**
+             * @description `confirm` 확인 필요 / `problem` 처리 문제
+             * @enum {string}
+             */
+            category: "confirm" | "problem";
+            /** @enum {string} */
+            kind: "value_proposal" | "processing_failed";
+            itemId?: string | null;
+            itemName?: string | null;
+            count: number;
+        };
+        ReviewList: {
+            /** @description 확인 필요가 있는 자료 수(처리 문제는 세지 않는다) */
+            badge: number;
+            materials: {
+                material: components["schemas"]["MaterialSummary"];
+                tasks: components["schemas"]["ReviewTask"][];
+            }[];
         };
         /** @description 적용된 정리 내용. 설명형 제목은 확인된 대상 이름이 아니다. */
         Organization: {
@@ -362,10 +510,14 @@ export interface components {
             summary?: components["schemas"]["InfoValue"];
             pageKind?: string;
             keywords: components["schemas"]["InfoValue"][];
+            /** @description 자료 전체 범위 분류(모든 항목에 적용된다) */
+            classifications: components["schemas"]["InfoValue"][];
             sourceTitle?: components["schemas"]["InfoValue"];
             sourceAuthor?: components["schemas"]["InfoValue"];
             sourceUrl?: components["schemas"]["InfoValue"];
             items: components["schemas"]["OrganizedItem"][];
+            /** @description 자료 전체 범위의 변경 제안·충돌 값 */
+            proposals: components["schemas"]["Proposal"][];
         };
         /** @description 정리 문제의 실패 단계(`A` 등)와 오류 분류 */
         Problem: {
@@ -517,7 +669,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing";
+            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found";
             /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
             retryAfterSeconds?: number;
         };
@@ -777,6 +929,194 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    reanalyzeMaterial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 재분석 작업을 등록했다. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 자료다(`material_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 이미 정리 중이다(`material_processing`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    editOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationEdit"];
+            };
+        };
+        responses: {
+            /** @description 저장했다. 저장한 뒤의 자료 상세 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialDetail"];
+                };
+            };
+            /** @description 범위에 맞지 않는 칸이나 빈 값·너무 긴 값이 있다(`organization_invalid`). 아무것도 바뀌지 않았다. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 자료다(`material_not_found`). 그 자료의 항목이 아니다(`item_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    decideProposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalDecision"];
+            };
+        };
+        responses: {
+            /** @description 처리했다. 처리한 뒤의 자료 상세 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialDetail"];
+                };
+            };
+            /** @description decision이 keep·apply가 아니다(`proposal_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 자료다(`material_not_found`). 그 범위에 남은 제안이 없다(`proposal_not_found`, 이미 처리했거나 새 분석이 대신함). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 확인할 내용 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listExistingValues: {
+        parameters: {
+            query: {
+                field: "keyword" | "classification" | "attribute";
+                /** @description 분류는 기준(`kind`·`topic`·`region`), 속성은 속성 이름. 키워드는 비운다. */
+                key?: string;
+                /** @description 입력 중인 글. 이 글을 포함하는 값만 준다. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 값 목록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        values: string[];
+                    };
+                };
+            };
+            /** @description field가 올바르지 않다(`organization_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     downloadOriginal: {

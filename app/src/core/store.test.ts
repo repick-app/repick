@@ -78,6 +78,10 @@ function fakeServer() {
   let listGate: Promise<void> | null = null;
   const organized = new Map<string, unknown>();
   const reorganized: string[] = [];
+  const reanalyzed: string[] = [];
+  const edits: { id: string; body: unknown }[] = [];
+  const decisions: { id: string; body: unknown }[] = [];
+  let failEdits = false;
   const fetch = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
     const url = new URL(req.url);
@@ -89,6 +93,30 @@ function fakeServer() {
     if (reorganize && req.method === 'POST') {
       reorganized.push(reorganize[1]);
       return new Response(null, { status: 202 });
+    }
+    const action = url.pathname.match(/^\/api\/materials\/([^/]+)\/(organization|proposals|reanalyze)$/);
+    if (action?.[2] === 'reanalyze') {
+      reanalyzed.push(action[1]);
+      return new Response(null, { status: 202 });
+    }
+    if (action) {
+      if (failEdits) return json(500, {});
+      (action[2] === 'organization' ? edits : decisions).push({ id: action[1], body: await req.json() });
+      return json(200, { id: action[1] });
+    }
+    if (url.pathname === '/api/review') {
+      return json(200, {
+        badge: 1,
+        materials: [
+          {
+            material: { id: 'm1', kind: 'text', savedAt: '2026-11-05T00:00:00Z', hasThumbnail: false, processing: 'done' },
+            tasks: [{ category: 'confirm', kind: 'value_proposal', itemId: null, itemName: null, count: 1 }],
+          },
+        ],
+      });
+    }
+    if (url.pathname === '/api/values') {
+      return json(200, { values: url.searchParams.get('field') === 'keyword' ? ['제주'] : ['카페', '북카페'] });
     }
     if (id && req.method === 'PUT') {
       calls.push(id);
@@ -220,6 +248,10 @@ function fakeServer() {
     setMaxOriginalBytes: (bytes: number) => (maxOriginalBytes = bytes),
     organize: (id: string, organization: unknown) => organized.set(id, organization),
     reorganized,
+    reanalyzed,
+    edits,
+    decisions,
+    setFailEdits: (value: boolean) => (failEdits = value),
     /** 다음 목록 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
     holdList: () => {
       let release = () => {};
@@ -1039,4 +1071,51 @@ test('narrowing returns condition matches and set-aside materials, and candidate
   server.setOnline(false);
   expect(await store.narrow({ conditions: [] })).toBe('unavailable');
   expect(await store.conditions()).toBeNull();
+});
+
+test('editing organization sends the whole scope, and a failed save throws so the screen keeps the input', async () => {
+  const { store, server } = setup();
+  await store.init();
+  let changed = 0;
+  store.subscribe(() => changed++);
+  const edit = { itemId: 'i1', name: '오름결 카페', classifications: [{ axis: 'kind' as const, value: '카페' }], attributes: [] };
+
+  await store.editOrganization('m1', edit);
+  expect(server.edits).toEqual([{ id: 'm1', body: edit }]);
+  expect(changed).toBeGreaterThan(0);
+
+  server.setFailEdits(true);
+  await expect(store.editOrganization('m1', edit)).rejects.toThrow();
+  server.setFailEdits(false);
+  server.setOnline(false);
+  await expect(store.editOrganization('m1', edit)).rejects.toThrow();
+});
+
+test('proposals are kept or applied per scope, and reanalysis can be requested', async () => {
+  const { store, server } = setup();
+  await store.init();
+
+  await store.decideProposals('m1', null, 'keep');
+  await store.decideProposals('m1', 'i1', 'apply');
+  await store.reanalyze('m1');
+
+  expect(server.decisions).toEqual([
+    { id: 'm1', body: { itemId: null, decision: 'keep' } },
+    { id: 'm1', body: { itemId: 'i1', decision: 'apply' } },
+  ]);
+  expect(server.reanalyzed).toEqual(['m1']);
+  server.setFailEdits(true);
+  await expect(store.decideProposals('m1', null, 'apply')).rejects.toThrow();
+});
+
+test('review lists what to check with the badge, and existing values are suggested; both are empty offline', async () => {
+  const { store, server } = setup();
+  await store.init();
+
+  expect(await store.review()).toMatchObject({ badge: 1, materials: [{ material: { id: 'm1' } }] });
+  expect(await store.existingValues('classification', 'kind', '카')).toEqual(['카페', '북카페']);
+
+  server.setOnline(false);
+  expect(await store.review()).toBe('unavailable');
+  expect(await store.existingValues('keyword', '', '')).toEqual([]);
 });
