@@ -109,14 +109,22 @@ export function OfflineBanner() {
 /** AI 사용 한도로 정리를 기다리는 자료가 있을 때의 띠. 실패가 아니라 자동으로 이어 간다. */
 export function BudgetBanner({ cards }: { cards: Card[] }) {
   if (!cards.some((card) => card.badge === PROCESSING_BADGE.waiting_budget)) return null;
-  return <WaitingBudgetBand />;
+  // 보관함 목록 머리처럼 gap이 없는 곳에서도 띄도록 오프라인 띠와 같은 위 여백을 둔다.
+  return (
+    <View style={styles.bannerSpacing}>
+      <WaitingBudgetBand />
+    </View>
+  );
 }
 
+/** AI 사용 한도로 정리를 기다릴 때의 띠(Figma B7). 실패가 아니므로 할 일은 없다고 알린다. */
 export function WaitingBudgetBand() {
   return (
-    <View style={styles.banner} accessibilityLiveRegion="polite">
-      <Ionicons name="hourglass-outline" size={16} color={colors.text} />
-      <Text style={styles.bannerText}>정리를 잠시 기다리고 있어요. 저장은 그대로이고, 곧 이어서 정리해요.</Text>
+    <View style={styles.waiting} accessibilityLiveRegion="polite">
+      <Text style={styles.waitingTitle}>정리를 잠시 기다리고 있어요</Text>
+      <Text style={styles.waitingBody}>
+        원본은 보관함에 저장됐어요. 정리할 수 있게 되면 순서대로 이어서 정리해요. 따로 할 일은 없어요.
+      </Text>
     </View>
   );
 }
@@ -213,6 +221,10 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   bannerText: { fontSize: 13, color: colors.text, flex: 1 },
+  bannerSpacing: { marginTop: 12 },
+  waiting: { backgroundColor: colors.border, borderRadius: 12, padding: 14, gap: 4 },
+  waitingTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
+  waitingBody: { fontSize: 13, color: colors.text, lineHeight: 19 },
   dimmed: { opacity: 0.45 },
   search: {
     flexDirection: 'row',

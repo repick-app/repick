@@ -254,6 +254,48 @@ class AnalysisTest extends S1Test {
         assertThat(runs(second)).isEmpty(); // 기다리는 동안 새 작업은 모델을 부르지 않는다
     }
 
+    ResponseEntity<Map> putJson(String path, Object body, String as) {
+        return http.put().uri(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + as).body(body).retrieve()
+                .toEntity(Map.class);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void whileWaitingForBudgetTheUserCanAddAMemoAndAClassificationToTheMaterial() {
+        claude.thenFail(ClaudeGateway.ErrorClass.BUDGET_EXHAUSTED);
+        var id = uploadText("카페 메뉴판 사진 메모");
+        runAllPendingJobs();
+        assertThat(detail(id)).containsEntry("processing", "waiting_budget");
+
+        // 자료 자체에 메모를 붙인다(대상 메모가 아니다).
+        var memo = putJson("/api/materials/" + id + "/memo", Map.of("memo", "엄마 생일 선물 후보"), token);
+        assertThat(memo.getStatusCode().value()).isEqualTo(200);
+        assertThat(memo.getBody()).containsEntry("memo", "엄마 생일 선물 후보").containsEntry("processing", "waiting_budget");
+        var classification = new java.util.HashMap<String, Object>();
+        classification.put("itemId", null);
+        classification.put("descriptiveTitle", null);
+        classification.put("keywords", List.of());
+        classification.put("classifications", List.of(Map.of("axis", "topic", "value", "선물")));
+        assertThat(putJson("/api/materials/" + id + "/organization", classification, token).getStatusCode().value())
+                .isEqualTo(200);
+
+        assertThat(detail(id)).containsEntry("processing", "waiting_budget").containsEntry("memo", "엄마 생일 선물 후보");
+        assertThat((List<Map<String, Object>>) organization(id).get("classifications"))
+                .extracting(c -> c.get("key") + "=" + c.get("value") + "/" + c.get("basis"))
+                .containsExactly("topic=선물/user");
+        // 메모는 다시 찾기에 쓰인다.
+        var hits = (List<Map<String, Object>>) get("/api/search?q=" + "생일", token).getBody().get("materials");
+        assertThat(hits).extracting(h -> h.get("id")).contains(id.toString());
+
+        // 예산이 돌아와 정리돼도 직접 더한 메모·분류는 그대로다.
+        clock.advance(Duration.ofDays(31));
+        budget.checkAndResume();
+        runAllPendingJobs();
+        assertThat(detail(id)).containsEntry("processing", "done").containsEntry("memo", "엄마 생일 선물 후보");
+        assertThat((List<Map<String, Object>>) organization(id).get("classifications"))
+                .extracting(c -> c.get("key") + "=" + c.get("value")).containsExactly("topic=선물");
+    }
+
     @Test
     void thePeriodicCheckResumesWaitingJobsInTheOrderTheyWereSaved() {
         claude.thenFail(ClaudeGateway.ErrorClass.BUDGET_EXHAUSTED);

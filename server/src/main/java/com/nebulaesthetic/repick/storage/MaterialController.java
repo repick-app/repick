@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -69,6 +70,16 @@ class MaterialController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     void reanalyze(CurrentAccount account, @PathVariable UUID id) {
         materials.reanalyze(account, id);
+    }
+
+    record Memo(String memo) {
+    }
+
+    /** 자료 메모. 저장한 뒤의 자료 상세를 돌려준다. */
+    @PutMapping("/api/materials/{id}/memo")
+    MaterialService.Detail memo(CurrentAccount account, @PathVariable UUID id,
+                                @RequestBody Memo body) {
+        return materials.saveMemo(account, id, body == null ? null : body.memo());
     }
 
     @GetMapping("/api/materials/{id}/original")

@@ -1,7 +1,7 @@
 import { saveToLibraryAsync, requestPermissionsAsync } from 'expo-media-library';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { Detail } from '../../core/store';
@@ -21,6 +21,99 @@ async function saveToPhotos(id: string) {
       { text: '다시 시도', onPress: () => void saveToPhotos(id) },
     ]);
   }
+}
+
+/**
+ * 자료 메모(자료 자체에 붙인다). onSave가 없으면(최근 본 사본) 읽기만 한다.
+ * 저장에 실패하면 입력을 그대로 두고 다시 저장할 수 있다.
+ */
+function MemoSection({
+  memo,
+  onSave,
+  bare,
+}: {
+  memo?: string;
+  onSave?: (memo: string) => Promise<void>;
+  /** 다른 카드 안에 넣을 때(정리 전 ‘알아낸 내용’ 카드) */
+  bare?: boolean;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [input, setInput] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function save() {
+    if (!onSave) return;
+    setSaving(true);
+    setFailed(false);
+    try {
+      await onSave(input);
+      setEditing(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <View style={bare ? styles.memoBare : styles.memo}>
+      <View style={styles.cardHead}>
+        <Text style={styles.cardLabel}>메모</Text>
+        {onSave && memo && !editing && (
+          <Pressable
+            onPress={() => {
+              setInput(memo);
+              setEditing(true);
+            }}
+            accessibilityRole="button"
+            hitSlop={8}
+          >
+            <Text style={styles.addLink}>수정</Text>
+          </Pressable>
+        )}
+      </View>
+      {editing ? (
+        <>
+          <TextInput
+            style={styles.memoInput}
+            value={input}
+            onChangeText={setInput}
+            multiline
+            autoFocus
+            placeholder="이 자료에 남길 말"
+            accessibilityLabel="자료 메모"
+          />
+          <View style={styles.memoActions}>
+            <Pressable onPress={() => setEditing(false)} disabled={saving} accessibilityRole="button" hitSlop={8}>
+              <Text style={[styles.memoCancel, saving && styles.memoDisabled]}>취소</Text>
+            </Pressable>
+            <Pressable onPress={save} disabled={saving} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.addLink}>저장</Text>
+            </Pressable>
+          </View>
+          {failed && <Text style={styles.memoFailed}>저장하지 못했어요. 입력은 그대로예요. 연결을 확인하고 다시 저장해 주세요.</Text>}
+        </>
+      ) : memo ? (
+        <Text style={styles.memoText} selectable>
+          {memo}
+        </Text>
+      ) : (
+        onSave && (
+          <Pressable
+            onPress={() => {
+              setInput('');
+              setEditing(true);
+            }}
+            accessibilityRole="button"
+            hitSlop={8}
+          >
+            <Text style={styles.addLink}>+ 메모 추가</Text>
+          </Pressable>
+        )
+      )}
+    </View>
+  );
 }
 
 const STAGE: Record<string, string> = { A: '자료 판독' };
@@ -102,6 +195,7 @@ export default function MaterialDetail() {
   }
 
   const editable = detail?.source === 'server';
+  const saveMemo = (memo: string) => store.saveMaterialMemo(id, memo).then(() => setReload((n) => n + 1));
   const review = detail && detail.source !== 'unavailable' && detail.snapshot.organization
     ? reviewSummaries(detail.snapshot.organization)
     : [];
@@ -157,10 +251,10 @@ export default function MaterialDetail() {
               </View>
             )}
             {detail.processing === 'processing' && <Text style={styles.notice}>저장됨 · 정리 중</Text>}
-            {detail.processing === 'waiting_budget' && <WaitingBudgetBand />}
             {detail.image && (
               <Image source={detail.image} style={styles.image} resizeMode="contain" accessibilityLabel="저장한 사진" />
             )}
+            {detail.processing === 'waiting_budget' && <WaitingBudgetBand />}
             {detail.snapshot.organization && (
               <OrganizationView
                 organization={detail.snapshot.organization}
@@ -174,13 +268,27 @@ export default function MaterialDetail() {
               />
             )}
             {editable && !detail.snapshot.organization && (
-              // 정리 전(정리 중·정리 대기)에도 제목·키워드·분류를 직접 적을 수 있다.
-              <Pressable
-                onPress={() => router.push({ pathname: '/edit/[id]', params: { id } })}
-                accessibilityRole="button"
-              >
-                <Text style={styles.link}>✎ 정리 정보 직접 입력</Text>
-              </Pressable>
+              // 정리 전(정리 중·정리 대기)에도 메모(아래)와 분류를 직접 더할 수 있다.
+              <View style={styles.pending}>
+                <View style={styles.cardHead}>
+                  <Text style={styles.cardLabel}>알아낸 내용</Text>
+                  <Text style={styles.pendingBadge}>
+                    {detail.processing === 'waiting_budget' ? '정리 대기' : detail.processing === 'problem' ? '정리 문제' : '정리 중'}
+                  </Text>
+                </View>
+                <Text style={styles.pendingBody}>아직 정리 전이에요. 직접 메모나 분류를 더할 수 있어요.</Text>
+                <MemoSection memo={detail.snapshot.memo} onSave={saveMemo} bare />
+                <Pressable
+                  onPress={() => router.push({ pathname: '/edit/[id]', params: { id } })}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                >
+                  <Text style={styles.addLink}>+ 분류 추가</Text>
+                </Pressable>
+              </View>
+            )}
+            {(detail.snapshot.organization || !editable) && (editable || detail.snapshot.memo) && (
+              <MemoSection memo={detail.snapshot.memo} onSave={editable ? saveMemo : undefined} />
             )}
             {detail.snapshot.kind !== 'image' && <Text style={styles.title}>{detail.snapshot.title}</Text>}
             {detail.snapshot.kind === 'text' && (
@@ -204,12 +312,6 @@ export default function MaterialDetail() {
                 {detail.snapshot.link?.status === 'fetched' && detail.snapshot.link.title && (
                   <Text style={styles.notice}>페이지 제목: {detail.snapshot.link.title}</Text>
                 )}
-                {detail.snapshot.memo && (
-                  <>
-                    <Text style={styles.section}>메모</Text>
-                    <Text style={styles.body}>{detail.snapshot.memo}</Text>
-                  </>
-                )}
               </>
             )}
           </>
@@ -219,7 +321,42 @@ export default function MaterialDetail() {
   );
 }
 
+const card = { backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 6 };
+
 const styles = StyleSheet.create({
+  pending: card,
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  cardLabel: { fontSize: 13, color: colors.muted },
+  pendingBadge: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.text,
+    backgroundColor: colors.border,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: 'hidden',
+    marginRight: 'auto',
+  },
+  pendingBody: { fontSize: 13, color: colors.text },
+  addLink: { fontSize: 14, fontWeight: '600', color: colors.primary },
+  memo: card,
+  memoBare: { gap: 6, borderTopColor: colors.border, borderTopWidth: 1, paddingTop: 8 },
+  memoDisabled: { color: colors.muted },
+  memoText: { fontSize: 15, color: colors.text, lineHeight: 22 },
+  memoInput: {
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+    fontSize: 15,
+    color: colors.text,
+    minHeight: 60,
+    textAlignVertical: 'top',
+  },
+  memoActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 20 },
+  memoCancel: { fontSize: 14, color: colors.text },
+  memoFailed: { fontSize: 12, color: colors.danger },
   review: { backgroundColor: colors.notice, borderRadius: 12, padding: 14, gap: 6 },
   reviewTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   reviewLine: { fontSize: 14, color: colors.text },

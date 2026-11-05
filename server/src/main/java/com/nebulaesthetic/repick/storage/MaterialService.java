@@ -192,6 +192,8 @@ public class MaterialService {
         if (Boolean.TRUE.equals(in.locationEnabled()) && (in.captureLat() == null || in.captureLng() == null)) {
             throw invalid;
         }
+        // 저장할 때 붙인 메모도 메모 수정과 같은 길이 상한이다.
+        if (in.memo() != null && in.memo().length() > MAX_MEMO) throw invalid;
         return switch (in.kind()) {
             case "text" -> {
                 if (in.text() == null || in.text().isBlank()) throw invalid;
@@ -305,6 +307,21 @@ public class MaterialService {
             if (reanalyze) jobs.enqueueReanalyze(account.id(), id);
             else jobs.enqueueOrganize(account.id(), id);
         });
+    }
+
+    static final int MAX_MEMO = 2000;
+
+    /**
+     * 자료 메모(자료 자체에 붙인다. 대상 메모와 다르다). 정리 중·정리 대기에도 고칠 수 있고, 비우면 지운다.
+     * 메모는 다시 찾기에 쓰이고 링크 자료는 다음 정리 입력에도 들어간다.
+     */
+    public Detail saveMemo(CurrentAccount account, UUID id, String memo) {
+        var value = memo == null || memo.isBlank() ? null : memo.strip();
+        if (value != null && value.length() > MAX_MEMO) throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
+        var updated = db.sql("update materials set memo = :memo where account_id = :account and id = :id")
+                .param("memo", value).param("account", account.id()).param("id", id).update();
+        if (updated == 0) throw new ApiException(HttpStatus.NOT_FOUND, "material_not_found");
+        return get(account, id);
     }
 
     /** 원본 파일. 계정 범위 밖이거나 파일이 없는 자료(링크)는 404다. */

@@ -241,6 +241,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/materials/{id}/memo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 자료 메모(자료 자체에 붙인다. 대상 메모와 다르다). 정리 중·정리 대기에도 고칠 수 있고 비우면 지운다. 메모는 다시 찾기에 쓰인다. */
+        put: operations["saveMaterialMemo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materials/{id}/original": {
         parameters: {
             query?: never;
@@ -1348,6 +1367,53 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    saveMaterialMemo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    memo?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 저장한 뒤의 자료 상세 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialDetail"];
+                };
+            };
+            /** @description 메모가 너무 길다(2000자, `material_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 자료다(`material_not_found`). */
             404: {
                 headers: {
                     [name: string]: unknown;

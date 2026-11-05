@@ -99,6 +99,14 @@ function fakeServer() {
         kinds: [{ id: 'k1', name: '카페' }],
       });
     }
+    const materialMemo = url.pathname.match(/^\/api\/materials\/([^/]+)\/memo$/);
+    if (materialMemo && req.method === 'PUT') {
+      const m = saved.get(materialMemo[1]);
+      if (!m || m.accountId !== accountId) return json(404, { error: 'material_not_found' });
+      const body = (await req.json()) as { memo: string | null };
+      m.memo = body.memo ?? undefined;
+      return json(200, { id: materialMemo[1], memo: body.memo });
+    }
     const memo = url.pathname.match(/^\/api\/targets\/([^/]+)\/memo$/);
     if (memo && req.method === 'PUT') {
       const body = (await req.json()) as { memo: unknown };
@@ -1161,4 +1169,21 @@ test('targets are listed with sort, kind and search, detail is read, and memo is
   server.setOnline(false);
   expect(await store.targets({})).toBe('unavailable');
   await expect(store.saveTargetMemo('t1', 'x')).rejects.toThrow();
+});
+
+test('a memo can be added to the material itself, shows for every kind, and a failed save throws', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const { id } = await store.save(text('카페 메뉴판'));
+  await store.sendPending();
+  let changed = 0;
+  store.subscribe(() => changed++);
+
+  await store.saveMaterialMemo(id, '엄마 생일 선물 후보');
+
+  expect(server.saved.get(id)?.memo).toBe('엄마 생일 선물 후보');
+  expect(changed).toBeGreaterThan(0);
+  expect(await store.detail(id)).toMatchObject({ source: 'server', snapshot: { kind: 'text', memo: '엄마 생일 선물 후보' } });
+  server.setOnline(false);
+  await expect(store.saveMaterialMemo(id, 'x')).rejects.toThrow();
 });
