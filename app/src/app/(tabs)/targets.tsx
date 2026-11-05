@@ -95,7 +95,8 @@ export default function Targets() {
   useEffect(() => {
     let current = true;
     void store
-      .targets({ sort, ...(kind ? { kind } : {}), ...(q ? { q } : {}) })
+      // 검색 중에는 종류 칩이 숨으므로 종류로 거르지 않는다.
+      .targets(q ? { sort, q } : { sort, ...(kind ? { kind } : {}) })
       .then((result) => current && setList(result));
     return () => {
       current = false;

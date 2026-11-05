@@ -186,8 +186,8 @@ public class TargetService {
     public Detail detail(CurrentAccount account, UUID id) {
         var summary = summaries(account.id(), id).stream().findFirst()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "target_not_found"));
-        var targetType = db.sql("select target_type from targets where id = :id").param("id", id)
-                .query(String.class).single();
+        var targetType = db.sql("select target_type from targets where account_id = :account and id = :id")
+                .param("account", account.id()).param("id", id).query(String.class).single();
         var own = values(account.id(), id);
         var attributes = own.stream().filter(r -> r.field().equals("attribute"))
                 .collect(Collectors.groupingBy(ValueRow::key, LinkedHashMap::new, Collectors.toList()))
@@ -220,7 +220,7 @@ public class TargetService {
         return new Field(key, values, !key.equals("kind") && values.size() > 1);
     }
 
-    /** 띄어쓰기만 다른 값은 같은 값이다(target_summary의 이름 규칙과 같다). */
+    /** 띄어쓰기만 다른 값은 같은 값이다(target_summary의 이름 규칙 regexp_replace(…, '\\s+', '', 'g')와 같다). */
     static String sameValue(String norm) {
         return norm.replaceAll("\\s+", "");
     }

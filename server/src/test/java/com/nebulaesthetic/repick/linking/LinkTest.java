@@ -156,9 +156,23 @@ class LinkTest extends S1Test {
         claude.thenJudge(Map.of(target, "같음"), "다름", List.of());
         var id = save(mention("카페 봄날", "애월점", "식별"));
 
-        assertThat(link(id)).containsEntry("state", "candidates");
+        // 구분 단서가 빠진 같음은 보류(판단 불가)로, 후보 확인과 따로 보인다.
+        assertThat(link(id)).containsEntry("state", "held").containsEntry("candidateCount", 1);
         assertThat(targets()).singleElement().satisfies(t -> assertThat(t).containsEntry("materialCount", 1));
-        assertThat(reviewTasks(id)).extracting(t -> t.get("kind")).containsExactly("link_candidates");
+        assertThat(reviewTasks(id)).extracting(t -> t.get("kind")).containsExactly("link_held");
+    }
+
+    @Test
+    void autoLinkNeedsTheIdentityUnitToMatchNotJustTheName() {
+        save(mention("카페 봄날", "애월점", "식별"));
+        var target = (String) targets().get(0).get("id");
+
+        // 새 항목에 지점이 없으면 모델이 같다고 해도 구분 단서가 일치한 것이 아니다.
+        claude.thenJudge(Map.of(target, "같음"), "다름", List.of("상호명"));
+        var noUnit = save(mention("카페 봄날", "", "식별"));
+
+        assertThat(link(noUnit)).containsEntry("state", "candidates");
+        assertThat(targets()).singleElement().satisfies(t -> assertThat(t).containsEntry("materialCount", 1));
     }
 
     @Test

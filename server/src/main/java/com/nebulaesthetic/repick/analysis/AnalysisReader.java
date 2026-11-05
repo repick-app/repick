@@ -138,9 +138,11 @@ public class AnalysisReader {
             return new Link("linked", r.targetId(), r.name(), r.materialCount(), r.origin(), reasonOf(r), 0);
         }
         var candidates = (int) rows.stream().filter(r -> r.status().equals("candidate")).count();
+        // 구분 단서가 빠진 보류는 후보가 있어도 보류로 보인다(후보 확인과 다른 할 일).
+        if ("held".equals(item.linkOutcome())) return new Link("held", null, null, null, null, null, candidates);
         if (candidates > 0) return new Link("candidates", null, null, null, null, null, candidates);
         if (item.linkOutcome() == null) return null;
-        return new Link(item.linkOutcome().equals("held") ? "held" : "no_match", null, null, null, null, null, 0);
+        return new Link("no_match", null, null, null, null, null, 0);
     }
 
     /** 확률 숫자 없이 짧게: ‘모델명·버전 일치로 자동 연결’, ‘처음 저장한 대상’, ‘내가 연결’ */

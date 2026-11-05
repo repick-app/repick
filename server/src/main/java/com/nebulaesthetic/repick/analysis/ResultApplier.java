@@ -37,12 +37,14 @@ class ResultApplier {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final ClassValues classValues;
+    private final JobQueue queue;
 
-    ResultApplier(JdbcClient db, TransactionTemplate tx, Clock clock, ClassValues classValues) {
+    ResultApplier(JdbcClient db, TransactionTemplate tx, Clock clock, ClassValues classValues, JobQueue queue) {
         this.db = db;
         this.tx = tx;
         this.clock = clock;
         this.classValues = classValues;
+        this.queue = queue;
     }
 
     private record Lock(String status, String leaseOwner) {
@@ -83,7 +85,7 @@ class ResultApplier {
                             """)
                     .param("material", job.materialId()).query(UUID.class).optional().isPresent();
             if (!alive) {
-                finish(job, "cancelled", now);
+                queue.finishLocked(job, "cancelled", now);
                 return Outcome.MATERIAL_GONE;
             }
             var itemIds = matchItems(job.materialId(), out.mentions());
@@ -237,15 +239,6 @@ class ResultApplier {
         if (clues.stream().anyMatch(c -> c.text() != null && c.text().contains(value))) return "original";
         var changedBySearch = !cited.isEmpty() && !value.equals(beforeSearch);
         return changedBySearch ? "searched" : "inferred";
-    }
-
-    private void finish(JobQueue.Job job, String status, Timestamp now) {
-        db.sql("""
-                        update jobs set status = :status, finished_at = :now, lease_owner = null, lease_expires_at = null,
-                                        error_stage = null, error_class = null, error_message = null
-                        where id = :id
-                        """)
-                .param("status", status).param("now", now).param("id", job.id()).update();
     }
 
     /**

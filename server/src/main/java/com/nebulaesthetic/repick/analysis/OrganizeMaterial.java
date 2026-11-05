@@ -24,7 +24,7 @@ class OrganizeMaterial {
     private final ResultApplier applier;
     private final JobQueue queue;
     private final AnalysisRuns runs;
-    private final LinkFetchStep links;
+    private final LinkFetchStep linkFetch;
     private final SearchSupplement search;
     private final LinkMaterial linker;
     private final Clock clock;
@@ -33,14 +33,14 @@ class OrganizeMaterial {
     private final String schema = resource("analysis/schema-v1.json");
 
     OrganizeMaterial(AnalysisInput input, ClaudeGateway gateway, ResultApplier applier, JobQueue queue,
-                     AnalysisRuns runs, LinkFetchStep links, SearchSupplement search, LinkMaterial linker,
+                     AnalysisRuns runs, LinkFetchStep linkFetch, SearchSupplement search, LinkMaterial linker,
                      Clock clock, AnalysisProperties props) {
         this.input = input;
         this.gateway = gateway;
         this.applier = applier;
         this.queue = queue;
         this.runs = runs;
-        this.links = links;
+        this.linkFetch = linkFetch;
         this.search = search;
         this.linker = linker;
         this.clock = clock;
@@ -59,7 +59,7 @@ class OrganizeMaterial {
 
     private void organize(JobQueue.Job job, String owner) {
         try {
-            links.ensureFetched(job);
+            linkFetch.ensureFetched(job);
         } catch (RuntimeException e) {
             // 링크 확보 단계의 저장·DB 오류는 그 단계로 알린다.
             log.error("link fetch failed unexpectedly", e);
@@ -114,6 +114,11 @@ class OrganizeMaterial {
             fail(job, owner, LinkMaterial.STAGE, e.errorClass, e.getMessage());
         } catch (LinkMaterial.Invalid e) {
             fail(job, owner, LinkMaterial.STAGE, ClaudeGateway.ErrorClass.SCHEMA_VIOLATION, e.getMessage());
+        } catch (RuntimeException e) {
+            // 연결 단계의 저장·DB 오류도 그 단계로 알린다(정리 A 실패로 보이지 않게).
+            log.error("link step failed unexpectedly", e);
+            queue.fail(job, owner, LinkMaterial.STAGE, ClaudeGateway.ErrorClass.PERMANENT.code,
+                    "unexpected: " + e.getMessage());
         }
     }
 

@@ -200,7 +200,7 @@ function LinkLine({ link }: { link?: Item['link'] }) {
         style={styles.linkRow}
       >
         <Text style={styles.linkText}>
-          같은 대상의 자료 {link.materialCount ?? 1}개 보기 ›
+          {link.targetName ? `${link.targetName} · ` : ''}같은 대상의 자료 {link.materialCount ?? 1}개 보기 ›
         </Text>
         {link.reason ? <Text style={styles.basis}>{link.reason}</Text> : null}
       </Pressable>

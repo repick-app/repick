@@ -28,7 +28,8 @@ import java.util.UUID;
  *
  * <p>정책: 한 후보만 같음(구분 단서 있음)·나머지 다름 → 자동 연결 / 같음 둘 이상·보류 → 후보 확인 할 일 /
  * 같음인데 구분 단서 없음 → 보류 / 모두 다름·후보 없음 → identified면 새 대상, 아니면 미확인 / not_needed → 판단 안 함.
- * 같음이라도 구분 단위가 서로 다르면 보류로 본다(이름만 같은 다른 지점·모델을 자동으로 잇지 않는다).
+ * 대상에 구분 단위가 있으면 새 항목의 구분 단위가 그중 하나와 같아야 같음으로 본다. 아니면(없거나 다르면) 보류다
+ * (이름만 같은 다른 지점·모델을 자동으로 잇지 않는다 — 판단 결과와 구분 단서 일치가 모두 필요하다).
  */
 @Component
 class LinkMaterial {
@@ -41,7 +42,23 @@ class LinkMaterial {
     private static final ObjectMapper OUTPUT = new ObjectMapper()
             .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true);
-    private static final Map<String, String> JUDGMENT = Map.of("같음", "same", "다름", "different", "보류", "hold");
+    /** 후보별 판단. db는 item_links.judgment 값이다. */
+    enum Judgment {
+        SAME("같음", "same"), DIFFERENT("다름", "different"), HOLD("보류", "hold");
+
+        final String label;
+        final String db;
+
+        Judgment(String label, String db) {
+            this.label = label;
+            this.db = db;
+        }
+
+        static Judgment of(String label) {
+            for (var j : values()) if (j.label.equals(label)) return j;
+            return null;
+        }
+    }
 
     private final JdbcClient db;
     private final TransactionTemplate tx;
@@ -50,11 +67,12 @@ class LinkMaterial {
     private final AnalysisRuns runs;
     private final AnalysisProperties props;
     private final LinkCandidates candidates;
+    private final JobQueue queue;
     private final String system = resource("analysis/prompt-link-v1.txt");
     private final String schema = resource("analysis/schema-link-v1.json");
 
     LinkMaterial(JdbcClient db, TransactionTemplate tx, Clock clock, ClaudeGateway gateway, AnalysisRuns runs,
-                 AnalysisProperties props, LinkCandidates candidates) {
+                 AnalysisProperties props, LinkCandidates candidates, JobQueue queue) {
         this.db = db;
         this.tx = tx;
         this.clock = clock;
@@ -62,6 +80,7 @@ class LinkMaterial {
         this.runs = runs;
         this.props = props;
         this.candidates = candidates;
+        this.queue = queue;
     }
 
     static class Invalid extends Exception {
@@ -72,8 +91,8 @@ class LinkMaterial {
 
     enum Kind { NEW_TARGET, AUTO, CANDIDATES, HELD, NO_MATCH }
 
-    /** 후보 하나의 판단(judgment: same·different·hold) */
-    record Judged(UUID targetId, String judgment, List<String> clues, String reason) {
+    /** 후보 하나의 판단 */
+    record Judged(UUID targetId, Judgment judgment, List<String> clues, String reason) {
     }
 
     record Decision(UUID itemId, String fingerprint, String targetType, Kind kind, List<Judged> judged) {
@@ -83,10 +102,10 @@ class LinkMaterial {
                            String targetType) {
     }
 
-    private record Output(List<Judgment> judgments) {
+    private record Output(List<Answer> judgments) {
     }
 
-    private record Judgment(String candidateKey, String judgment, List<String> decidingClues, String reason) {
+    private record Answer(String candidateKey, String judgment, List<String> decidingClues, String reason) {
     }
 
     /**
@@ -110,6 +129,8 @@ class LinkMaterial {
                 .param("material", job.materialId()).query(ItemRow.class).list();
         var decisions = new ArrayList<Decision>();
         for (var item : items) {
+            // 항목마다 모델을 부르므로 임대를 늘려 둔다. 이미 잃었으면 다른 작업자가 이어받았다.
+            if (!queue.renewLease(job, owner)) return ResultApplier.Outcome.LOST_LEASE;
             var found = candidates.find(new LinkCandidates.Query(job.accountId(), job.materialId(), item.id(),
                     item.name(), item.unit(), item.fingerprint()));
             var judged = found.isEmpty() ? List.<Judged>of()
@@ -127,12 +148,12 @@ class LinkMaterial {
         var hold = 0;
         for (var j : judged) {
             switch (j.judgment()) {
-                case "same" -> {
+                case SAME -> {
                     if (j.clues().isEmpty()) weak++;
                     else strong++;
                 }
-                case "hold" -> hold++;
-                default -> {
+                case HOLD -> hold++;
+                case DIFFERENT -> {
                 }
             }
         }
@@ -169,7 +190,7 @@ class LinkMaterial {
             output = OUTPUT.readValue(extraction.json(), Output.class);
             if (output.judgments() == null) throw new IllegalArgumentException("judgments missing");
             for (var j : output.judgments()) {
-                if (!JUDGMENT.containsKey(j.judgment()) || j.candidateKey() == null) {
+                if (Judgment.of(j.judgment()) == null || j.candidateKey() == null) {
                     throw new IllegalArgumentException("invalid judgment " + j.judgment());
                 }
             }
@@ -179,7 +200,7 @@ class LinkMaterial {
             throw new Invalid("link output does not match schema " + SCHEMA_VERSION, e);
         }
         runs.record(job, STAGE, call(extraction), startedAt, "ok", null);
-        var byKey = new LinkedHashMap<String, Judgment>();
+        var byKey = new LinkedHashMap<String, Answer>();
         for (var j : output.judgments()) byKey.putIfAbsent(j.candidateKey(), j);
         var unit = InfoValues.norm(item.unit());
         var judged = new ArrayList<Judged>();
@@ -187,28 +208,27 @@ class LinkMaterial {
             var j = byKey.get(targetId.toString());
             // 판단이 빠진 후보는 보류로 본다(목록에 없는 키는 버린다).
             if (j == null) {
-                judged.add(new Judged(targetId, "hold", List.of(), "판단 없음"));
+                judged.add(new Judged(targetId, Judgment.HOLD, List.of(), "판단 없음"));
                 continue;
             }
-            var judgment = JUDGMENT.get(j.judgment());
+            var judgment = Judgment.of(j.judgment());
             var clues = j.decidingClues() == null ? List.<String>of()
                     : j.decidingClues().stream().filter(c -> c != null && !c.isBlank()).toList();
-            if (judgment.equals("same") && unitConflict(unit, targetId)) judgment = "hold";
+            if (judgment == Judgment.SAME && !unitMatches(unit, targetId)) judgment = Judgment.HOLD;
             judged.add(new Judged(targetId, judgment, clues, j.reason() == null ? "" : j.reason()));
         }
         return judged;
     }
 
-    /** 새 항목과 대상의 구분 단위가 둘 다 있는데 하나도 같지 않으면 충돌이다. */
-    private boolean unitConflict(String unit, UUID targetId) {
-        if (unit.isEmpty()) return false;
+    /** 대상에 구분 단위가 없거나, 새 항목의 구분 단위가 대상의 구분 단위 중 하나와 같으면 일치다. */
+    private boolean unitMatches(String unit, UUID targetId) {
         var units = Set.copyOf(db.sql("""
                         select v.value_norm from item_links l
                         join info_values v on v.item_id = l.item_id and v.field = 'identity_unit' and v.state = 'current'
                         where l.target_id = :target and l.status = 'linked'
                         """)
                 .param("target", targetId).query(String.class).list());
-        return !units.isEmpty() && !units.contains(unit);
+        return units.isEmpty() || units.contains(unit);
     }
 
     /** 판단에 보여 줄 대상의 연결 항목(최근 3개) */
@@ -284,16 +304,22 @@ class LinkMaterial {
             var alive = db.sql("select id from materials where id = :material for update")
                     .param("material", job.materialId()).query(UUID.class).optional().isPresent();
             if (!alive) {
-                finish(job, "cancelled", now);
+                queue.finishLocked(job, "cancelled", now);
                 return ResultApplier.Outcome.MATERIAL_GONE;
             }
             for (var d : decisions) write(job, d, now);
-            finish(job, "succeeded", now);
+            queue.finishLocked(job, "succeeded", now);
             return ResultApplier.Outcome.APPLIED;
         });
     }
 
     private void write(JobQueue.Job job, Decision d, Timestamp now) {
+        // 판단하는 사이 연결·후보가 생겼으면(사용자 연결 등) 이 판단은 버린다.
+        var decided = db.sql("""
+                        select count(*) from item_links where item_id = :item and status in ('linked', 'candidate')
+                        """)
+                .param("item", d.itemId()).query(Long.class).single() > 0;
+        if (decided) return;
         var outcome = switch (d.kind()) {
             case HELD -> "held";
             case NO_MATCH -> "no_match";
@@ -313,14 +339,14 @@ class LinkMaterial {
                 link(job, d, targetId, "linked", null, Map.of("reason", "new_target"), now);
             }
             case AUTO -> {
-                var same = d.judged().stream().filter(j -> j.judgment().equals("same")).findFirst().orElseThrow();
-                link(job, d, same.targetId(), "linked", "same",
+                var same = d.judged().stream().filter(j -> j.judgment() == Judgment.SAME).findFirst().orElseThrow();
+                link(job, d, same.targetId(), "linked", Judgment.SAME.db,
                         Map.of("deciding_clues", same.clues(), "reason", same.reason()), now);
             }
             case CANDIDATES, HELD -> {
                 for (var j : d.judged()) {
-                    if (j.judgment().equals("different")) continue;
-                    link(job, d, j.targetId(), "candidate", j.judgment(),
+                    if (j.judgment() == Judgment.DIFFERENT) continue;
+                    link(job, d, j.targetId(), "candidate", j.judgment().db,
                             Map.of("deciding_clues", j.clues(), "reason", j.reason()), now);
                 }
             }
@@ -342,15 +368,6 @@ class LinkMaterial {
                 .param("target", targetId).param("status", status)
                 .param("origin", status.equals("linked") ? "auto" : null).param("judgment", judgment)
                 .param("detail", json(detail)).param("fingerprint", d.fingerprint()).param("now", now).update();
-    }
-
-    private void finish(JobQueue.Job job, String status, Timestamp now) {
-        db.sql("""
-                        update jobs set status = :status, finished_at = :now, lease_owner = null, lease_expires_at = null,
-                                        error_stage = null, error_class = null, error_message = null
-                        where id = :id
-                        """)
-                .param("status", status).param("now", now).param("id", job.id()).update();
     }
 
     private AnalysisRuns.ModelCall call(ClaudeGateway.Extraction usage) {

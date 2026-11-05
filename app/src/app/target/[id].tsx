@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
@@ -44,6 +44,13 @@ export default function Target() {
   const [editing, setEditing] = useState(false);
   const [memo, setMemo] = useState('');
   const [saveFailed, setSaveFailed] = useState(false);
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
 
   useEffect(() => {
     let current = true;
@@ -57,12 +64,16 @@ export default function Target() {
     setSaveFailed(false);
     try {
       await store.saveTargetMemo(id, memo);
-      setEditing(false);
-      setTarget(await store.target(id));
     } catch {
       // 입력은 그대로 두고 다시 저장할 수 있게 한다.
       setSaveFailed(true);
+      return;
     }
+    setEditing(false);
+    // 저장은 끝났다. 다시 읽기에 실패해도 화면을 ‘볼 수 없음’으로 바꾸지 않고 저장한 메모를 보인다.
+    setTarget((t) => (t && t !== 'unavailable' ? { ...t, memo: memo.trim() || null } : t));
+    const fresh = await store.target(id);
+    if (mounted.current && fresh !== 'unavailable') setTarget(fresh);
   }
 
   return (
