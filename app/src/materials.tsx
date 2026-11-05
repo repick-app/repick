@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { isOnline, store } from './core/expo';
-import type { ImageRef, Kind, LocalMaterial, Processing, ServerMaterial } from './core/store';
+import type { ImageRef, Kind, LocalMaterial, Processing, ReviewList, ServerMaterial } from './core/store';
 import { colors } from './ui';
 
 /** 배지가 없으면(정리됨) 표시하지 않는다. */
@@ -70,6 +70,24 @@ export function useMaterials() {
     }, [refresh]),
   );
   return cards;
+}
+
+/** 홈 ‘확인할 내용’. 화면에 올 때와 자료가 바뀔 때마다 다시 읽어 홈 배지와 목록이 같은 값을 보인다. */
+export function useReview() {
+  const [review, setReview] = useState<ReviewList | 'unavailable' | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let current = true;
+      const load = () => void store.review().then((r) => current && setReview(r));
+      load();
+      const unsubscribe = store.subscribe(load);
+      return () => {
+        current = false;
+        unsubscribe();
+      };
+    }, []),
+  );
+  return review;
 }
 
 /** 홈·보관함 상단 오프라인 띠 */

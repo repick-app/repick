@@ -131,6 +131,9 @@ export type Snapshot = {
 export type LinkContent = components['schemas']['LinkContent'];
 
 export type Organization = components['schemas']['Organization'];
+export type OrganizationEdit = components['schemas']['OrganizationEdit'];
+export type Proposal = components['schemas']['Proposal'];
+export type ReviewList = components['schemas']['ReviewList'];
 export type Processing = components['schemas']['Processing'];
 export type Problem = components['schemas']['Problem'];
 
@@ -825,6 +828,64 @@ export function createStore({
       });
       if (!response.ok) throw new Error(`reorganize failed: ${response.status}`);
       notify();
+    },
+
+    /** ‘재분석’: 사용자가 요청한 재분석 작업을 등록한다. 실패하면 오류를 던진다. */
+    async reanalyze(id: string) {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response } = await api.POST('/api/materials/{id}/reanalyze', {
+        params: { path: { id } },
+        headers: authHeader(session.token),
+      });
+      if (!response.ok) throw new Error(`reanalyze failed: ${response.status}`);
+      notify();
+    },
+
+    /** 정리 정보 수정. 범위(자료 전체 / 항목 하나)의 값 전체를 보낸다. 실패하면 오류를 던진다(서버 값은 그대로다). */
+    async editOrganization(id: string, edit: OrganizationEdit) {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response } = await api.PUT('/api/materials/{id}/organization', {
+        params: { path: { id } },
+        headers: authHeader(session.token),
+        body: edit,
+      });
+      if (!response.ok) throw new Error(`edit failed: ${response.status}`);
+      notify();
+    },
+
+    /** 범위의 변경 제안을 ‘지금 값 유지’(keep) 또는 ‘제안 적용’(apply)한다. 실패하면 오류를 던진다. */
+    async decideProposals(id: string, itemId: string | null, decision: 'keep' | 'apply') {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response } = await api.POST('/api/materials/{id}/proposals', {
+        params: { path: { id } },
+        headers: authHeader(session.token),
+        body: { itemId, decision },
+      });
+      if (!response.ok) throw new Error(`decide failed: ${response.status}`);
+      notify();
+    },
+
+    /** 홈 ‘확인할 내용’. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */
+    async review(): Promise<ReviewList | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/review', { headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      return data ?? 'unavailable';
+    },
+
+    /** ‘+ 추가’ 후보: 보관함에 이미 있는 값. 못 받으면 비운다. */
+    async existingValues(field: 'keyword' | 'classification' | 'attribute', key: string, q: string): Promise<string[]> {
+      const session = await auth.current();
+      if (!session) return [];
+      const { data } = await api
+        .GET('/api/values', { params: { query: { field, key, q } }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      return data?.values ?? [];
     },
 
     /**

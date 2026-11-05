@@ -81,6 +81,8 @@ function App() {
           <Stack.Screen name="save-photos" options={{ presentation: 'modal' }} />
           <Stack.Screen name="camera" options={{ presentation: 'fullScreenModal' }} />
           <Stack.Screen name="material/[id]" />
+          <Stack.Screen name="edit/[id]" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="review" />
           <Stack.Screen name="search" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="pending" />

@@ -1,16 +1,52 @@
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Organization } from './core/store';
+import type { Organization, Proposal } from './core/store';
 import { colors } from './ui';
 
 type Value = NonNullable<Organization['descriptiveTitle']>;
 type Item = Organization['items'][number];
 
-const BASIS: Record<Value['basis'], string> = {
+/** 근거 종류. 사용자 값은 ‘내가 수정함’으로 따로 보인다. */
+export const BASIS: Record<Value['basis'], string> = {
   original: '원본에서 읽음',
   inferred: 'AI 추정',
   searched: '검색 근거',
-  user: '내가 고침',
+  user: '내가 수정함',
 };
+
+export const AXIS: Record<string, string> = { kind: '종류', topic: '주제', region: '지역' };
+
+const FIELD: Record<Proposal['field'], string> = {
+  descriptive_title: '제목',
+  summary: '요약',
+  page_kind: '페이지 종류',
+  source_title: '출처 제목',
+  source_author: '출처 작성자',
+  source_url: '출처 주소',
+  target_name: '이름',
+  identity_unit: '구분',
+  target_type: '대상 종류',
+  keyword: '키워드',
+  classification: '분류',
+  attribute: '속성',
+};
+
+/** 제안이 바꾸려는 칸 이름(‘지역’, ‘분위기’, ‘제목’) */
+export const fieldLabel = (p: Proposal) =>
+  p.field === 'classification' ? (AXIS[p.key] ?? p.key) : p.field === 'attribute' ? p.key : FIELD[p.field];
+
+/** 확인할 내용 한 줄: ‘오름결 카페 지역 변경 제안’ / ‘자료 제목 변경 제안’ */
+export function proposalSummaries(org: Organization): { itemId: string | null; text: string }[] {
+  const line = (scope: string, proposals: Proposal[]) =>
+    `${scope} ${[...new Set(proposals.map(fieldLabel))].join('·')} ${
+      proposals.some((p) => p.state === 'proposed') ? '변경 제안' : '충돌'
+    }`;
+  return [
+    ...(org.proposals.length ? [{ itemId: null, text: line('자료', org.proposals) }] : []),
+    ...org.items
+      .filter((i) => i.proposals.length)
+      .map((i) => ({ itemId: i.id, text: line(i.name?.value || '이름 없는 대상', i.proposals) })),
+  ];
+}
 
 const STATUS: Record<Item['status'], string> = {
   identified: '식별',
@@ -18,8 +54,6 @@ const STATUS: Record<Item['status'], string> = {
   undeterminable: '판단 불가',
   not_needed: '해당 없음',
 };
-
-const AXIS: Record<string, string> = { kind: '종류', topic: '주제', region: '지역' };
 
 /** 분석 B 결과 구분. 서로 다르게 보이게 한다. */
 const SEARCH: Record<NonNullable<Item['searchOutcome']>, string> = {
@@ -30,11 +64,11 @@ const SEARCH: Record<NonNullable<Item['searchOutcome']>, string> = {
 };
 
 function Basis({ value }: { value: Value }) {
-  return <Text style={styles.basis}>{BASIS[value.basis]}</Text>;
+  return <Text style={value.basis === 'user' ? styles.mine : styles.basis}>{BASIS[value.basis]}</Text>;
 }
 
 /** 검색 근거 값의 근거 링크 */
-function EvidenceLinks({ value }: { value?: Value | null }) {
+function EvidenceLinks({ value }: { value?: Pick<Value, 'basis' | 'evidence'> | null }) {
   if (!value || value.basis !== 'searched' || value.evidence.length === 0) return null;
   return (
     <View style={styles.links}>
@@ -49,27 +83,140 @@ function EvidenceLinks({ value }: { value?: Value | null }) {
   );
 }
 
-/** 자료 상세의 정리 내용. 설명형 제목은 확인된 이름처럼 보이지 않게 설명 문장으로 보여 준다. */
-export function OrganizationView({ organization }: { organization: Organization }) {
-  const { descriptiveTitle, summary, keywords, items } = organization;
+/** 제안이 바꾸려는 칸의 지금 값 */
+function currentOf(p: Proposal, scope: { values: Value[]; single: Record<string, Value | null | undefined> }) {
+  if (p.field in scope.single) {
+    const v = scope.single[p.field];
+    return v ? [v] : [];
+  }
+  return scope.values.filter((v) => v.key === p.key);
+}
+
+export type Decide = (itemId: string | null, decision: 'keep' | 'apply') => void;
+
+/**
+ * 한 범위(자료 전체 / 항목 하나)의 변경 제안·충돌 값. 적용하기 전까지 지금 값은 그대로다.
+ * ‘지금 값 유지’를 고르면 같은 근거로 다시 묻지 않는다.
+ */
+function Proposals({
+  itemId,
+  proposals,
+  scope,
+  onDecide,
+  pending,
+}: {
+  itemId: string | null;
+  proposals: Proposal[];
+  scope: { values: Value[]; single: Record<string, Value | null | undefined> };
+  onDecide?: Decide;
+  pending?: { itemId: string | null; failed: boolean } | null;
+}) {
+  if (proposals.length === 0) return null;
+  const busy = pending?.itemId === itemId && !pending.failed;
+  return (
+    <View style={styles.proposal} accessibilityLiveRegion="polite">
+      {proposals.map((p) => {
+        const now = currentOf(p, scope);
+        return (
+          <View key={p.id} style={styles.proposalRow}>
+            <View style={styles.row}>
+              <Text style={styles.value}>
+                {fieldLabel(p)} · 지금 {now.length ? now.map((v) => v.value).join(', ') : '없음'}
+              </Text>
+              {now.some((v) => v.basis === 'user') && <Text style={styles.mine}>{BASIS.user}</Text>}
+            </View>
+            <Text style={styles.proposed}>
+              {p.state === 'conflict' ? '충돌하는 값' : '새 제안'} · {p.value}
+            </Text>
+            <Text style={styles.basis}>다시 분석한 결과예요 · {BASIS[p.basis]}</Text>
+            <EvidenceLinks value={p} />
+          </View>
+        );
+      })}
+      <Text style={styles.reason}>적용하기 전까지 지금 값은 그대로예요.</Text>
+      {onDecide && (
+        <View style={styles.actions}>
+          <Pressable
+            style={[styles.keep, busy && styles.dimmed]}
+            disabled={busy}
+            onPress={() => onDecide(itemId, 'keep')}
+            accessibilityRole="button"
+          >
+            <Text style={styles.keepText}>지금 값 유지</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.apply, busy && styles.dimmed]}
+            disabled={busy}
+            onPress={() => onDecide(itemId, 'apply')}
+            accessibilityRole="button"
+          >
+            <Text style={styles.applyText}>제안 적용</Text>
+          </Pressable>
+        </View>
+      )}
+      {pending?.itemId === itemId && pending.failed && (
+        <Text style={styles.failed}>반영하지 못했어요. 지금 값은 그대로예요. 다시 눌러 주세요.</Text>
+      )}
+    </View>
+  );
+}
+
+function EditLink({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8}>
+      <Text style={styles.editLink}>✎ {label}</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * 자료 상세의 정리 내용. 설명형 제목은 확인된 이름처럼 보이지 않게 설명 문장으로 보여 준다.
+ * onEdit·onDecide가 없으면(최근 본 사본) 읽기 전용이다.
+ */
+export function OrganizationView({
+  organization,
+  onEdit,
+  onDecide,
+  pending,
+}: {
+  organization: Organization;
+  onEdit?: (itemId: string | null) => void;
+  onDecide?: Decide;
+  pending?: { itemId: string | null; failed: boolean } | null;
+}) {
+  const { descriptiveTitle, summary, keywords, classifications, items } = organization;
   return (
     <View style={styles.box}>
-      <Text style={styles.label}>AI가 정리한 내용</Text>
+      <View style={styles.row}>
+        <Text style={styles.label}>정리된 정보 · 자료 전체</Text>
+        {onEdit && <EditLink label="수정" onPress={() => onEdit(null)} />}
+      </View>
       {descriptiveTitle && (
-        <Text style={styles.description} accessibilityLabel={`설명: ${descriptiveTitle.value}`}>
-          {descriptiveTitle.value}
-        </Text>
+        <View style={styles.row}>
+          <Text style={styles.description} accessibilityLabel={`설명: ${descriptiveTitle.value}`}>
+            {descriptiveTitle.value}
+          </Text>
+          {descriptiveTitle.basis === 'user' && <Text style={styles.mine}>{BASIS.user}</Text>}
+        </View>
       )}
       {summary && <Text style={styles.body}>{summary.value}</Text>}
-      {keywords.length > 0 && (
+      {(keywords.length > 0 || classifications.length > 0) && (
         <View style={styles.chips}>
-          {keywords.map((k) => (
-            <Text key={k.value} style={styles.chip}>
+          {[...classifications, ...keywords].map((k) => (
+            <Text key={`${k.key}:${k.value}`} style={[styles.chip, k.basis === 'user' && styles.chipMine]}>
+              {k.key ? `${AXIS[k.key] ?? k.key} ` : ''}
               {k.value}
             </Text>
           ))}
         </View>
       )}
+      <Proposals
+        itemId={null}
+        proposals={organization.proposals}
+        scope={{ values: [...keywords, ...classifications], single: { descriptive_title: descriptiveTitle, summary } }}
+        onDecide={onDecide}
+        pending={pending}
+      />
       {items.map((item) => (
         <View key={item.id} style={styles.item}>
           <View style={styles.row}>
@@ -99,6 +246,17 @@ export function OrganizationView({ organization }: { organization: Organization 
               <EvidenceLinks value={v} />
             </View>
           ))}
+          <Proposals
+            itemId={item.id}
+            proposals={item.proposals}
+            scope={{
+              values: [...item.classifications, ...item.attributes],
+              single: { target_name: item.name, identity_unit: item.identityUnit },
+            }}
+            onDecide={onDecide}
+            pending={pending}
+          />
+          {onEdit && <EditLink label="항목 정보 수정" onPress={() => onEdit(item.id)} />}
         </View>
       ))}
     </View>
@@ -115,7 +273,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted },
-  description: { fontSize: 17, color: colors.text, fontStyle: 'italic', lineHeight: 24 },
+  description: { fontSize: 17, color: colors.text, fontStyle: 'italic', lineHeight: 24, flexShrink: 1 },
   body: { fontSize: 15, color: colors.text, lineHeight: 22 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: {
@@ -136,5 +294,35 @@ const styles = StyleSheet.create({
   basis: { fontSize: 11, color: colors.muted },
   search: { fontSize: 12, fontWeight: '600', color: colors.primary },
   links: { gap: 2 },
+  mine: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.primary,
+    backgroundColor: colors.primarySoft,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
+  chipMine: { borderColor: colors.primary, borderWidth: 1 },
+  editLink: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  proposal: { gap: 6, backgroundColor: colors.background, borderRadius: 10, padding: 12, marginTop: 4 },
+  proposalRow: { gap: 2 },
+  proposed: { fontSize: 15, fontWeight: '600', color: colors.text },
+  actions: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  keep: {
+    flex: 1,
+    alignItems: 'center',
+    borderColor: colors.border,
+    borderWidth: 1,
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    paddingVertical: 12,
+  },
+  keepText: { fontSize: 15, fontWeight: '600', color: colors.text },
+  apply: { flex: 1, alignItems: 'center', backgroundColor: colors.primary, borderRadius: 10, paddingVertical: 12 },
+  applyText: { fontSize: 15, fontWeight: '600', color: '#fff' },
+  dimmed: { opacity: 0.5 },
+  failed: { fontSize: 13, color: colors.danger },
   link: { fontSize: 12, color: colors.primary, textDecorationLine: 'underline' },
 });
