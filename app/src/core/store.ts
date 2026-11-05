@@ -1010,9 +1010,8 @@ export function createStore({
      * 고치지 않았거나 이미 보여 줬으면 빈 목록이다. 못 읽으면 빈 목록이고, 다음에 다시 묻는다.
      */
     async bundleNotice(materialId: string): Promise<BundleRef[]> {
-      if (!edited.delete(materialId)) return [];
       const session = await auth.current();
-      if (!session) return [];
+      if (!session || !edited.delete(materialId)) return [];
       const { data } = await api
         .GET('/api/materials/{id}/bundles', { params: { path: { id: materialId } }, headers: authHeader(session.token) })
         .catch(() => ({ data: undefined }));
@@ -1072,7 +1071,8 @@ export function createStore({
     /** 이름만으로 묶음을 만든다(고른 자료가 있으면 함께 담는다). 새 묶음 ID를 돌려준다. 실패하면 오류를 던진다. */
     async createBundle(name: string, materialIds: string[] = []): Promise<string> {
       const data = await bundleCall('create', (headers) => api.POST('/api/bundles', { body: { name, materialIds }, headers }));
-      return data!.id;
+      if (!data) throw new Error('create bundle failed: no body');
+      return data.id;
     },
 
     /** 고른 자료를 담는다(이미 있는 자료는 건너뛴다). 새로 담은 수를 돌려준다. 실패하면 오류를 던진다. */
@@ -1080,7 +1080,8 @@ export function createStore({
       const data = await bundleCall('add to', (headers) =>
         api.POST('/api/bundles/{id}/materials', { params: { path: { id } }, body: { ids }, headers }),
       );
-      return data!.added;
+      if (!data) throw new Error('add to bundle failed: no body');
+      return data.added;
     },
 
     /** 이 묶음에서만 뺀다. 실패하면 오류를 던진다. */
