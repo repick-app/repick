@@ -149,6 +149,9 @@ export type TargetList = Omit<components['schemas']['TargetList'], 'targets' | '
 };
 export type TargetDetail = Omit<components['schemas']['TargetDetail'], 'materials'> & { materials: ServerMaterial[] };
 export type ItemLink = components['schemas']['ItemLink'];
+export type TargetMap = components['schemas']['TargetMap'];
+export type MapInput = components['schemas']['MapInput'];
+export type MapEvent = components['schemas']['MapEvent'];
 export type LinkComparison = components['schemas']['LinkComparison'];
 export type LinkCompared = components['schemas']['LinkCompared'];
 export type LinkDecision = components['schemas']['LinkDecision'];
@@ -1049,6 +1052,52 @@ export function createStore({
       });
       if (!response.ok) throw new Error(`delete target failed: ${response.status}`);
       notify();
+    },
+
+    /** 대상의 지도 정보(지금 위치·위치 정보 충돌). 없거나 못 읽으면 `unavailable`이다. */
+    async targetMap(id: string): Promise<TargetMap | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/targets/{id}/map', { params: { path: { id } }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      return data ?? 'unavailable';
+    },
+
+    /** 지도 정보 직접 추가·수정. 입력이 잘못됐으면 `invalid`, 그 밖의 실패는 오류를 던진다. */
+    async saveTargetMap(id: string, input: MapInput): Promise<TargetMap | 'invalid'> {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { data, response } = await api.PUT('/api/targets/{id}/map', {
+        params: { path: { id } },
+        headers: authHeader(session.token),
+        body: input,
+      });
+      if (response.status === 400) return 'invalid';
+      if (!data) throw new Error(`map save failed: ${response.status}`);
+      notify();
+      return data;
+    },
+
+    /** 위치 정보 충돌 정하기(지금 위치 유지 / 새 위치로 바꾸기). 실패하면 오류를 던진다(지금 위치는 그대로다). */
+    async decideMapConflict(id: string, mapId: string, decision: 'keep' | 'apply'): Promise<TargetMap> {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { data, response } = await api.POST('/api/targets/{id}/map/conflicts/{mapId}', {
+        params: { path: { id, mapId } },
+        headers: authHeader(session.token),
+        body: { decision },
+      });
+      if (!data) throw new Error(`map decision failed: ${response.status}`);
+      notify();
+      return data;
+    },
+
+    /** 지도 열기·검색·복사 기록. 위치 확인 완료가 아니다. 남기지 못해도 사용자 동작은 막지 않는다. */
+    async mapEvent(event: MapEvent) {
+      const session = await auth.current();
+      if (!session) return;
+      await api.POST('/api/map/events', { headers: authHeader(session.token), body: event }).catch(() => undefined);
     },
 
     /** 항목 연결 비교. target을 주면 그 대상도 견준다(picked). 못 읽으면 `unavailable`이다. */

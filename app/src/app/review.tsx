@@ -26,6 +26,8 @@ const describe = (t: Task) => {
       return `${scope(t)} · 구분 단서가 부족해 연결을 보류했어요`;
     case 'link_needs_confirmation':
       return `${scope(t)} · 지금 연결과 다른 근거가 나왔어요`;
+    case 'map_conflict':
+      return '지금 위치와 새 자료의 위치가 달라요 · 확인 전까지 지금 위치를 써요';
     default:
       return `${scope(t)} · 변경 제안 ${t.count}`;
   }
@@ -33,9 +35,21 @@ const describe = (t: Task) => {
 
 const LINK_TASKS: Task['kind'][] = ['link_candidates', 'link_held', 'link_needs_confirmation'];
 
-/** 카드 칩: 연결 할 일이 있으면 ‘연결 확인 필요’, 아니면 ‘변경 확인 필요’ */
+/** 카드 칩: 연결 할 일이 있으면 ‘연결 확인 필요’, 위치 충돌뿐이면 ‘위치 정보 충돌’, 아니면 ‘변경 확인 필요’ */
 const confirmChip = (tasks: Task[]) =>
-  tasks.some((t) => LINK_TASKS.includes(t.kind)) ? '연결 확인 필요' : '변경 확인 필요';
+  tasks.some((t) => LINK_TASKS.includes(t.kind))
+    ? '연결 확인 필요'
+    : tasks.every((t) => t.kind === 'map_conflict')
+      ? '위치 정보 충돌'
+      : '변경 확인 필요';
+
+/** 확인 필요가 위치 충돌뿐이면 그 대상의 위치 카드로, 아니면 자료 상세로 간다. */
+function open(e: Entry, category: Task['category']) {
+  const tasks = e.tasks.filter((t) => t.category === category);
+  const target = tasks.every((t) => t.kind === 'map_conflict') ? tasks[0]?.targetId : null;
+  if (target) router.push({ pathname: '/target/[id]', params: { id: target } });
+  else router.push({ pathname: '/material/[id]', params: { id: e.material.id } });
+}
 
 function Section({ title, entries, category }: { title: string; entries: Entry[]; category: Task['category'] }) {
   if (entries.length === 0) return null;
@@ -48,7 +62,7 @@ function Section({ title, entries, category }: { title: string; entries: Entry[]
         <Pressable
           key={e.material.id}
           style={styles.card}
-          onPress={() => router.push({ pathname: '/material/[id]', params: { id: e.material.id } })}
+          onPress={() => open(e, category)}
           accessibilityRole="button"
         >
           <Text style={styles.title} numberOfLines={2}>
@@ -63,7 +77,7 @@ function Section({ title, entries, category }: { title: string; entries: Entry[]
               </Text>
             ))}
           <Text style={category === 'problem' ? styles.problemChip : styles.confirmChip}>
-            {category === 'problem' ? '정리 문제' : confirmChip(e.tasks)}
+            {category === 'problem' ? '정리 문제' : confirmChip(e.tasks.filter((t) => t.category === 'confirm'))}
           </Text>
         </Pressable>
       ))}

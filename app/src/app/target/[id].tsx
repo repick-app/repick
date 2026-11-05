@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
-import type { TargetDetail } from '../../core/store';
+import type { TargetDetail, TargetMap } from '../../core/store';
+import { LocationCard } from '../../location';
 import { MaterialCard, serverCard } from '../../materials';
 import { BASIS } from '../../organization';
 import { colors } from '../../ui';
@@ -66,6 +67,18 @@ export default function Target() {
     useCallback(() => {
       let current = true;
       void store.shareStatus(id).then((s) => current && setSharing(s === 'unavailable' ? null : s.page != null));
+      return () => {
+        current = false;
+      };
+    }, [id]),
+  );
+
+  // 위치 카드(장소 대상만). 지도 정보 직접 추가·수정에서 돌아올 때 다시 읽는다. 못 읽으면 카드를 숨긴다.
+  const [map, setMap] = useState<TargetMap | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let current = true;
+      void store.targetMap(id).then((m) => current && setMap(m === 'unavailable' ? null : m));
       return () => {
         current = false;
       };
@@ -150,6 +163,7 @@ export default function Target() {
             {target.kinds.values.length > 0 && (
               <Text style={styles.subtitle}>{target.kinds.values.map((k) => k.value).join(' · ')}</Text>
             )}
+            {map && <LocationCard targetId={id} map={map} onChange={setMap} />}
             {target.materials.length === 0 && (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyTitle}>연결된 자료가 없어요</Text>

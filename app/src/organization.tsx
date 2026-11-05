@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { LinkWork, Organization, Proposal } from './core/store';
@@ -260,6 +261,22 @@ function LinkLine({ link, onLink, work }: { link?: Item['link']; onLink?: () => 
   );
 }
 
+/** 지도 정보가 있는 장소 항목의 ‘지도’ 바로가기: 대상 상세의 위치 카드로 간다. */
+function MapShortcut({ targetId }: { targetId: string }) {
+  return (
+    <Pressable
+      style={styles.mapChip}
+      onPress={() => router.push({ pathname: '/target/[id]', params: { id: targetId } })}
+      accessibilityRole="button"
+      accessibilityLabel="지도"
+      hitSlop={8}
+    >
+      <Ionicons name="location-outline" size={14} color={colors.primary} />
+      <Text style={styles.mapChipText}>지도</Text>
+    </Pressable>
+  );
+}
+
 function EditLink({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8}>
@@ -347,6 +364,9 @@ export function OrganizationView({
               {item.identityUnit ? ` · ${item.identityUnit.value}` : ''}
             </Text>
             <Text style={styles.status}>{STATUS[item.status]}</Text>
+            {item.link?.state === 'linked' && item.link.targetId && item.link.mapKind && (
+              <MapShortcut targetId={item.link.targetId} />
+            )}
           </View>
           <LinkLine link={item.link} onLink={onLink && (() => onLink(item.id))} work={linkWork?.(item.id)?.state} />
           {item.name && (
@@ -471,4 +491,6 @@ const styles = StyleSheet.create({
   dimmed: { opacity: 0.5 },
   failed: { fontSize: 13, color: colors.danger },
   link: { fontSize: 12, color: colors.primary, textDecorationLine: 'underline' },
+  mapChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.primarySoft, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 4 },
+  mapChipText: { fontSize: 13, fontWeight: '600', color: colors.primary },
 });
