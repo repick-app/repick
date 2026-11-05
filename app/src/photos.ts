@@ -41,7 +41,14 @@ export const toNewMaterial = (
   photo: PickedPhoto,
   inputPath: 'photo_import' | 'camera',
   locationEnabled: boolean,
-): NewMaterial => ({ kind: 'image', inputPath, locationEnabled: locationEnabled && !!photo.location, ...photo });
+  supplementForItemId?: string,
+): NewMaterial => ({
+  kind: 'image',
+  inputPath,
+  locationEnabled: locationEnabled && !!photo.location,
+  ...photo,
+  ...(supplementForItemId ? { supplementForItemId } : {}),
+});
 
 /** 사진 선택 결과를 저장 화면으로 넘기는 자리. 화면 이동 파라미터로 넘기기엔 크다. 다음 선택이 덮어쓴다. */
 let picked: PickedPhoto[] = [];

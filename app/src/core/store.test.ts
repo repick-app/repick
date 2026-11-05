@@ -79,6 +79,8 @@ function fakeServer() {
   const organized = new Map<string, unknown>();
   const reorganized: string[] = [];
   const reanalyzed: string[] = [];
+  const clues: { id: string; item: string; body: unknown }[] = [];
+  const locations: { id: string; body: unknown }[] = [];
   const targetRequests: string[] = [];
   const memos: { id: string; memo: unknown }[] = [];
   const edits: { id: string; body: unknown }[] = [];
@@ -258,6 +260,18 @@ function fakeServer() {
         ? json(200, { id: 't1', name: '오름결 카페', targetType: 'place', memo: null, materials: [] })
         : json(404, { error: 'target_not_found' });
     }
+    const clue = url.pathname.match(/^\/api\/materials\/([^/]+)\/items\/([^/]+)\/clues$/);
+    if (clue && req.method === 'POST') {
+      if (failEdits) return json(500, {});
+      clues.push({ id: clue[1], item: clue[2], body: await req.json() });
+      return new Response(null, { status: 202 });
+    }
+    const location = url.pathname.match(/^\/api\/materials\/([^/]+)\/location$/);
+    if (location && req.method === 'PUT') {
+      if (failEdits) return json(500, {});
+      locations.push({ id: location[1], body: await req.json() });
+      return json(200, { id: location[1] });
+    }
     const reorganize = url.pathname.match(/^\/api\/materials\/([^/]+)\/organize$/);
     if (reorganize && req.method === 'POST') {
       reorganized.push(reorganize[1]);
@@ -432,6 +446,8 @@ function fakeServer() {
     organize: (id: string, organization: unknown) => organized.set(id, organization),
     reorganized,
     reanalyzed,
+    clues,
+    locations,
     targetRequests,
     memos,
     edits,
@@ -794,7 +810,7 @@ test('a database from the previous app version is upgraded and its pending rows 
   await store.sendPending();
 
   expect(server.saved.get('old-1')).toMatchObject({ text: '이전 버전 메모' });
-  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 4 });
+  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 5 });
 });
 
 const photo = (uri: string, extra: Partial<Extract<NewMaterial, { kind: 'image' }>> = {}) => ({
@@ -833,6 +849,40 @@ test('each selected photo becomes its own material and is uploaded as received w
   expect(server.saved.get(b.id)).toMatchObject({ inputPath: 'camera', file: 'PNG-2' });
   expect(server.saved.get(b.id)?.fields.locationEnabled).toBe('false');
   expect(files.data.size).toBe(0);
+});
+
+test('a supplement photo is sent with the item it enriches; until it arrives the original shows it pending', async () => {
+  const { store, files, server } = setup();
+  await store.init();
+  const original = await store.save(text('와인 라벨'));
+  await store.sendPending();
+  server.organize(original.id, { items: [{ id: 'i1' }], keywords: [], classifications: [], proposals: [] });
+  await store.setCellularUpload(false);
+  server.setWifi(false);
+  files.outside.set('camera://1', 'PNG-1');
+
+  const supplement = await store.save(photo('camera://1', { inputPath: 'camera', supplementForItemId: 'i1' }));
+  await store.sendPending();
+
+  expect(await store.detail(original.id)).toMatchObject({ source: 'server', pendingSupplements: ['i1'] });
+  server.setWifi(true);
+  await store.sendPending();
+  expect(server.saved.get(supplement.id)?.fields).toMatchObject({ supplementForItemId: 'i1' });
+  expect(await store.detail(original.id)).toMatchObject({ pendingSupplements: [] });
+});
+
+test('a written clue and the photo location switch go to the server, and fail loudly', async () => {
+  const { store, server } = setup();
+  await store.init();
+
+  await store.addClue('m1', 'i1', '샤토 벨몽 2015');
+  await store.setLocation('m1', false, true);
+
+  expect(server.clues).toEqual([{ id: 'm1', item: 'i1', body: { text: '샤토 벨몽 2015' } }]);
+  expect(server.locations).toEqual([{ id: 'm1', body: { enabled: false, reanalyze: true } }]);
+  server.setFailEdits(true);
+  await expect(store.addClue('m1', 'i1', '보르도')).rejects.toThrow();
+  await expect(store.setLocation('m1', true, false)).rejects.toThrow();
 });
 
 test('videos, arbitrary files and oversized photos are refused before anything is written', async () => {
@@ -1148,7 +1198,7 @@ test('a migration that fails halfway is rolled back so the next start can finish
   sql.db.exec('drop table recent_views');
   await setup({ sql }).store.init();
 
-  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 4 });
+  expect(sql.db.prepare('pragma user_version').get()).toEqual({ user_version: 5 });
 });
 
 const ORGANIZATION = {

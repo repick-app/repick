@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,7 +17,9 @@ const refusal = (e: unknown) =>
       ? '사진이 너무 커서 저장할 수 없어요'
       : undefined;
 
+/** supplementFor(항목 ID)가 있으면 단서 보완 사진이다: 장마다 별도 자료로 저장하고 원래 자료 상세로 돌아간다. */
 export default function SavePhotos() {
+  const { supplementFor, label } = useLocalSearchParams<{ supplementFor?: string; label?: string }>();
   const [items, setItems] = useState<Item[]>(() =>
     lastPicked().map((photo, i) => ({ ...photo, key: `${i}:${photo.uri}`, useLocation: false })),
   );
@@ -32,7 +34,7 @@ export default function SavePhotos() {
     let left = items;
     for (const item of savable) {
       try {
-        await store.save(toNewMaterial(item, 'photo_import', item.useLocation));
+        await store.save(toNewMaterial(item, 'photo_import', item.useLocation, supplementFor));
         left = left.filter((x) => x.key !== item.key);
       } catch (e) {
         const reason = refusal(e);
@@ -60,7 +62,7 @@ export default function SavePhotos() {
             <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
               <Text style={styles.link}>취소</Text>
             </Pressable>
-            <Text style={styles.title}>사진 가져오기</Text>
+            <Text style={styles.title}>{supplementFor ? `‘${label}’ 보완 사진` : '사진 가져오기'}</Text>
             <View style={styles.spacer} />
           </View>
         }
@@ -97,7 +99,9 @@ export default function SavePhotos() {
                 onPress={save}
                 accessibilityRole="button"
               >
-                <Text style={styles.primaryText}>{savable.length}장 저장</Text>
+                <Text style={styles.primaryText}>
+                  {savable.length}장 {supplementFor ? '저장하고 알아보기' : '저장'}
+                </Text>
               </Pressable>
             )}
           </View>

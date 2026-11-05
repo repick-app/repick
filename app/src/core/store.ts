@@ -78,6 +78,8 @@ export type NewMaterial =
       location?: { lat: number; lng: number };
       /** 이 사진의 촬영 위치를 단서로 쓸지(기본 꺼짐). 위치가 있을 때만 켤 수 있다. */
       locationEnabled: boolean;
+      /** 보완 사진이면 원래 항목. 별도 자료로 저장되고, 서버가 받으면 그 항목을 다시 알아본다. */
+      supplementForItemId?: string;
     };
 
 /** 저장 전에 거절하거나 기기에 쓰지 못한 이유 */
@@ -184,8 +186,18 @@ export type Detail =
       /** 서버에서 읽었을 때만 있다 */
       processing?: Processing;
       problem?: Problem | null;
+      /** 서버에서 읽었을 때만 있다: 사진 위치 사용, 단서 보완 상태와 보완 사진 짝 */
+      locationEnabled?: boolean;
+      hasLocation?: boolean;
+      enrichItemId?: string | null;
+      supplementFor?: SupplementRef | null;
+      supplements?: SupplementRef[];
+      /** 아직 기기에만 있는(보내는 중인) 보완 사진이 보완할 이 자료의 항목 */
+      pendingSupplements?: string[];
     }
   | { source: 'unavailable' };
+
+export type SupplementRef = components['schemas']['SupplementRef'];
 
 type Row = {
   id: string;
@@ -200,6 +212,7 @@ type Row = {
   memo: string | null;
   shared_url: string | null;
   shared_text: string | null;
+  supplement_for_item_id: string | null;
   original_path: string;
   transfer_state: TransferState;
   wait_reason: WaitReason | null;
@@ -210,7 +223,7 @@ const TMP = 'tmp';
 const ORIGINALS = 'originals';
 const RECENT = 'recent';
 const EXPORTS = 'exports';
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 const CELLULAR_UPLOAD = 'cellular_upload';
 /** 저장할 때 원본 크기와 별도로 남겨 둘 기기 공간 */
 const DEVICE_SPACE_MARGIN = 50 * 1024 * 1024;
@@ -342,6 +355,7 @@ export function createStore({
         fields.locationEnabled = row.location_enabled ? 'true' : 'false';
         if (row.shared_url) fields.sharedUrl = row.shared_url;
         if (row.shared_text) fields.sharedText = row.shared_text;
+        if (row.supplement_for_item_id) fields.supplementForItemId = row.supplement_for_item_id;
       }
       const { data, error, response } = await api.PUT('/api/materials/{id}', {
         params: { path: { id: row.id } },
@@ -599,6 +613,12 @@ export function createStore({
         await migrate(`
           alter table materials add column shared_url text;
           alter table materials add column shared_text text;
+          pragma user_version = 4;
+        `);
+      }
+      if (version < 5) {
+        await migrate(`
+          alter table materials add column supplement_for_item_id text;
           pragma user_version = ${SCHEMA_VERSION};
         `);
       }
@@ -652,8 +672,8 @@ export function createStore({
         await sql.runAsync(
           `insert into materials (id, account_id, kind, input_path, saved_at, original_path, transfer_state,
                                   content_type, captured_at, capture_lat, capture_lng, location_enabled, memo,
-                                  shared_url, shared_text)
-           values (?, ?, ?, ?, ?, ?, 'device_saved', ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                  shared_url, shared_text, supplement_for_item_id)
+           values (?, ?, ?, ?, ?, ?, 'device_saved', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
             session.accountId,
@@ -669,6 +689,7 @@ export function createStore({
             (input.kind === 'link' ? input.memo?.trim() : null) || null,
             image?.sharedUrl ?? null,
             image?.sharedText ?? null,
+            image?.supplementForItemId ?? null,
           ],
         );
       } catch (e) {
@@ -936,6 +957,15 @@ export function createStore({
           snapshot,
           m.hasThumbnail ? serverImage(id, 'thumbnail', session.token) : undefined,
         );
+        const itemIds = (m.organization?.items ?? []).map((i) => i.id);
+        const pending = itemIds.length
+          ? await sql.getAllAsync<{ item: string }>(
+              `select distinct supplement_for_item_id as item from materials
+               where account_id = ? and transfer_state <> 'server_saved'
+                 and supplement_for_item_id in (${itemIds.map(() => '?').join(',')})`,
+              [session.accountId, ...itemIds],
+            )
+          : [];
         // 상세도 업로드 때 만든 썸네일을 쓴다. 썸네일이 없을 때만 원본을 받는다(원본은 사진첩 저장에 쓴다).
         return {
           source: 'server',
@@ -943,6 +973,12 @@ export function createStore({
           image: m.kind === 'image' ? serverImage(id, m.hasThumbnail ? 'thumbnail' : 'original', session.token) : undefined,
           processing: m.processing,
           problem: m.problem,
+          locationEnabled: m.locationEnabled,
+          hasLocation: m.hasLocation,
+          enrichItemId: m.enrichItemId,
+          supplementFor: m.supplementFor,
+          supplements: m.supplements,
+          pendingSupplements: pending.map((r) => r.item),
         };
       }
       const [recent] = await sql.getAllAsync<{ snapshot: string }>(
@@ -976,6 +1012,32 @@ export function createStore({
         body: { memo },
       });
       if (!response.ok) throw new Error(`memo failed: ${response.status}`);
+      notify();
+    },
+
+    /** ‘아는 내용 적기’: 항목에 사용자 단서를 붙여 그 항목만 다시 알아본다. 실패하면 오류를 던진다. */
+    async addClue(id: string, itemId: string, text: string) {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response } = await api.POST('/api/materials/{id}/items/{itemId}/clues', {
+        params: { path: { id, itemId } },
+        headers: authHeader(session.token),
+        body: { text },
+      });
+      if (!response.ok) throw new Error(`clue failed: ${response.status}`);
+      notify();
+    },
+
+    /** 사진별 위치 사용 켜기·끄기(끌 때 reanalyze면 위치 없이 다시 분석). 실패하면 오류를 던진다. */
+    async setLocation(id: string, enabled: boolean, reanalyze: boolean) {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response } = await api.PUT('/api/materials/{id}/location', {
+        params: { path: { id } },
+        headers: authHeader(session.token),
+        body: { enabled, reanalyze },
+      });
+      if (!response.ok) throw new Error(`location failed: ${response.status}`);
       notify();
     },
 
