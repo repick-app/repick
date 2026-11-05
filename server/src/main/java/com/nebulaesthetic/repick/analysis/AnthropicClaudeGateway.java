@@ -19,6 +19,7 @@ import com.anthropic.models.messages.ThinkingConfigBetweenTools;
 import com.anthropic.models.messages.WebSearchTool20260209;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -33,6 +34,7 @@ import java.util.stream.Collectors;
 
 /** 공식 Anthropic Java SDK로 Claude를 부른다. API 키는 ANTHROPIC_API_KEY 등 SDK 기본 경로에서 읽는다. */
 @Component
+@ConditionalOnProperty(prefix = "repick.analysis", name = "canned-responses", havingValue = "false", matchIfMissing = true)
 class AnthropicClaudeGateway implements ClaudeGateway {
 
     /** 1M 토큰당 달러 */

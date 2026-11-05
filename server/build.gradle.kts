@@ -43,3 +43,20 @@ dependencies {
 tasks.withType<Test> {
     useJUnitPlatform()
 }
+
+// 평가 계획(#8) 부하 시험: 자료 120·1,000 × 동시 작업 1·5·10 × 각 5분(준비된 응답 모드).
+// 예: ./gradlew loadTest  /  ./gradlew loadTest -Pload.materials=120 -Pload.workers=5 -Pload.seconds=60
+// 보고서: build/reports/load/load-report.md. 기본 test 작업은 같은 시험을 짧게(3초) 돌린다.
+tasks.register<Test>("loadTest") {
+    description = "준비된 응답으로 작업 테이블 부하 시험을 돌린다."
+    group = "verification"
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform()
+    filter { includeTestsMatching("*.LoadTest") }
+    systemProperty("load.materials", providers.gradleProperty("load.materials").getOrElse("120,1000"))
+    systemProperty("load.workers", providers.gradleProperty("load.workers").getOrElse("1,5,10"))
+    systemProperty("load.seconds", providers.gradleProperty("load.seconds").getOrElse("300"))
+    systemProperty("load.report", layout.buildDirectory.file("reports/load/load-report.md").get().asFile.path)
+    outputs.upToDateWhen { false }
+}

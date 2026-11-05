@@ -44,6 +44,8 @@ repick:
     max-retries: 3
     retry-base-delay: 10s
     model: claude-sonnet-5-5
+    # 준비된 응답 모드(부하 시험용). true면 모델을 부르지 않고 고정 결과를 돌려주며 실행 기록에 표시한다.
+    canned-responses: false
     max-tokens: 16000
     # 서버가 못 읽는 원본(HEIC 등)을 분석 입력 JPEG로 바꿀 명령. 앞에서부터 있는 것을 쓴다.
     heic-commands: heif-convert,magick,sips
