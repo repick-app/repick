@@ -208,7 +208,8 @@ export default function MaterialDetail() {
   }
 
   const editable = detail?.source === 'server';
-  const openLink = (item: string) => router.push({ pathname: '/link/[item]', params: { item } });
+  const openLink = (item: string, target?: string) =>
+    router.push({ pathname: '/link/[item]', params: { item, ...(target ? { target } : {}) } });
   const saveMemo = (memo: string) => store.saveMaterialMemo(id, memo).then(() => setReload((n) => n + 1));
   const review = detail && detail.source !== 'unavailable' && detail.snapshot.organization
     ? reviewSummaries(detail.snapshot.organization)
@@ -266,7 +267,10 @@ export default function MaterialDetail() {
                     key={`link-failed:${i.id}`}
                     name={i.name?.value || '이 대상'}
                     // 다시 보냈는데 한 번 더 확인이 필요하면 차이를 보여 주는 연결 비교로 간다.
-                    onRetry={() => void store.retryLink(i.id).then((r) => r === 'conflict' && openLink(i.id), () => {})}
+                    onRetry={() => {
+                      const target = store.linkState(i.id)?.decision.targetId ?? undefined;
+                      void store.retryLink(i.id).then((r) => r === 'conflict' && openLink(i.id, target), () => {});
+                    }}
                     onCancel={() => store.cancelLink(i.id)}
                   />
                 ))}

@@ -53,7 +53,8 @@ function TargetChoice({
  * 반영 중에도 화면을 떠날 수 있다. 반영 중·반영 실패는 store에 남아 자료 상세에서도 보이고 다시 시도할 수 있다.
  */
 export default function LinkScreen() {
-  const { item } = useLocalSearchParams<{ item: string }>();
+  // target: 다시 보낸 결정이 한 번 더 확인을 요구했을 때 그 대상을 고른 채로 연다.
+  const { item, target } = useLocalSearchParams<{ item: string; target?: string }>();
   const [data, setData] = useState<LinkComparison | 'unavailable' | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [picked, setPicked] = useState<LinkCompared | null>(null);
@@ -76,11 +77,18 @@ export default function LinkScreen() {
 
   useEffect(() => {
     let current = true;
-    void store.itemLink(item).then((d) => current && setData(d));
+    void store.itemLink(item, target).then((d) => {
+      if (!current) return;
+      setData(d);
+      if (d !== 'unavailable' && d.picked) {
+        setPicked(d.picked);
+        setSelected(d.picked.targetId);
+      }
+    });
     return () => {
       current = false;
     };
-  }, [item]);
+  }, [item, target]);
 
   async function submit(decision: LinkDecision) {
     try {
