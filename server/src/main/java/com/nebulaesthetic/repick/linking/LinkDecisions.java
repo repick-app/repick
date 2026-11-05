@@ -102,14 +102,13 @@ class LinkDecisions {
                             """)
                     .param("id", item.id()).update();
             case "keep" -> {
-                // 연결을 유지하면 확인 필요를 풀고, 지금 근거로 확인한 연결이 된다(같은 근거로 다시 묻지 않음).
-                var kept = db.sql("""
-                                update item_links set needs_confirmation = false, input_fingerprint = :fingerprint
-                                where item_id = :item and status = 'linked' and needs_confirmation
+                var waiting = db.sql("""
+                                select count(*) from item_links where item_id = :item and status = 'linked'
+                                  and needs_confirmation
                                 """)
-                        .param("fingerprint", item.fingerprint()).param("item", item.id()).update();
-                if (kept == 0) throw new ApiException(HttpStatus.NOT_FOUND, "link_not_found");
-                settle(item, null);
+                        .param("item", item.id()).query(Long.class).single();
+                if (waiting == 0) throw new ApiException(HttpStatus.NOT_FOUND, "link_not_found");
+                confirm(item);
             }
             case "unlink" -> {
                 if (count(item, "linked") == 0) throw new ApiException(HttpStatus.NOT_FOUND, "link_not_found");
@@ -119,6 +118,16 @@ class LinkDecisions {
         }
     }
 
+    /** 연결을 유지한다: 확인 필요를 풀고 지금 근거로 확인한 연결이 된다(같은 근거로 다시 묻지 않음). */
+    private void confirm(ItemRow item) {
+        db.sql("""
+                        update item_links set needs_confirmation = false, input_fingerprint = :fingerprint
+                        where item_id = :item and status = 'linked'
+                        """)
+                .param("fingerprint", item.fingerprint()).param("item", item.id()).update();
+        settle(item, null);
+    }
+
     private long count(ItemRow item, String status) {
         return db.sql("select count(*) from item_links where item_id = :item and status = :status")
                 .param("item", item.id()).param("status", status).query(Long.class).single();
@@ -126,6 +135,13 @@ class LinkDecisions {
 
     private void link(CurrentAccount account, ItemRow item, Decision d, Timestamp now) {
         if (!review.owned(account, d.targetId())) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
+        // 지금 연결된 대상을 다시 고르면 연결을 유지한 것이다(해제·새 연결 기록을 남기지 않는다).
+        var current = db.sql("select target_id from item_links where item_id = :item and status = 'linked'")
+                .param("item", item.id()).query(UUID.class).optional();
+        if (current.isPresent() && current.get().equals(d.targetId())) {
+            confirm(item);
+            return;
+        }
         if (!Boolean.TRUE.equals(d.confirmed()) && review.conflicts(item.id(), d.targetId())) {
             throw new ApiException(HttpStatus.CONFLICT, "link_conflict");
         }

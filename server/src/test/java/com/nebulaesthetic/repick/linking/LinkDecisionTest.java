@@ -213,7 +213,10 @@ class LinkDecisionTest extends LinkFixture {
                 .satisfies(c -> assertThat((Map<String, Object>) c.get("current")).containsEntry("targetId", target));
 
         // 유지: 확인 필요가 풀리고, 같은 근거로 다시 묻지 않는다.
-        assertThat(decide(itemId, "keep").getStatusCode().value()).isEqualTo(200);
+        // 지금 대상을 다시 고르는 것도 유지다(연결 행을 바꾸지 않는다).
+        assertThat(decide(itemId, "link", target, null).getStatusCode().value()).isEqualTo(200);
+        assertThat(link(material)).containsEntry("origin", "auto").containsEntry("needsConfirmation", false);
+        assertThat(decide(itemId, "keep").getStatusCode().value()).isEqualTo(404);
         assertThat(link(material)).containsEntry("needsConfirmation", false);
         assertThat(reviewTasks(material)).isEmpty();
         claude.linkRequests.clear();

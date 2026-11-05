@@ -972,8 +972,15 @@ export function createStore({
      * 실패하면 오류를 던진다(기존 연결은 그대로다).
      */
     async decideLink(itemId: string, decision: LinkDecision): Promise<'applied' | 'conflict'> {
-      linkWork.set(itemId, { state: 'applying', decision });
+      const work: LinkWork = { state: 'applying', decision };
+      linkWork.set(itemId, work);
       notify();
+      // 같은 항목에 더 늦게 보낸 결정이 있으면 그 상태를 덮지 않는다.
+      const settle = (next?: LinkWork) => {
+        if (linkWork.get(itemId) !== work) return;
+        if (next) linkWork.set(itemId, next);
+        else linkWork.delete(itemId);
+      };
       try {
         const session = await auth.current();
         if (!session) throw new Error('signed out');
@@ -983,14 +990,14 @@ export function createStore({
           body: decision,
         });
         if (response.status === 409 && error?.error === 'link_conflict') {
-          linkWork.delete(itemId);
+          settle();
           return 'conflict';
         }
         if (!response.ok) throw new Error(`link decision failed: ${response.status}`);
-        linkWork.delete(itemId);
+        settle();
         return 'applied';
       } catch (e) {
-        linkWork.set(itemId, { state: 'failed', decision });
+        settle({ state: 'failed', decision });
         throw e;
       } finally {
         notify();

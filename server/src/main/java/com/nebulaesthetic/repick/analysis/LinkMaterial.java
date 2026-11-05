@@ -102,11 +102,11 @@ class LinkMaterial {
     }
 
     /** 새 근거로 다시 본 기존 연결. contrary면 연결을 유지한 채 확인 필요가 된다. */
-    record Recheck(UUID itemId, UUID targetId, String fingerprint, boolean contrary) {
+    record Recheck(UUID linkId, UUID itemId, String fingerprint, boolean contrary) {
     }
 
     private record LinkedRow(UUID id, String identification, String fingerprint, String name, String unit,
-                             String targetType, UUID targetId) {
+                             String targetType, UUID targetId, UUID linkId) {
         ItemRow item() {
             return new ItemRow(id, identification, fingerprint, name, unit, targetType);
         }
@@ -163,7 +163,7 @@ class LinkMaterial {
             var contrary = judged.stream().anyMatch(j -> j.judgment() == Judgment.DIFFERENT)
                     || (!judged.isEmpty() && unitCheck(InfoValues.norm(item.unit()), linked.targetId(), item.id())
                     == UnitCheck.DIFFERENT);
-            rechecks.add(new Recheck(item.id(), linked.targetId(), item.fingerprint(), contrary));
+            rechecks.add(new Recheck(linked.linkId(), item.id(), item.fingerprint(), contrary));
         }
         return apply(job, owner, decisions, rechecks);
     }
@@ -175,7 +175,8 @@ class LinkMaterial {
         return db.sql("""
                         select i.id, i.identification, i.input_fingerprint as fingerprint,
                                coalesce(n.value_text, '') as name, coalesce(u.value_text, '') as unit,
-                               coalesce(t.value_text, 'other') as target_type, l.target_id
+                               coalesce(t.value_text, 'other') as target_type, l.target_id,
+                               l.id as link_id
                         from items i
                         join item_links l on l.item_id = i.id and l.status = 'linked' and not l.needs_confirmation
                         left join info_values n on n.item_id = i.id and n.field = 'target_name' and n.state = 'current'
@@ -393,16 +394,15 @@ class LinkMaterial {
                           and status in ('rejected', 'unlinked', 'target_deleted')
                         """)
                 .param("item", d.itemId()).param("fingerprint", d.fingerprint()).query(Long.class).single() > 0;
-        if (userEnded && d.kind() == Kind.NEW_TARGET) d = new Decision(d.itemId(), d.fingerprint(), d.targetType(),
-                Kind.NO_MATCH, d.judged());
-        var outcome = switch (d.kind()) {
+        var kind = userEnded && d.kind() == Kind.NEW_TARGET ? Kind.NO_MATCH : d.kind();
+        var outcome = switch (kind) {
             case HELD -> "held";
             case NO_MATCH -> "no_match";
             default -> null;
         };
         db.sql("update items set link_outcome = :outcome where id = :id")
                 .param("outcome", outcome).param("id", d.itemId()).update();
-        switch (d.kind()) {
+        switch (kind) {
             case NEW_TARGET -> {
                 var targetId = UUID.randomUUID();
                 db.sql("""
@@ -432,17 +432,17 @@ class LinkMaterial {
 
     /**
      * 다시 본 연결을 지금 근거로 확인한 것으로 남긴다(같은 근거로 다시 보지 않음). 반대 근거면 연결은 그대로 두고 확인 필요로 한다.
-     * 판단하는 사이 사용자가 연결을 바꿨으면 버린다.
+     * 판단하는 사이 사용자가 연결을 바꿨으면(같은 대상에 다시 연결해 행이 바뀐 경우도) 버린다.
      */
     private void recheck(Recheck r) {
         db.sql("select id from items where id = :item for update").param("item", r.itemId()).query(UUID.class)
                 .optional();
         db.sql("""
                         update item_links set needs_confirmation = :contrary, input_fingerprint = :fingerprint
-                        where item_id = :item and target_id = :target and status = 'linked' and not needs_confirmation
+                        where id = :link and status = 'linked' and not needs_confirmation
                         """)
-                .param("contrary", r.contrary()).param("fingerprint", r.fingerprint()).param("item", r.itemId())
-                .param("target", r.targetId()).update();
+                .param("contrary", r.contrary()).param("fingerprint", r.fingerprint()).param("link", r.linkId())
+                .update();
     }
 
     private void link(JobQueue.Job job, Decision d, UUID targetId, String status, String judgment,

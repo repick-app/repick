@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { Detail } from '../../core/store';
 import { WaitingBudgetBand } from '../../materials';
-import { OrganizationView, reviewSummaries } from '../../organization';
+import { LinkFailedBanner, OrganizationView, reviewSummaries } from '../../organization';
 import { colors } from '../../ui';
 
 async function saveToPhotos(id: string) {
@@ -142,8 +142,18 @@ export default function MaterialDetail() {
     }, []),
   );
 
-  // 연결 결정이 반영되거나(새 연결) 반영 중·실패로 바뀌면 다시 그린다.
-  useEffect(() => store.subscribe(() => setReload((n) => n + 1)), []);
+  // 이 자료 항목의 연결 결정이 반영 중·반영 실패로 바뀌거나 끝나면(새 연결) 다시 읽는다. 다른 변경(전송 진행 등)은 건너뛴다.
+  useEffect(() => {
+    const items = detail && detail.source !== 'unavailable' ? (detail.snapshot.organization?.items ?? []) : [];
+    const keyOf = () => items.map((i) => store.linkState(i.id)?.state ?? '').join();
+    let last = keyOf();
+    return store.subscribe(() => {
+      const key = keyOf();
+      if (key === last) return;
+      last = key;
+      setReload((n) => n + 1);
+    });
+  }, [detail]);
 
   useEffect(() => {
     let current = true;
@@ -252,18 +262,13 @@ export default function MaterialDetail() {
               detail.snapshot.organization?.items
                 .filter((i) => store.linkState(i.id)?.state === 'failed')
                 .map((i) => (
-                  <View key={`link-failed:${i.id}`} style={styles.linkFailed} accessibilityLiveRegion="polite">
-                    <Text style={styles.linkFailedTitle}>ⓘ {i.name?.value || '이 대상'} 연결을 반영하지 못했어요</Text>
-                    <Text style={styles.linkFailedBody}>선택은 남아 있고, 기존 정보는 바뀌지 않았어요.</Text>
-                    <View style={styles.linkFailedActions}>
-                      <Pressable style={styles.retry} onPress={() => void store.retryLink(i.id).catch(() => {})} accessibilityRole="button">
-                        <Text style={styles.retryText}>다시 시도</Text>
-                      </Pressable>
-                      <Pressable style={styles.cancelChoice} onPress={() => store.cancelLink(i.id)} accessibilityRole="button">
-                        <Text style={styles.cancelChoiceText}>선택 취소</Text>
-                      </Pressable>
-                    </View>
-                  </View>
+                  <LinkFailedBanner
+                    key={`link-failed:${i.id}`}
+                    name={i.name?.value || '이 대상'}
+                    // 다시 보냈는데 한 번 더 확인이 필요하면 차이를 보여 주는 연결 비교로 간다.
+                    onRetry={() => void store.retryLink(i.id).then((r) => r === 'conflict' && openLink(i.id), () => {})}
+                    onCancel={() => store.cancelLink(i.id)}
+                  />
                 ))}
             {detail.problem && (
               <View style={styles.problem} accessibilityLiveRegion="polite">
@@ -389,12 +394,6 @@ const styles = StyleSheet.create({
   review: { backgroundColor: colors.notice, borderRadius: 12, padding: 14, gap: 6 },
   reviewTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   reviewLine: { fontSize: 14, color: colors.text },
-  linkFailed: { backgroundColor: '#FDE7E7', borderRadius: 12, padding: 14, gap: 6 },
-  linkFailedTitle: { fontSize: 15, fontWeight: '600', color: colors.danger },
-  linkFailedBody: { fontSize: 12, color: colors.danger },
-  linkFailedActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  cancelChoice: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
-  cancelChoiceText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   problem: { backgroundColor: colors.notice, borderRadius: 12, padding: 14, gap: 6 },
   problemText: { fontSize: 15, fontWeight: '600', color: colors.text },
   problemHint: { fontSize: 13, color: colors.muted },

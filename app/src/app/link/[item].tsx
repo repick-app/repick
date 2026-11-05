@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { LinkCompared, LinkComparison, LinkDecision, TargetCard } from '../../core/store';
+import { LinkFailedBanner } from '../../organization';
 import { colors } from '../../ui';
 
 const WARN = '#7A4B00';
@@ -61,6 +62,14 @@ export default function LinkScreen() {
   const [results, setResults] = useState<TargetCard[] | null>(null);
   const [, setTick] = useState(0);
   useEffect(() => store.subscribe(() => setTick((n) => n + 1)), []);
+  // 반영 중에 화면을 떠났으면 결과가 와도 다른 화면을 닫거나 알림을 띄우지 않는다.
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
   const work = store.linkState(item);
   const applying = work?.state === 'applying';
   const failed = work?.state === 'failed' ? work.decision : null;
@@ -76,6 +85,7 @@ export default function LinkScreen() {
   async function submit(decision: LinkDecision) {
     try {
       const result = await store.decideLink(item, decision);
+      if (!mounted.current) return;
       if (result === 'conflict') {
         const target = [...(data && data !== 'unavailable' ? data.candidates : []), picked].find(
           (t) => t?.targetId === decision.targetId,
@@ -128,25 +138,14 @@ export default function LinkScreen() {
           <Text style={styles.heading}>{name} 연결 확인</Text>
         </View>
         {failed && (
-          <View style={styles.failed} accessibilityLiveRegion="polite">
-            <Text style={styles.failedTitle}>ⓘ {name} 연결을 반영하지 못했어요</Text>
-            <Text style={styles.failedBody}>선택은 남아 있고, 기존 정보는 바뀌지 않았어요.</Text>
-            <View style={styles.failedActions}>
-              <Pressable style={styles.retry} onPress={() => void submit(failed)} accessibilityRole="button">
-                <Text style={styles.retryText}>다시 시도</Text>
-              </Pressable>
-              <Pressable
-                style={styles.cancelChoice}
-                onPress={() => {
-                  store.cancelLink(item);
-                  setSelected(null);
-                }}
-                accessibilityRole="button"
-              >
-                <Text style={styles.cancelChoiceText}>선택 취소</Text>
-              </Pressable>
-            </View>
-          </View>
+          <LinkFailedBanner
+            name={name}
+            onRetry={() => void submit(failed)}
+            onCancel={() => {
+              store.cancelLink(item);
+              setSelected(null);
+            }}
+          />
         )}
         <View style={styles.scope}>
           <Ionicons name="checkbox-outline" size={18} color={colors.primary} />
@@ -224,14 +223,16 @@ export default function LinkScreen() {
       </ScrollView>
       <View style={styles.footer}>
         {applying && <Text style={styles.applying}>반영 중</Text>}
-        <Pressable
-          style={[styles.primary, (!canLink || applying) && styles.primaryDisabled]}
-          disabled={!canLink || applying}
-          onPress={() => selected && void submit({ decision: 'link', targetId: selected })}
-          accessibilityRole="button"
-        >
-          <Text style={styles.primaryText}>{data.current ? '이 대상으로 바꿔 연결' : '이 대상에 연결'}</Text>
-        </Pressable>
+        {(data.candidates.length > 0 || picked) && (
+          <Pressable
+            style={[styles.primary, (!canLink || applying) && styles.primaryDisabled]}
+            disabled={!canLink || applying}
+            onPress={() => selected && void submit({ decision: 'link', targetId: selected })}
+            accessibilityRole="button"
+          >
+            <Text style={styles.primaryText}>{data.current ? '이 대상으로 바꿔 연결' : '이 대상에 연결'}</Text>
+          </Pressable>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -279,12 +280,4 @@ const styles = StyleSheet.create({
   primary: { height: 48, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   primaryDisabled: { opacity: 0.4 },
   primaryText: { fontSize: 15, fontWeight: '500', color: '#fff' },
-  failed: { backgroundColor: '#FDE7E7', borderRadius: 12, padding: 14, gap: 6 },
-  failedTitle: { fontSize: 15, fontWeight: '600', color: colors.danger },
-  failedBody: { fontSize: 12, color: colors.danger },
-  failedActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  retry: { flex: 1, height: 44, borderRadius: 10, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  retryText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-  cancelChoice: { flex: 1, height: 44, borderRadius: 10, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  cancelChoiceText: { color: colors.text, fontSize: 15, fontWeight: '600' },
 });

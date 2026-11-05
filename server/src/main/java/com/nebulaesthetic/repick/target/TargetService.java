@@ -259,7 +259,8 @@ public class TargetService {
             var found = db.sql("select id from targets where account_id = :account and id = :id for update")
                     .param("account", account.id()).param("id", id).query(UUID.class).optional();
             if (found.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
-            // 대상을 잠근 뒤 다시 읽는다(그 사이 생긴 연결도 함께 정리한다).
+            // 대상을 잠근 뒤 다시 읽는다(그 사이 생긴 연결도 함께 정리한다). 이제 이 대상을 가리키는 연결 행을 넣으려는 쪽은
+            // 외래키 잠금에서 기다리므로, 여기서 새로 보인 항목은 이미 커밋을 마쳐 항목 잠금이 없다(잠그지 않고 정리해도 된다).
             var affected = items(account, id);
             var now = Timestamp.from(clock.instant());
             var unlinked = db.sql("""
@@ -283,10 +284,10 @@ public class TargetService {
             }
             db.sql("""
                             insert into activity_events (account_id, event_type, subject_id, payload, occurred_at)
-                            values (:account, 'target_delete', :subject, cast(:payload as jsonb), :now)
+                            values (:account, 'target_delete', :subject, jsonb_build_object('unlinked', :unlinked), :now)
                             """)
-                    .param("account", account.id()).param("subject", id.toString())
-                    .param("payload", "{\"unlinked\": " + unlinked + "}").param("now", now).update();
+                    .param("account", account.id()).param("subject", id.toString()).param("unlinked", unlinked)
+                    .param("now", now).update();
         });
     }
 

@@ -201,7 +201,17 @@ function Proposals({
  * onLink가 있으면 연결 비교(후보 확인·다른 대상에 연결·해제)로 간다.
  */
 function LinkLine({ link, onLink, work }: { link?: Item['link']; onLink?: () => void; work?: LinkWork['state'] }) {
-  if (work) return <Text style={work === 'applying' ? styles.applying : styles.applyFailed}>{work === 'applying' ? '반영 중' : '반영 실패'}</Text>;
+  // 반영 중·반영 실패면 기존 연결은 그대로 보이고 그 아래에 상태만 붙는다(그동안 다른 연결 동작은 숨긴다).
+  if (work) {
+    return (
+      <View style={styles.linkRow}>
+        <LinkLine link={link} />
+        <Text style={work === 'applying' ? styles.applying : styles.applyFailed}>
+          {work === 'applying' ? '반영 중' : '반영 실패'}
+        </Text>
+      </View>
+    );
+  }
   if (!link) return null;
   if (link.state === 'linked' && link.targetId) {
     const targetId = link.targetId;
@@ -258,6 +268,24 @@ function EditLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
+/** 연결 반영 실패(J): 선택은 남아 있고 기존 정보는 그대로다. 다시 시도하거나 선택을 버린다. */
+export function LinkFailedBanner({ name, onRetry, onCancel }: { name: string; onRetry: () => void; onCancel: () => void }) {
+  return (
+    <View style={styles.failedBox} accessibilityLiveRegion="polite">
+      <Text style={styles.failedTitle}>ⓘ {name} 연결을 반영하지 못했어요</Text>
+      <Text style={styles.failedBody}>선택은 남아 있고, 기존 정보는 바뀌지 않았어요.</Text>
+      <View style={styles.failedActions}>
+        <Pressable style={styles.failedRetry} onPress={onRetry} accessibilityRole="button">
+          <Text style={styles.failedRetryText}>다시 시도</Text>
+        </Pressable>
+        <Pressable style={styles.failedCancel} onPress={onCancel} accessibilityRole="button">
+          <Text style={styles.failedCancelText}>선택 취소</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 /**
  * 자료 상세의 정리 내용. 설명형 제목은 확인된 이름처럼 보이지 않게 설명 문장으로 보여 준다.
  * onEdit·onDecide·onLink가 없으면(최근 본 사본) 읽기 전용이다.
@@ -273,7 +301,7 @@ export function OrganizationView({
   organization: Organization;
   onEdit?: (itemId: string | null) => void;
   onLink?: (itemId: string) => void;
-  /** 항목별 반영 중·반영 실패인 연결 결정. 그동안은 기존 연결 대신 그 상태를 보인다. */
+  /** 항목별 반영 중·반영 실패인 연결 결정. 기존 연결 옆에 그 상태를 붙인다. */
   linkWork?: (itemId: string) => LinkWork | undefined;
   onDecide?: Decide;
   pending?: { itemId: string | null; failed: boolean } | null;
@@ -320,7 +348,6 @@ export function OrganizationView({
             </Text>
             <Text style={styles.status}>{STATUS[item.status]}</Text>
           </View>
-          {linkWork?.(item.id) && <LinkLine link={item.link} />}
           <LinkLine link={item.link} onLink={onLink && (() => onLink(item.id))} work={linkWork?.(item.id)?.state} />
           {item.name && (
             <Text style={styles.basis}>
@@ -402,6 +429,14 @@ const styles = StyleSheet.create({
   },
   chipMine: { borderColor: colors.primary, borderWidth: 1 },
   linkRow: { gap: 2 },
+  failedBox: { backgroundColor: '#FDE7E7', borderRadius: 12, padding: 14, gap: 6 },
+  failedTitle: { fontSize: 15, fontWeight: '600', color: colors.danger },
+  failedBody: { fontSize: 12, color: colors.danger },
+  failedActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  failedRetry: { flex: 1, height: 44, borderRadius: 10, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  failedRetryText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  failedCancel: { flex: 1, height: 44, borderRadius: 10, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  failedCancelText: { color: colors.text, fontSize: 15, fontWeight: '600' },
   applying: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
   applyFailed: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.danger, backgroundColor: '#FDE7E7', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
   linkText: { fontSize: 13, fontWeight: '600', color: colors.primary },
