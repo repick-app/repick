@@ -194,7 +194,7 @@ public class BundleSuggestions {
     public SuggestionList list(CurrentAccount account) {
         var questions = db.sql("""
                         select s.id, s.status, s.common_clues, s.purpose_text, s.apply_error is not null as apply_failed,
-                               s.created_at, (select count(*) from materials m where m.id = any (s.material_ids)) as n
+                               s.created_at, (select count(*) from materials m where m.account_id = s.account_id and m.id = any (s.material_ids)) as n
                         from suggestions s
                         where s.account_id = :account and s.kind = 'purpose_question'
                           and (s.status in ('shown', 'deferred') or (s.status = 'accepted' and s.bundle_id is null))
@@ -211,7 +211,7 @@ public class BundleSuggestions {
                         select b.id as bundle_id, b.name as bundle_name, count(*) as count,
                                bool_or(s.apply_error is not null) as apply_failed
                         from suggestions s join bundles b on b.id = s.bundle_id
-                        join materials m on m.id = s.material_ids[1]
+                        join materials m on m.account_id = s.account_id and m.id = s.material_ids[1]
                         where s.account_id = :account and s.kind = 'bundle_addition' and s.status = 'shown'
                         group by b.id, b.name order by b.name, b.id
                         """)
@@ -239,8 +239,7 @@ public class BundleSuggestions {
     public QuestionDetail answer(CurrentAccount account, UUID id, String answer) {
         var allowed = switch (answer == null ? "" : answer) {
             case "review", "reject" -> Set.of("shown", "deferred", "accepted");
-            case "confirm" -> Set.of("shown", "deferred");
-            case "later" -> Set.of("shown", "deferred");
+            case "confirm", "later" -> Set.of("shown", "deferred");
             default -> throw new ApiException(HttpStatus.BAD_REQUEST, "suggestion_invalid");
         };
         var next = switch (answer) {
@@ -385,7 +384,7 @@ public class BundleSuggestions {
         return db.sql("select " + COLUMNS + """
                          from suggestions s
                         where s.account_id = :account and s.bundle_id = :bundle and s.kind = 'bundle_addition'
-                          and s.status = 'shown' and exists (select 1 from materials m where m.id = s.material_ids[1])
+                          and s.status = 'shown' and exists (select 1 from materials m where m.account_id = s.account_id and m.id = s.material_ids[1])
                         """ + (materialIds == null ? "" : " and s.material_ids[1] in (:ids)")
                         + " order by s.created_at, s.id" + (lock ? " for update" : ""))
                 .param("account", account).param("bundle", bundle)
