@@ -178,6 +178,22 @@ class EnrichTest extends LinkFixture {
     }
 
     @Test
+    void supplementPhotoDoesNotJoinTheOriginalsBundles() {
+        var original = save(WINE_AND_CHEESE);
+        var wine = items(original).get(0).get("id");
+        var bundle = (String) http.post().uri("/api/bundles").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(Map.of("name", "와인", "materialIds", List.of(original))).retrieve().toEntity(Map.class)
+                .getBody().get("id");
+
+        var photo = uploadPhoto(Map.of("supplementForItemId", wine));
+        runAllPendingJobs();
+
+        assertThat((List<Map<String, Object>>) get("/api/bundles/" + bundle, token).getBody().get("materials"))
+                .extracting(m -> m.get("id")).containsExactly(original.toString());
+        assertThat((List<Object>) get("/api/materials/" + photo + "/bundles", token).getBody().get("bundles")).isEmpty();
+    }
+
+    @Test
     void deletingEitherSideOnlyDropsTheReference() {
         var original = save(WINE_AND_CHEESE);
         var wine = items(original).get(0).get("id");
