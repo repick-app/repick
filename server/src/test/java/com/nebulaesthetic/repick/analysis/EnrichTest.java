@@ -239,6 +239,20 @@ class EnrichTest extends LinkFixture {
     }
 
     @Test
+    void enrichThatFindsNoMatchingItemLeavesTheItemAsItWas() {
+        var id = save(WINE_AND_CHEESE);
+        var wine = items(id).get(0).get("id");
+        addClue(id, wine, "보르도");
+
+        claude.thenRespond(FakeClaudeGateway.defaultJson("항목 없음"));
+        runAllPendingJobs();
+
+        assertThat(detail(id)).containsEntry("processing", "done").containsEntry("enrichItemId", wine);
+        assertThat(name(items(id).get(0))).isEqualTo("와인");
+        assertThat(items(id).get(0)).containsEntry("status", "undeterminable");
+    }
+
+    @Test
     void enrichedValueThatDiffersFromAUserEditBecomesAProposal() {
         var id = save(WINE_AND_CHEESE);
         var wine = items(id).get(0).get("id");

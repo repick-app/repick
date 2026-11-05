@@ -414,7 +414,7 @@ export function OrganizationView({
             pending={pending}
           />
           {onEnrich && enrichable(item) && (
-            <EditLink label="+ 단서 더하기" onPress={() => onEnrich(item)} />
+            <EditLink label="단서 더하기" onPress={() => onEnrich(item)} />
           )}
           {onEdit && <EditLink label="항목 정보 수정" onPress={() => onEdit(item.id)} />}
         </View>

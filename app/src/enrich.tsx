@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { type ComponentProps, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { store } from './core/expo';
 import type { Detail, Organization } from './core/store';
 import { pickPhotos } from './photos';
@@ -84,7 +84,7 @@ export function EnrichSheet({
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={close}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView style={styles.backdrop} behavior="padding">
         <View style={styles.sheet}>
           <View style={styles.handle} />
           <Text style={styles.title}>‘{itemName(item)}’를 알아볼 단서 더하기</Text>
@@ -144,7 +144,7 @@ export function EnrichSheet({
             <Text style={styles.secondaryText}>취소</Text>
           </Pressable>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

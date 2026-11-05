@@ -118,7 +118,8 @@ class ResultApplier {
             // 새 결과에 없는데 남긴 항목(사용자 결정이 있는 항목)은 그대로 둔다.
             var matched = new HashSet<>(itemIds.values());
             var supersede = rows.stream()
-                    .filter(r -> enrich ? job.itemId().equals(r.itemId()) : r.itemId() == null || matched.contains(r.itemId()))
+                    // 보완은 새 결과에 이어진 그 항목만 바꾼다(이어진 것이 없으면 아무것도 바꾸지 않는다).
+                    .filter(r -> matched.contains(r.itemId()) || (!enrich && r.itemId() == null))
                     .filter(r -> r.state().equals("current") && !r.basis().equals("user")
                             && !decidedSlots.contains(r.slot()))
                     .map(ValueRow::id).toList();
