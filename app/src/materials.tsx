@@ -183,14 +183,29 @@ export function QuickTerms({ onPick }: { onPick?: (term: string) => void }) {
 
 const FALLBACK_TITLE: Record<Kind, string> = { text: '텍스트 메모', link: '링크', image: '사진' };
 
-/** evidence: 다시 찾기에서 어디서 일치했는지(카드 아래 띠) */
-export function MaterialCard({ card, evidence }: { card: Card; evidence?: string }) {
+/**
+ * evidence: 다시 찾기에서 어디서 일치했는지(카드 아래 띠).
+ * selected가 있으면 선택 모드다: 체크 표시를 붙이고 누르면 onPress(선택 바꾸기)를 부른다.
+ */
+export function MaterialCard({
+  card,
+  evidence,
+  selected,
+  onPress,
+}: {
+  card: Card;
+  evidence?: string;
+  selected?: boolean;
+  onPress?: () => void;
+}) {
   const title = card.preview.split('\n')[0] || FALLBACK_TITLE[card.kind];
-  return (
+  const selecting = selected !== undefined;
+  const body = (
     <Pressable
-      style={styles.card}
-      onPress={() => router.push({ pathname: '/material/[id]', params: { id: card.id } })}
-      accessibilityRole="button"
+      style={[styles.card, selecting && styles.selectable]}
+      onPress={onPress ?? (() => router.push({ pathname: '/material/[id]', params: { id: card.id } }))}
+      accessibilityRole={selecting ? 'checkbox' : 'button'}
+      accessibilityState={selecting ? { checked: selected } : undefined}
     >
       {card.image && <Image source={card.image} style={styles.thumb} accessibilityIgnoresInvertColors />}
       <Text style={styles.title} numberOfLines={2}>
@@ -206,6 +221,15 @@ export function MaterialCard({ card, evidence }: { card: Card; evidence?: string
         </Text>
       )}
     </Pressable>
+  );
+  if (!selecting) return body;
+  return (
+    <View style={styles.selectRow}>
+      <View style={[styles.check, selected && styles.checked]} importantForAccessibility="no">
+        {selected && <Ionicons name="checkmark" size={16} color="#fff" />}
+      </View>
+      {body}
+    </View>
   );
 }
 
@@ -247,6 +271,19 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 10,
   },
+  selectable: { flex: 1 },
+  selectRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  check: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checked: { backgroundColor: colors.primary, borderColor: colors.primary },
   title: { fontSize: 16, fontWeight: '600', color: colors.text, lineHeight: 22 },
   thumb: { width: '100%', aspectRatio: 4 / 3, borderRadius: 8, backgroundColor: colors.border },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
