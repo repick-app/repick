@@ -3,6 +3,7 @@ package com.nebulaesthetic.repick.target;
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import com.nebulaesthetic.repick.storage.MaterialService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -35,12 +36,15 @@ public class TargetService {
     private final MaterialService materials;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    TargetService(JdbcClient db, MaterialService materials, TransactionTemplate tx, Clock clock) {
+    TargetService(JdbcClient db, MaterialService materials, TransactionTemplate tx, Clock clock,
+                  ApplicationEventPublisher events) {
         this.db = db;
         this.materials = materials;
         this.tx = tx;
         this.clock = clock;
+        this.events = events;
     }
 
     /** badge: 카드 배지 하나(확인 필요 > 연결 자료 없음). match: 검색했을 때 어디서 맞았는지 */
@@ -242,11 +246,16 @@ public class TargetService {
         return detail(account, id);
     }
 
+    /** 대상 행을 지우기 직전(대상을 잠근 뒤, 같은 트랜잭션)에 알린다. 공유는 이때 활성 페이지를 끝낸다. */
+    public record Deleting(UUID accountId, UUID targetId) {
+    }
+
     /**
      * 대상 삭제. 연결을 대상 삭제(target_deleted, 그때 항목의 입력 지문)로 끝내 같은 근거로 다시 붙이지 않고, 대상 행을 지운다.
      * 자료·항목·정리 정보는 그대로 남는다. 삭제는 activity_events(target_delete)에 남긴다.
      * 데이터 모델 초안은 그 대상의 모든 연결 행을 target_deleted로 바꾸지만, target_deleted는 그 항목을 같은 근거로 어느 대상에도
      * 다시 붙이지 않는 기록이라 실제로 연결돼 있던 행만 바꾼다. 후보·거절·해제 기록은 가리키던 대상이 없어져 함께 지운다.
+     * 이 대상의 활성 공유 페이지는 같은 트랜잭션에서 종료된다(Deleting 이벤트).
      */
     public void delete(CurrentAccount account, UUID id) {
         tx.executeWithoutResult(status -> {
@@ -259,6 +268,9 @@ public class TargetService {
             var found = db.sql("select id from targets where account_id = :account and id = :id for update")
                     .param("account", account.id()).param("id", id).query(UUID.class).optional();
             if (found.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
+            // 대상 행을 지우기 전에, 같은 트랜잭션에서 이 대상을 쓰는 곳(공유 페이지 종료)을 정리하게 한다.
+            // 리스너는 같은 스레드에서 바로 돌아 이 트랜잭션에 함께 커밋되거나 함께 되돌려진다.
+            events.publishEvent(new Deleting(account.id(), id));
             // 대상을 잠근 뒤 다시 읽는다(그 사이 생긴 연결도 함께 정리한다). 이제 이 대상을 가리키는 연결 행을 넣으려는 쪽은
             // 외래키 잠금에서 기다리므로, 여기서 새로 보인 항목은 이미 커밋을 마쳐 항목 잠금이 없다(잠그지 않고 정리해도 된다).
             var affected = items(account, id);

@@ -547,6 +547,150 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/targets/{id}/share:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getShare
+      summary: ‘공유 관리’ — 대상의 활성 공유 페이지(없으면 page가 null)
+      responses:
+        '200':
+          description: 공유 상태
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 대상이다(`target_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: createShare
+      summary: >
+        미리본 선택으로 링크를 만든다. 지금 내용의 지문이 미리보기 지문과 다르면 아무것도 공개하지 않는다.
+        만든 페이지는 미리보기와 같은 내용(공개 내용 버전)만 보여 준다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareSelection'
+      responses:
+        '201':
+          description: 만든 공유 페이지
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharePage'
+        '400':
+          description: '`share_invalid`: 고른 자료가 없거나, 이 대상에 연결되지 않았거나, 연결 확인 중이다.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 대상이다(`target_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: >
+            `share_preview_stale`: 미리보기 뒤 내용이 바뀌었다(다시 미리본다).
+            `share_active`: 이 대상에 이미 활성 공유 페이지가 있다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: endShare
+      summary: 공유 종료. 링크에는 ‘공유가 종료되었습니다’만 보이고 다시 살아나지 않는다.
+      responses:
+        '204':
+          description: 종료함
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 대상이다(`target_not_found`), 활성 공유가 없다(`share_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/targets/{id}/share/options:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getShareOptions
+      summary: 공유할 자료 고르기 — 대상에 연결된 자료와 고를 수 있는지, 원본에 함께 보이는 다른 대상
+      responses:
+        '200':
+          description: 고를 자료
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareOptions'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 대상이다(`target_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/targets/{id}/share/preview:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: previewShare
+      summary: 받는 사람 화면 미리보기 — 공개 내용과 그 지문, 다른 대상이 함께 보이는 원본 경고
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareSelection'
+      responses:
+        '200':
+          description: 미리보기
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharePreview'
+        '400':
+          description: '`share_invalid`: 고른 자료가 없거나, 이 대상에 연결되지 않았거나, 연결 확인 중이다.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 대상이다(`target_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/materials/{id}/memo:
     parameters:
       - name: id
@@ -1237,6 +1381,190 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MaterialSummary'
+    ShareSelection:
+      type: object
+      required: [materialIds, includeAi, includeMemo]
+      properties:
+        materialIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        includeAi:
+          type: boolean
+          description: AI가 정리한 설명을 넣는다(기본 꺼짐)
+        includeMemo:
+          type: boolean
+          description: 대상 직접 메모를 넣는다(기본 꺼짐)
+        fingerprint:
+          type: string
+          description: 링크 만들기에서만 쓴다. 미리보기가 돌려준 지문
+    ShareLink:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+        title:
+          anyOf:
+            - type: string
+            - type: 'null'
+    ShareLine:
+      type: object
+      description: 근거 종류를 붙인 한 줄. 검색 근거면 근거 링크가 있다.
+      required: [label, value, basis, evidence]
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+        basis:
+          $ref: '#/components/schemas/Basis'
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShareLink'
+    ShareEntry:
+      type: object
+      description: >
+        공개 항목(고른 자료 하나). url은 원문 링크(링크 자료) 또는 함께 받은 링크(사진). linkTitle은 저장할 때 읽은 페이지 제목,
+        linkFailed는 저장할 때 원문을 열지 못함. camera는 공유한 사람이 앱에서 직접 촬영. ai는 고른 경우에만 있다.
+      required: [id, materialId, kind, linkFailed, hasImage, camera]
+      properties:
+        id:
+          type: string
+        materialId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [text, link, image]
+        text:
+          anyOf:
+            - type: string
+            - type: 'null'
+        url:
+          anyOf:
+            - type: string
+            - type: 'null'
+        linkTitle:
+          anyOf:
+            - type: string
+            - type: 'null'
+        linkFailed:
+          type: boolean
+        hasImage:
+          type: boolean
+        camera:
+          type: boolean
+        source:
+          anyOf:
+            - $ref: '#/components/schemas/ShareLine'
+            - type: 'null'
+        ai:
+          anyOf:
+            - type: array
+              items:
+                $ref: '#/components/schemas/ShareLine'
+            - type: 'null'
+    ShareContent:
+      type: object
+      description: 공개 내용 버전. 받는 사람 페이지는 이것만 그린다.
+      required: [kinds, includeAi, includeMemo, entries]
+      properties:
+        targetName:
+          anyOf:
+            - type: string
+            - type: 'null'
+        kinds:
+          type: array
+          items:
+            type: string
+        includeAi:
+          type: boolean
+        includeMemo:
+          type: boolean
+        memo:
+          anyOf:
+            - type: string
+            - type: 'null'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShareEntry'
+    ShareWarning:
+      type: object
+      required: [materialId, alsoShows]
+      properties:
+        materialId:
+          type: string
+          format: uuid
+        alsoShows:
+          type: array
+          description: 원본 안에서 이 대상 말고 함께 보이는 대상 이름(이름이 없으면 ‘다른 대상’)
+          items:
+            type: string
+    SharePreview:
+      type: object
+      required: [content, fingerprint, warnings]
+      properties:
+        content:
+          $ref: '#/components/schemas/ShareContent'
+        fingerprint:
+          type: string
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShareWarning'
+    ShareOption:
+      type: object
+      required: [material, selectable, alsoShows]
+      properties:
+        material:
+          $ref: '#/components/schemas/MaterialSummary'
+        selectable:
+          type: boolean
+          description: 이 대상인지 확인 중이면 false
+        alsoShows:
+          type: array
+          items:
+            type: string
+    ShareOptions:
+      type: object
+      required: [materials]
+      properties:
+        targetName:
+          anyOf:
+            - type: string
+            - type: 'null'
+        memo:
+          anyOf:
+            - type: string
+            - type: 'null'
+        materials:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShareOption'
+    SharePage:
+      type: object
+      required: [url, createdAt, content]
+      properties:
+        url:
+          type: string
+          description: 받는 사람이 로그인 없이 여는 링크
+        createdAt:
+          type: string
+          format: date-time
+        content:
+          $ref: '#/components/schemas/ShareContent'
+    ShareStatus:
+      type: object
+      required: [page]
+      properties:
+        page:
+          anyOf:
+            - $ref: '#/components/schemas/SharePage'
+            - type: 'null'
     OrganizationEdit:
       type: object
       description: >
@@ -1695,6 +2023,10 @@ components:
             - link_invalid
             - link_not_found
             - link_conflict
+            - share_invalid
+            - share_preview_stale
+            - share_active
+            - share_not_found
         retryAfterSeconds:
           type: integer
           description: '`resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초'

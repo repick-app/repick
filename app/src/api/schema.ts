@@ -262,6 +262,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/targets/{id}/share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** ‘공유 관리’ — 대상의 활성 공유 페이지(없으면 page가 null) */
+        get: operations["getShare"];
+        put?: never;
+        /** 미리본 선택으로 링크를 만든다. 지금 내용의 지문이 미리보기 지문과 다르면 아무것도 공개하지 않는다. 만든 페이지는 미리보기와 같은 내용(공개 내용 버전)만 보여 준다. */
+        post: operations["createShare"];
+        /** 공유 종료. 링크에는 ‘공유가 종료되었습니다’만 보이고 다시 살아나지 않는다. */
+        delete: operations["endShare"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/targets/{id}/share/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 공유할 자료 고르기 — 대상에 연결된 자료와 고를 수 있는지, 원본에 함께 보이는 다른 대상 */
+        get: operations["getShareOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/targets/{id}/share/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 받는 사람 화면 미리보기 — 공개 내용과 그 지문, 다른 대상이 함께 보이는 원본 경고 */
+        post: operations["previewShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materials/{id}/memo": {
         parameters: {
             query?: never;
@@ -667,6 +726,83 @@ export interface components {
             memo?: string | null;
             materials: components["schemas"]["MaterialSummary"][];
         };
+        ShareSelection: {
+            materialIds: string[];
+            /** @description AI가 정리한 설명을 넣는다(기본 꺼짐) */
+            includeAi: boolean;
+            /** @description 대상 직접 메모를 넣는다(기본 꺼짐) */
+            includeMemo: boolean;
+            /** @description 링크 만들기에서만 쓴다. 미리보기가 돌려준 지문 */
+            fingerprint?: string;
+        };
+        ShareLink: {
+            url: string;
+            title?: string | null;
+        };
+        /** @description 근거 종류를 붙인 한 줄. 검색 근거면 근거 링크가 있다. */
+        ShareLine: {
+            label: string;
+            value: string;
+            basis: components["schemas"]["Basis"];
+            evidence: components["schemas"]["ShareLink"][];
+        };
+        /** @description 공개 항목(고른 자료 하나). url은 원문 링크(링크 자료) 또는 함께 받은 링크(사진). linkTitle은 저장할 때 읽은 페이지 제목, linkFailed는 저장할 때 원문을 열지 못함. camera는 공유한 사람이 앱에서 직접 촬영. ai는 고른 경우에만 있다. */
+        ShareEntry: {
+            id: string;
+            /** Format: uuid */
+            materialId: string;
+            /** @enum {string} */
+            kind: "text" | "link" | "image";
+            text?: string | null;
+            url?: string | null;
+            linkTitle?: string | null;
+            linkFailed: boolean;
+            hasImage: boolean;
+            camera: boolean;
+            source?: components["schemas"]["ShareLine"] | null;
+            ai?: components["schemas"]["ShareLine"][] | null;
+        };
+        /** @description 공개 내용 버전. 받는 사람 페이지는 이것만 그린다. */
+        ShareContent: {
+            targetName?: string | null;
+            kinds: string[];
+            includeAi: boolean;
+            includeMemo: boolean;
+            memo?: string | null;
+            entries: components["schemas"]["ShareEntry"][];
+        };
+        ShareWarning: {
+            /** Format: uuid */
+            materialId: string;
+            /** @description 원본 안에서 이 대상 말고 함께 보이는 대상 이름(이름이 없으면 ‘다른 대상’) */
+            alsoShows: string[];
+        };
+        SharePreview: {
+            content: components["schemas"]["ShareContent"];
+            fingerprint: string;
+            warnings: components["schemas"]["ShareWarning"][];
+        };
+        ShareOption: {
+            material: components["schemas"]["MaterialSummary"];
+            /** @description 이 대상인지 확인 중이면 false */
+            selectable: boolean;
+            alsoShows: string[];
+        };
+        ShareOptions: {
+            targetName?: string | null;
+            memo?: string | null;
+            materials: components["schemas"]["ShareOption"][];
+        };
+        SharePage: {
+            /** @description 받는 사람이 로그인 없이 여는 링크 */
+            url: string;
+            /** Format: date-time */
+            createdAt: string;
+            content: components["schemas"]["ShareContent"];
+        };
+        ShareStatus: {
+            page: components["schemas"]["SharePage"] | null;
+        };
         /** @description 범위의 값 전체. `itemId`가 없으면 자료 전체(설명형 제목·키워드·분류), 있으면 그 항목(이름·분류·속성)이다. 다른 범위의 칸을 보내면 거절한다. 빈 제목·이름과 빈 목록은 값을 지운다. */
         OrganizationEdit: {
             itemId?: string | null;
@@ -876,7 +1012,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found" | "target_invalid" | "target_not_found" | "link_invalid" | "link_not_found" | "link_conflict";
+            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found" | "target_invalid" | "target_not_found" | "link_invalid" | "link_not_found" | "link_conflict" | "share_invalid" | "share_preview_stale" | "share_active" | "share_not_found";
             /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
             retryAfterSeconds?: number;
         };
@@ -1539,6 +1675,199 @@ export interface operations {
                 };
             };
             /** @description 메모가 너무 길다(2000자, `target_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 공유 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareSelection"];
+            };
+        };
+        responses: {
+            /** @description 만든 공유 페이지 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePage"];
+                };
+            };
+            /** @description `share_invalid`: 고른 자료가 없거나, 이 대상에 연결되지 않았거나, 연결 확인 중이다. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `share_preview_stale`: 미리보기 뒤 내용이 바뀌었다(다시 미리본다). `share_active`: 이 대상에 이미 활성 공유 페이지가 있다. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    endShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 종료함 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`), 활성 공유가 없다(`share_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getShareOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 고를 자료 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareOptions"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareSelection"];
+            };
+        };
+        responses: {
+            /** @description 미리보기 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePreview"];
+                };
+            };
+            /** @description `share_invalid`: 고른 자료가 없거나, 이 대상에 연결되지 않았거나, 연결 확인 중이다. */
             400: {
                 headers: {
                     [name: string]: unknown;

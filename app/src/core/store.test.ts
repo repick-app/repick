@@ -87,6 +87,10 @@ function fakeServer() {
   const linkReads: string[] = [];
   const deletedTargets: string[] = [];
   let failEdits = false;
+  let failShare = false;
+  let shareMemo: string | null = '첫 메모';
+  let activeShare: unknown = null;
+  const shareRequests: { path: string; body: unknown }[] = [];
   const fetch = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
     const url = new URL(req.url);
@@ -109,6 +113,48 @@ function fakeServer() {
       const body = (await req.json()) as { memo: string | null };
       m.memo = body.memo ?? undefined;
       return json(200, { id: materialMemo[1], memo: body.memo });
+    }
+    const share = url.pathname.match(/^\/api\/targets\/t1\/share(\/options|\/preview)?$/);
+    if (share) {
+      if (failShare) return json(500, {});
+      const content = (memo: string | null) => ({
+        targetName: '오름결 카페',
+        kinds: [],
+        includeAi: false,
+        includeMemo: true,
+        memo,
+        entries: [{ id: 'e1', materialId: 'm1', kind: 'image', linkFailed: false, hasImage: true, camera: true }],
+      });
+      if (share[1] === '/options') {
+        return json(200, {
+          targetName: '오름결 카페',
+          memo: null,
+          materials: [
+            {
+              material: { id: 'm1', kind: 'image', savedAt: '2026-11-05T00:00:00Z', hasThumbnail: true, processing: 'done' },
+              selectable: true,
+              alsoShows: ['가방'],
+            },
+          ],
+        });
+      }
+      if (share[1] === '/preview') {
+        shareRequests.push({ path: 'preview', body: await req.json() });
+        return json(200, { content: content(shareMemo), fingerprint: `fp-${shareMemo}`, warnings: [] });
+      }
+      if (req.method === 'POST') {
+        const body = (await req.json()) as { fingerprint: string };
+        shareRequests.push({ path: 'create', body });
+        if (body.fingerprint !== `fp-${shareMemo}`) return json(409, { error: 'share_preview_stale' });
+        activeShare = { url: 'http://repick.test/s/tok', createdAt: '2026-11-05T00:00:00Z', content: content(shareMemo) };
+        return json(201, activeShare);
+      }
+      if (req.method === 'DELETE') {
+        if (!activeShare) return json(404, { error: 'share_not_found' });
+        activeShare = null;
+        return new Response(null, { status: 204 });
+      }
+      return json(200, { page: activeShare });
     }
     const memo = url.pathname.match(/^\/api\/targets\/([^/]+)\/memo$/);
     if (memo && req.method === 'PUT') {
@@ -308,6 +354,9 @@ function fakeServer() {
     linkReads,
     deletedTargets,
     setFailEdits: (value: boolean) => (failEdits = value),
+    setFailShare: (value: boolean) => (failShare = value),
+    setShareMemo: (value: string | null) => (shareMemo = value),
+    shareRequests,
     /** 다음 목록 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
     holdList: () => {
       let release = () => {};
@@ -1270,4 +1319,47 @@ test('a link decision in flight and a failed one are kept per item until retried
   await expect(store.decideLink('i1', { decision: 'defer' })).rejects.toThrow();
   store.cancelLink('i1');
   expect(store.linkState('i1')).toBeUndefined();
+});
+
+test('a share page is previewed, created with the preview fingerprint, re-previewed when stale, and ended', async () => {
+  const { store, server } = setup();
+  await store.init();
+
+  expect(await store.shareStatus('t1')).toEqual({ page: null });
+  const options = await store.shareOptions('t1');
+  expect(options).toMatchObject({ materials: [{ selectable: true, alsoShows: ['가방'] }] });
+  expect(options !== 'unavailable' && options.materials[0].material.thumbnail?.uri).toBe(
+    'http://repick.test/api/materials/m1/thumbnail',
+  );
+
+  const selection = { materialIds: ['m1'], includeAi: false, includeMemo: true };
+  const preview = await store.previewShare('t1', selection);
+  expect(preview.content.entries[0].image).toEqual({
+    uri: 'http://repick.test/api/materials/m1/original',
+    headers: { Authorization: 'Bearer token-a1' },
+  });
+
+  // 미리보기 뒤 내용이 바뀌면 만들지 않고 다시 미리보게 한다.
+  server.setShareMemo('바뀐 메모');
+  expect(await store.createShare('t1', selection, preview.fingerprint)).toBe('stale');
+  const again = await store.previewShare('t1', selection);
+  expect(again.content.memo).toBe('바뀐 메모');
+  expect(await store.createShare('t1', selection, again.fingerprint)).toMatchObject({ url: 'http://repick.test/s/tok' });
+  expect(server.shareRequests.filter((r) => r.path === 'create').map((r) => r.body)).toEqual([
+    { ...selection, fingerprint: 'fp-첫 메모' },
+    { ...selection, fingerprint: 'fp-바뀐 메모' },
+  ]);
+  expect(await store.shareStatus('t1')).toMatchObject({ page: { url: 'http://repick.test/s/tok' } });
+
+  await store.endShare('t1');
+  expect(await store.shareStatus('t1')).toEqual({ page: null });
+  // 이미 다른 곳에서 종료됐으면(404) 종료 실패가 아니다. ‘링크가 아직 열려 있어요’라고 하지 않는다.
+  await expect(store.endShare('t1')).resolves.toBeUndefined();
+
+  // 실패는 성공으로 보이지 않는다.
+  server.setFailShare(true);
+  await expect(store.previewShare('t1', selection)).rejects.toThrow();
+  await expect(store.createShare('t1', selection, 'x')).rejects.toThrow();
+  await expect(store.endShare('t1')).rejects.toThrow();
+  expect(await store.shareStatus('t1')).toBe('unavailable');
 });

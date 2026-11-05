@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
@@ -60,6 +60,18 @@ export default function Target() {
     };
   }, [id]);
 
+  // 공유 진입: 활성 공유가 있으면 ‘공유 관리’, 없으면 ‘공유 페이지 만들기’. 공유 화면에서 돌아올 때 다시 읽는다.
+  const [sharing, setSharing] = useState<boolean | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let current = true;
+      void store.shareStatus(id).then((s) => current && setSharing(s === 'unavailable' ? null : s.page != null));
+      return () => {
+        current = false;
+      };
+    }, [id]),
+  );
+
   function remove(t: TargetDetail) {
     const name = t.name ? `‘${t.name}’` : '이 대상';
     Alert.alert(
@@ -68,6 +80,10 @@ export default function Target() {
         '되돌릴 수 없어요.',
         `연결된 자료 ${t.materials.length}개는 보관함에 그대로 남아요. 이 대상과의 연결만 풀리고, 같은 근거로 다시 자동 연결하지 않아요.`,
         '직접 적은 메모가 지워져요. 자료 속 원본과 정리 내용은 지우지 않아요.',
+        // 공유 상태를 못 읽었으면(null) 있을 수도 있다고 알린다. 서버는 어느 경우든 활성 공유를 끝낸다.
+        ...(sharing === false
+          ? []
+          : [`${sharing ? '공유 페이지도' : '공유 중인 페이지가 있으면 함께'} 종료돼요. 링크에는 ‘공유가 종료되었습니다’만 보여요.`]),
       ].join('\n\n'),
       [
         { text: '취소', style: 'cancel' },
@@ -202,6 +218,17 @@ export default function Target() {
           </>
         )}
       </ScrollView>
+      {target !== null && target !== 'unavailable' && (
+        <View style={styles.footer}>
+          <Pressable
+            style={styles.shareButton}
+            onPress={() => router.push({ pathname: '/target-share/[id]', params: { id } })}
+            accessibilityRole="button"
+          >
+            <Text style={styles.shareText}>{sharing ? '공유 관리' : '공유 페이지 만들기'}</Text>
+          </Pressable>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -250,4 +277,7 @@ const styles = StyleSheet.create({
   failed: { fontSize: 12, color: colors.danger },
   section: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 8 },
   sectionCount: { fontSize: 14, fontWeight: '400', color: colors.muted },
+  footer: { padding: 16, paddingTop: 8 },
+  shareButton: { backgroundColor: colors.primary, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  shareText: { fontSize: 15, fontWeight: '500', color: colors.surface },
 });

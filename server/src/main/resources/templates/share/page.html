@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!--/* 앱 미리보기(app/src/app/target-share/[id].tsx의 PageView·EntryView)와 같은 값·문구를 보인다. 한쪽을 바꾸면 다른 쪽도 바꾼다. */-->
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title th:text="${content.targetName() ?: '공유된 페이지'} + ' · repick'">repick</title>
+  <style th:replace="~{share/style :: style}"></style>
+</head>
+<body>
+<main>
+  <p class="caption muted">repick으로 공유된 페이지 · 계정 없이 볼 수 있어요</p>
+  <h1 th:text="${content.targetName() ?: '이름 없는 대상'}">대상 이름</h1>
+  <p class="caption"
+     th:text="${(content.kinds().isEmpty() ? '' : #strings.listJoin(content.kinds(), ' · ') + ' · ')
+              + '공유한 자료 ' + content.entries().size() + ' · ' + day + ' 기준'}">신발 · 공유한 자료 2 · 11월 1일 기준</p>
+
+  <section class="box neutral" th:if="${content.memo() != null}">
+    <p class="label">공유한 사람의 메모</p>
+    <p class="body" th:text="${content.memo()}">메모</p>
+  </section>
+
+  <article class="entry" th:each="e : ${content.entries()}"
+           th:classappend="${e.kind() == 'image' ? '' : 'framed'}">
+    <img th:if="${e.hasImage()}" th:src="@{/s/{t}/files/{v}/{id}(t=${token},v=${version},id=${e.id()})}"
+         alt="공유한 사진">
+    <p class="strong" th:if="${e.linkTitle() != null}" th:text="${e.linkTitle()}">페이지 제목</p>
+    <p class="body pre" th:if="${e.text() != null}" th:text="${e.text()}">저장한 글</p>
+    <a class="label link" th:if="${e.url() != null}" th:href="${e.url()}" rel="noopener noreferrer" target="_blank"
+       th:text="${e.kind() == 'link' ? e.url() : '원본 링크 열기'}">원본 링크 열기</a>
+    <p class="notice" th:if="${e.linkFailed()}">원문 사이트가 지금 열리지 않아요. 저장된 내용만 보여드려요.</p>
+    <p class="caption" th:if="${e.source() != null}">
+      <span th:text="'출처 · ' + ${e.source().value()} + ' · ' + ${basis[e.source().basis()]}">출처</span>
+      <a th:each="l : ${e.source().evidence()}" th:href="${l.url()}" rel="noopener noreferrer" target="_blank"
+         class="link" th:text="' 근거: ' + ${l.title() ?: l.url()}">근거</a>
+    </p>
+    <p class="caption" th:if="${e.source() == null and e.url() == null}"
+       th:text="${e.camera() ? '출처 정보 없음 · 공유한 사람이 직접 촬영' : '출처 정보 없음'}">출처 정보 없음</p>
+    <section class="box neutral" th:if="${e.ai() != null and !e.ai().isEmpty()}">
+      <p class="label">AI가 정리한 설명 · 추정 포함</p>
+      <p class="body" th:each="l : ${e.ai()}">
+        <span class="muted" th:text="${l.label()}">요약</span>
+        <span th:text="${l.value()}">값</span>
+        <span class="tag" th:text="${basis[l.basis()]}">AI 추정</span>
+        <a th:each="ev : ${l.evidence()}" th:href="${ev.url()}" rel="noopener noreferrer" target="_blank"
+           class="link caption" th:text="'근거: ' + ${ev.title() ?: ev.url()}">근거</a>
+      </p>
+    </section>
+  </article>
+</main>
+</body>
+</html>
