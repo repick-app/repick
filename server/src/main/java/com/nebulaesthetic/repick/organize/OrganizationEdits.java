@@ -2,6 +2,7 @@ package com.nebulaesthetic.repick.organize;
 
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.analysis.ClassValues;
+import com.nebulaesthetic.repick.analysis.InfoValues;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -14,7 +15,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -74,7 +74,7 @@ class OrganizationEdits {
             if (edit.itemId() != null) {
                 var item = db.sql("select count(*) from items where material_id = :material and id = :item")
                         .param("material", materialId).param("item", edit.itemId()).query(Long.class).single();
-                if (item == 0) throw new ApiException(HttpStatus.NOT_FOUND, "material_not_found");
+                if (item == 0) throw new ApiException(HttpStatus.NOT_FOUND, "item_not_found");
                 // 이미 있는 속성 이름 중 이번에 빠진 것은 지운다.
                 db.sql("""
                                 select distinct key from info_values
@@ -153,9 +153,8 @@ class OrganizationEdits {
                 .param("q", norm(q)).param("limit", SUGGESTIONS).query(String.class).list();
     }
 
-    /** info_values.value_norm과 같은 규칙 */
-    static String norm(String value) {
-        return value.trim().toLowerCase(Locale.ROOT);
+    private static String norm(String value) {
+        return InfoValues.norm(value);
     }
 
     /** 범위에 맞는 칸만 받고, 칸마다 정리한 값 목록(같은 값은 한 번)으로 바꾼다. */

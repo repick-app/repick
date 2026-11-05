@@ -242,7 +242,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
-          description: 없거나 다른 계정의 자료이거나 그 자료의 항목이 아니다(`material_not_found`).
+          description: 없거나 다른 계정의 자료다(`material_not_found`). 그 자료의 항목이 아니다(`item_not_found`).
           content:
             application/json:
               schema:
@@ -259,7 +259,8 @@ paths:
       operationId: decideProposals
       summary: >
         범위(자료 전체 / 항목 하나)의 남은 변경 제안을 ‘지금 값 유지’(keep) 또는 ‘제안 적용’(apply)한다.
-        유지하면 같은 근거로 다시 묻지 않는다. 응답(수락)과 적용 완료·실패는 따로 기록한다.
+        유지하면 같은 근거로 다시 묻지 않는다. 응답(proposal_response)과 처리 결과(proposal_result: applied·kept·failed)는
+        따로 기록한다.
       requestBody:
         required: true
         content:
@@ -1178,6 +1179,7 @@ components:
             - organization_invalid
             - proposal_invalid
             - proposal_not_found
+            - item_not_found
         retryAfterSeconds:
           type: integer
           description: '`resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초'

@@ -163,8 +163,8 @@ class EditTest extends S1Test {
         // 다른 자료의 항목으로는 고칠 수 없다.
         var otherMaterial = organized(CAFE);
         var foreign = items(organization(otherMaterial)).get(0).get("id");
-        assertThat(edit(id, itemEdit(foreign, "새 이름", List.of(), List.of())).getStatusCode().value())
-                .isEqualTo(404);
+        assertThat(edit(id, itemEdit(foreign, "새 이름", List.of(), List.of())).getBody())
+                .containsEntry("error", "item_not_found");
 
         assertThat(organization(id)).isEqualTo(before);
     }
@@ -290,7 +290,9 @@ class EditTest extends S1Test {
                         where subject_id = :material order by id
                         """)
                 .param("material", id.toString()).query(String.class).list())
-                .containsExactly("proposal_response:apply", "proposal_applied:apply");
+                .containsExactly("proposal_response:apply", "proposal_result:apply");
+        assertThat(db.sql("select payload ->> 'result' from activity_events where subject_id = :m and event_type = 'proposal_result'")
+                .param("m", id.toString()).query(String.class).single()).isEqualTo("applied");
         reanalyzeWith(id, CAFE.replace("제주 카페 소개", "또 다른 제목"));
         assertThat(proposals(organization(id))).isEmpty();
     }
@@ -413,5 +415,53 @@ class EditTest extends S1Test {
         var kept = items.stream().filter(i -> i.get("id").equals(cafe.get("id"))).findFirst().orElseThrow();
         assertThat(values(kept.get("classifications"))).containsExactly("kind=카페/inferred");
         assertThat(values(kept.get("attributes"))).containsExactly("분위기=오션뷰/inferred");
+    }
+
+    @Test
+    void aFailureHalfwayThroughSavingLeavesEveryValueAsItWas() {
+        var id = organized(CAFE);
+        var cafe = items(organization(id)).get(0);
+        var before = organization(id);
+        // 이름을 먼저 바꾼 뒤 속성 값을 넣을 때 DB 오류가 나게 한다.
+        db.sql("""
+                create or replace function pg_temp_fail() returns trigger language plpgsql as $$
+                begin raise exception 'injected'; end $$""").update();
+        db.sql("""
+                create trigger edit_test_fail before insert on info_values
+                for each row when (new.value_text = '__fail__') execute function pg_temp_fail()""").update();
+        try {
+            var res = edit(id, itemEdit(cafe.get("id"), "새 이름", List.of(Map.of("axis", "kind", "value", "카페")),
+                    List.of(Map.of("name", "분위기", "value", "__fail__"))));
+            assertThat(res.getStatusCode().is5xxServerError()).isTrue();
+        } finally {
+            db.sql("drop trigger edit_test_fail on info_values").update();
+            db.sql("drop function pg_temp_fail()").update();
+        }
+
+        assertThat(organization(id)).isEqualTo(before);
+    }
+
+    @Test
+    void keepingIsRecordedAsAResponseAndAResultNotAsAnApplication() {
+        var id = withTitleProposal();
+
+        decide(id, null, "keep");
+        // 남은 제안이 없으면 응답도 남기지 않는다.
+        assertThat(decide(id, null, "keep").getStatusCode().value()).isEqualTo(404);
+
+        assertThat(db.sql("""
+                        select event_type || ':' || (payload ->> 'decision') || ':' || coalesce(payload ->> 'result', '')
+                        from activity_events where subject_id = :material order by id
+                        """)
+                .param("material", id.toString()).query(String.class).list())
+                .containsExactly("proposal_response:keep:", "proposal_result:keep:kept");
+    }
+
+    @Test
+    void anItemThatIsNotPartOfTheMaterialIsReportedAsSuch() {
+        var id = organized(CAFE);
+        var res = edit(id, itemEdit(UUID.randomUUID(), "이름", List.of(), List.of()));
+        assertThat(res.getStatusCode().value()).isEqualTo(404);
+        assertThat(res.getBody()).containsEntry("error", "item_not_found");
     }
 }

@@ -14,7 +14,6 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -183,8 +182,8 @@ class ResultApplier {
         var free = new ArrayList<>(existing);
         var matched = new HashMap<Integer, UUID>();
         for (var mention : mentions) {
-            var clues = nonNull(mention.legibleClues()).stream().map(c -> norm(c.text())).collect(Collectors.toSet());
-            var name = mention.targetName() == null ? null : norm(mention.targetName());
+            var clues = nonNull(mention.legibleClues()).stream().map(c -> InfoValues.norm(c.text())).collect(Collectors.toSet());
+            var name = mention.targetName() == null ? null : InfoValues.norm(mention.targetName());
             ItemRow best = null;
             var bestScore = 0;
             for (var item : free) {
@@ -217,14 +216,10 @@ class ResultApplier {
             List<Map<String, String>> raw = JSON.readValue(json, new TypeReference<>() {
             });
             return raw.stream().map(c -> c.get("text")).filter(t -> t != null && !t.isBlank())
-                    .map(ResultApplier::norm).toList();
+                    .map(InfoValues::norm).toList();
         } catch (Exception e) {
             return List.of();
         }
-    }
-
-    private static String norm(String value) {
-        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String slot(UUID itemId, String field, String key) {
@@ -291,7 +286,7 @@ class ResultApplier {
         void add(UUID itemId, String field, String key, String value, String basis,
                  List<ClaudeGateway.EvidenceItem> cited) {
             if (value == null || value.isBlank()) return;
-            var norm = norm(value);
+            var norm = InfoValues.norm(value);
             var slot = slot(itemId, field, key);
             if (!seen.add(slot + "|" + norm)) return;
             var pending = new Pending(itemId, field, key, value, norm, basis, cited);
@@ -304,6 +299,8 @@ class ResultApplier {
          * 그 칸에 이미 있었어도 넣지 않는다. 아니면 이전 제안을 대신해 새 결과 전체를 제안으로 넣는다(적용하면 칸을 바꾼다).
          */
         void flush() {
+            // shortcut: 새 결과에 아예 없는 칸의 이전 제안은 그대로 둔다. 같은 자료의 입력이 바뀌는 재분석(단서 보완·위치, #59)에서
+            // 지문이 다른 이전 제안을 거둘지 정한다.
             proposals.forEach((slot, values) -> {
                 var norms = values.stream().map(Pending::norm).collect(Collectors.toSet());
                 if (norms.equals(currentInDecided.getOrDefault(slot, Set.of()))) return;

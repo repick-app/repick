@@ -144,7 +144,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 범위(자료 전체 / 항목 하나)의 남은 변경 제안을 ‘지금 값 유지’(keep) 또는 ‘제안 적용’(apply)한다. 유지하면 같은 근거로 다시 묻지 않는다. 응답(수락)과 적용 완료·실패는 따로 기록한다. */
+        /** 범위(자료 전체 / 항목 하나)의 남은 변경 제안을 ‘지금 값 유지’(keep) 또는 ‘제안 적용’(apply)한다. 유지하면 같은 근거로 다시 묻지 않는다. 응답(proposal_response)과 처리 결과(proposal_result: applied·kept·failed)는 따로 기록한다. */
         post: operations["decideProposals"];
         delete?: never;
         options?: never;
@@ -669,7 +669,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found";
+            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found";
             /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
             retryAfterSeconds?: number;
         };
@@ -1004,7 +1004,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            /** @description 없거나 다른 계정의 자료이거나 그 자료의 항목이 아니다(`material_not_found`). */
+            /** @description 없거나 다른 계정의 자료다(`material_not_found`). 그 자료의 항목이 아니다(`item_not_found`). */
             404: {
                 headers: {
                     [name: string]: unknown;
