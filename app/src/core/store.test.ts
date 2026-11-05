@@ -79,6 +79,8 @@ function fakeServer() {
   const organized = new Map<string, unknown>();
   const reorganized: string[] = [];
   const reanalyzed: string[] = [];
+  const targetRequests: string[] = [];
+  const memos: { id: string; memo: unknown }[] = [];
   const edits: { id: string; body: unknown }[] = [];
   const decisions: { id: string; body: unknown }[] = [];
   let failEdits = false;
@@ -89,6 +91,26 @@ function fakeServer() {
     const json = (status: number, body: unknown) =>
       new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     const id = url.pathname.match(/^\/api\/materials\/(.+)$/)?.[1];
+    if (url.pathname === '/api/targets') {
+      targetRequests.push(url.search);
+      return json(200, {
+        targets: [{ id: 't1', name: '오름결 카페', nameConflict: false, kind: '카페', materialCount: 2 }],
+        empty: [],
+        kinds: [{ id: 'k1', name: '카페' }],
+      });
+    }
+    const memo = url.pathname.match(/^\/api\/targets\/([^/]+)\/memo$/);
+    if (memo && req.method === 'PUT') {
+      const body = (await req.json()) as { memo: unknown };
+      memos.push({ id: memo[1], memo: body.memo });
+      return json(200, { id: memo[1], memo: body.memo });
+    }
+    const target = url.pathname.match(/^\/api\/targets\/([^/]+)$/);
+    if (target) {
+      return target[1] === 't1'
+        ? json(200, { id: 't1', name: '오름결 카페', targetType: 'place', memo: null, materials: [] })
+        : json(404, { error: 'target_not_found' });
+    }
     const reorganize = url.pathname.match(/^\/api\/materials\/([^/]+)\/organize$/);
     if (reorganize && req.method === 'POST') {
       reorganized.push(reorganize[1]);
@@ -249,6 +271,8 @@ function fakeServer() {
     organize: (id: string, organization: unknown) => organized.set(id, organization),
     reorganized,
     reanalyzed,
+    targetRequests,
+    memos,
     edits,
     decisions,
     setFailEdits: (value: boolean) => (failEdits = value),
@@ -1118,4 +1142,23 @@ test('review lists what to check with the badge, and existing values are suggest
   server.setOnline(false);
   expect(await store.review()).toBe('unavailable');
   expect(await store.existingValues('keyword', '', '')).toEqual([]);
+});
+
+test('targets are listed with sort, kind and search, detail is read, and memo is saved; offline is unavailable', async () => {
+  const { store, server } = setup();
+  await store.init();
+
+  expect(await store.targets({ sort: 'name', kind: 'k1', q: '카페' })).toMatchObject({
+    targets: [{ id: 't1', kind: '카페', materialCount: 2 }],
+    kinds: [{ name: '카페' }],
+  });
+  expect(server.targetRequests).toEqual(['?sort=name&kind=k1&q=%EC%B9%B4%ED%8E%98']);
+  expect(await store.target('t1')).toMatchObject({ id: 't1', name: '오름결 카페' });
+  expect(await store.target('missing')).toBe('unavailable');
+  await store.saveTargetMemo('t1', '다음 달 다시 보기');
+  expect(server.memos).toEqual([{ id: 't1', memo: '다음 달 다시 보기' }]);
+
+  server.setOnline(false);
+  expect(await store.targets({})).toBe('unavailable');
+  await expect(store.saveTargetMemo('t1', 'x')).rejects.toThrow();
 });
