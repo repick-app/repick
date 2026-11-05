@@ -92,6 +92,13 @@ function currentOf(p: Proposal, scope: { values: Value[]; single: Record<string,
   return scope.values.filter((v) => v.key === p.key);
 }
 
+/** 같은 칸(field·key)의 제안끼리 묶는다. 제안은 칸 전체의 새 결과라 적용하면 칸이 이 값들로 바뀐다. */
+function slots(proposals: Proposal[]) {
+  const bySlot = new Map<string, Proposal[]>();
+  for (const p of proposals) bySlot.set(`${p.field}|${p.key}`, [...(bySlot.get(`${p.field}|${p.key}`) ?? []), p]);
+  return [...bySlot.values()];
+}
+
 export type Decide = (itemId: string | null, decision: 'keep' | 'apply') => void;
 
 /**
@@ -115,7 +122,8 @@ function Proposals({
   const busy = pending?.itemId === itemId && !pending.failed;
   return (
     <View style={styles.proposal} accessibilityLiveRegion="polite">
-      {proposals.map((p) => {
+      {slots(proposals).map((group) => {
+        const p = group[0];
         const now = currentOf(p, scope);
         return (
           <View key={p.id} style={styles.proposalRow}>
@@ -126,10 +134,14 @@ function Proposals({
               {now.some((v) => v.basis === 'user') && <Text style={styles.mine}>{BASIS.user}</Text>}
             </View>
             <Text style={styles.proposed}>
-              {p.state === 'conflict' ? '충돌하는 값' : '새 제안'} · {p.value}
+              {p.state === 'conflict' ? '충돌하는 값' : '새 제안'} · {group.map((v) => v.value).join(', ')}
             </Text>
-            <Text style={styles.basis}>다시 분석한 결과예요 · {BASIS[p.basis]}</Text>
-            <EvidenceLinks value={p} />
+            <Text style={styles.basis}>
+              다시 분석한 결과예요 · {[...new Set(group.map((v) => BASIS[v.basis]))].join(', ')}
+            </Text>
+            {group.map((v) => (
+              <EvidenceLinks key={v.id} value={v} />
+            ))}
           </View>
         );
       })}

@@ -24,7 +24,7 @@ import static com.nebulaesthetic.repick.analysis.OrganizeOutput.nonNull;
 /**
  * 분석 결과를 적용한다. 작업 행을 잠근 트랜잭션에서 상태가 아직 running이고 임대 소유자가 자신일 때만 커밋한다.
  * 항목은 단서·이름이 겹치는 기존 항목에 이어 붙여 ID를 유지한다.
- * 사용자 결정이 있는 칸(사용자 값·거절·제거가 있는 칸)은 덮지 않고 다른 값을 변경 제안(proposed)으로만 남긴다.
+ * 사용자 결정이 있는 칸(사용자 값·거절·제거가 있는 칸)은 덮지 않고, 새 결과가 다르면 칸 전체를 변경 제안(proposed)으로 남긴다.
  * 그 칸에 같은 입력 지문·근거 종류의 값이 이미 있었으면 값이 달라도 제안을 만들지 않는다(같은 근거로 다시 묻지 않음).
  * 나머지 칸은 이전 AI 값을 superseded로 남기고 새 값을 적용한다.
  */
@@ -94,7 +94,10 @@ class ResultApplier {
                     .param("material", job.materialId()).query(ValueRow.class).list();
             var decidedSlots = new HashSet<String>();
             rows.stream().filter(ValueRow::decided).forEach(r -> decidedSlots.add(r.slot()));
+            // 새 결과에 없는데 남긴 항목(사용자 결정이 있는 항목)은 그대로 둔다.
+            var matched = new HashSet<>(itemIds.values());
             var supersede = rows.stream()
+                    .filter(r -> r.itemId() == null || matched.contains(r.itemId()))
                     .filter(r -> r.state().equals("current") && !r.basis().equals("user")
                             && !decidedSlots.contains(r.slot()))
                     .map(ValueRow::id).toList();
@@ -160,6 +163,7 @@ class ResultApplier {
                             OrganizeOutput.BASIS.get(c.basis()), cited);
                 }
             }
+            values.flush();
             finish(job, "succeeded", now);
             return Outcome.APPLIED;
         });
@@ -167,7 +171,7 @@ class ResultApplier {
 
     /**
      * 새 항목(mention 번호)을 기존 항목 ID에 잇는다. 읽은 단서 글이 겹치거나 이름이 같은 항목 중 가장 많이 겹치는 것을 고른다.
-     * 이어지지 않은 기존 항목은 지운다. 단, 사용자 결정(사용자 값·거절·제거)이 있는 항목은 남긴다.
+     * 이어지지 않은 기존 항목은 지운다. 단, 사용자 결정(사용자 값·거절·제거)이 있는 항목은 값까지 그대로 남긴다.
      */
     private Map<Integer, UUID> matchItems(UUID materialId, List<OrganizeOutput.Mention> mentions) {
         var existing = db.sql("""
@@ -250,16 +254,20 @@ class ResultApplier {
 
     /**
      * 같은 칸의 같은 값은 한 번만 넣는다. 검색 근거 값에는 그 항목이 인용한 근거를 붙인다.
-     * 사용자 결정이 있는 칸이면 변경 제안으로만 넣는다(현재값과 같거나 같은 근거로 이미 나온 칸이면 넣지 않는다).
+     * 사용자 결정이 있는 칸은 모아 두었다가 {@link #flush()}에서 칸 전체의 변경 제안으로 넣는다.
      */
     private final class Values {
+        private record Pending(UUID itemId, String field, String key, String value, String norm, String basis,
+                               List<ClaudeGateway.EvidenceItem> cited) {
+        }
+
         private final JobQueue.Job job;
         private final Timestamp now;
         private final String fingerprint;
         private final Set<String> decidedSlots;
-        private final Set<String> currentInDecided = new HashSet<>();
+        private final Map<String, Set<String>> currentInDecided = new HashMap<>();
         private final Set<String> sameBasis = new HashSet<>();
-        private final Set<String> proposalsReplaced = new HashSet<>();
+        private final Map<String, List<Pending>> proposals = new java.util.LinkedHashMap<>();
         private final Set<String> seen = new HashSet<>();
 
         Values(JobQueue.Job job, Timestamp now, String fingerprint, List<ValueRow> rows, Set<String> decidedSlots) {
@@ -269,7 +277,9 @@ class ResultApplier {
             this.decidedSlots = decidedSlots;
             for (var r : rows) {
                 if (!decidedSlots.contains(r.slot())) continue;
-                if (r.state().equals("current")) currentInDecided.add(r.slot() + "|" + r.valueNorm());
+                if (r.state().equals("current")) {
+                    currentInDecided.computeIfAbsent(r.slot(), k -> new HashSet<>()).add(r.valueNorm());
+                }
                 if (r.inputFingerprint() != null) sameBasis.add(r.slot() + "|" + r.inputFingerprint() + "|" + r.basis());
             }
         }
@@ -284,23 +294,37 @@ class ResultApplier {
             var norm = norm(value);
             var slot = slot(itemId, field, key);
             if (!seen.add(slot + "|" + norm)) return;
-            var state = "current";
-            if (decidedSlots.contains(slot)) {
-                if (currentInDecided.contains(slot + "|" + norm)) return;
-                if (sameBasis.contains(slot + "|" + fingerprint + "|" + basis)) return;
-                // 새 근거의 제안이 오면 이 칸의 이전 제안은 대신한다.
-                if (proposalsReplaced.add(slot)) {
-                    db.sql("""
-                                    update info_values set state = 'superseded'
-                                    where material_id = :material and item_id is not distinct from :item
-                                      and field = :field and key = :key and state = 'proposed'
-                                    """)
-                            .param("material", job.materialId()).param("item", itemId).param("field", field)
-                            .param("key", key).update();
+            var pending = new Pending(itemId, field, key, value, norm, basis, cited);
+            if (decidedSlots.contains(slot)) proposals.computeIfAbsent(slot, k -> new ArrayList<>()).add(pending);
+            else insert(pending, "current");
+        }
+
+        /**
+         * 사용자 결정이 있는 칸: 새 결과(칸의 값 전체)가 지금 값과 같으면 넣지 않는다. 같은 입력 지문·근거 종류의 값이
+         * 그 칸에 이미 있었어도 넣지 않는다. 아니면 이전 제안을 대신해 새 결과 전체를 제안으로 넣는다(적용하면 칸을 바꾼다).
+         */
+        void flush() {
+            proposals.forEach((slot, values) -> {
+                var norms = values.stream().map(Pending::norm).collect(Collectors.toSet());
+                if (norms.equals(currentInDecided.getOrDefault(slot, Set.of()))) return;
+                if (values.stream().anyMatch(v -> sameBasis.contains(slot + "|" + fingerprint + "|" + v.basis()))) {
+                    return;
                 }
-                state = "proposed";
-            }
-            var classValue = field.equals("classification") ? classValues.resolve(job.accountId(), key, value) : null;
+                var first = values.get(0);
+                db.sql("""
+                                update info_values set state = 'superseded'
+                                where material_id = :material and item_id is not distinct from :item
+                                  and field = :field and key = :key and state = 'proposed'
+                                """)
+                        .param("material", job.materialId()).param("item", first.itemId())
+                        .param("field", first.field()).param("key", first.key()).update();
+                values.forEach(v -> insert(v, "proposed"));
+            });
+        }
+
+        private void insert(Pending v, String state) {
+            var classValue = v.field().equals("classification")
+                    ? classValues.resolve(job.accountId(), v.key(), v.value()) : null;
             db.sql("""
                             insert into info_values (id, account_id, material_id, item_id, field, key, value_text,
                                                      value_norm, class_value_id, basis, state, job_id, created_at,
@@ -310,10 +334,11 @@ class ResultApplier {
                             on conflict do nothing
                             """)
                     .param("id", UUID.randomUUID()).param("account", job.accountId())
-                    .param("material", job.materialId()).param("item", itemId).param("field", field)
-                    .param("key", key).param("value", value.trim()).param("norm", norm).param("class", classValue)
-                    .param("basis", basis).param("state", state).param("job", job.id()).param("now", now)
-                    .param("evidence", json(basis.equals("searched") ? cited : List.of()))
+                    .param("material", job.materialId()).param("item", v.itemId()).param("field", v.field())
+                    .param("key", v.key()).param("value", v.value().trim()).param("norm", v.norm())
+                    .param("class", classValue).param("basis", v.basis()).param("state", state)
+                    .param("job", job.id()).param("now", now)
+                    .param("evidence", json(v.basis().equals("searched") ? v.cited() : List.of()))
                     .param("fingerprint", fingerprint).update();
         }
     }

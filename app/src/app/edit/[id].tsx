@@ -38,6 +38,8 @@ function draftsOf(org: Organization | undefined) {
 }
 
 const same = (a: Draft | undefined, b: Draft | undefined) => JSON.stringify(a) === JSON.stringify(b);
+/** 서버 value_norm과 같은 비교(앞뒤 공백·대소문자 무시) */
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 function body(itemId: string | null, d: Draft): OrganizationEdit {
   const classifications = d.classes.map((c) => ({ axis: c.key as Axis, value: c.value }));
@@ -53,6 +55,7 @@ function Adder({
   label,
   onAdd,
   askName,
+  taken = [],
 }: {
   field: 'keyword' | 'classification' | 'attribute';
   valueKey: string;
@@ -60,6 +63,8 @@ function Adder({
   onAdd: (key: string, value: string) => void;
   /** 속성: 이름을 먼저 받는다 */
   askName?: boolean;
+  /** 이미 넣은 값(후보에서 뺀다) */
+  taken?: string[];
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -70,10 +75,14 @@ function Adder({
   useEffect(() => {
     if (!open || (askName && !key)) return;
     let current = true;
-    void store.existingValues(field, key, q.trim()).then((values) => current && setExisting(values));
+    void store
+      .existingValues(field, key, q.trim())
+      .then((values) => current && setExisting(values.filter((v) => !taken.some((t) => sameText(t, v)))));
     return () => {
       current = false;
     };
+    // taken은 매번 새 배열이라 의존성에서 뺀다(열 때와 입력할 때 다시 거른다).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, field, key, q, askName]);
 
   const add = (value: string) => {
@@ -91,7 +100,7 @@ function Adder({
       </Pressable>
     );
   }
-  const fresh = q.trim() && !existing.some((v) => v.trim().toLowerCase() === q.trim().toLowerCase());
+  const fresh = q.trim() && !existing.some((v) => sameText(v, q)) && !taken.some((t) => sameText(t, q));
   return (
     <View style={styles.adder}>
       {askName && (
@@ -258,6 +267,7 @@ export default function EditOrganization() {
             valueKey={axis}
             label="추가"
             onAdd={(_, value) => update({ classes: [...draft.classes, { key: axis, value }] })}
+            taken={values.map((v) => v.value)}
           />
         </View>
         {axis === 'region' && current && <Text style={styles.hint}>근거로 확인한 수준까지만 넣었어요. 비워 둬도 돼요.</Text>}
@@ -368,6 +378,7 @@ export default function EditOrganization() {
                   valueKey=""
                   label="추가"
                   onAdd={(_, value) => update({ keywords: [...draft.keywords, value] })}
+                  taken={draft.keywords}
                 />
               </View>
               <Unsaved show={changed((d) => d.keywords)} saved={base.keywords.join(', ')} />

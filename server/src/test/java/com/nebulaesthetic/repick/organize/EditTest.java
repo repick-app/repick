@@ -366,4 +366,52 @@ class EditTest extends S1Test {
         assertThat((List<String>) get("/api/values?field=keyword", token).getBody().get("values"))
                 .containsExactlyInAnyOrder("제주", "카페");
     }
+
+    @Test
+    void applyingAProposalReplacesTheWholeSlotWithTheNewResult() {
+        // 정리 전에 키워드를 정해 두면, 다른 키워드 묶음이 칸 전체의 변경 제안이 된다.
+        var id = UUID.randomUUID();
+        var form = new LinkedMultiValueMap<String, Object>();
+        form.add("kind", "text");
+        form.add("inputPath", "text_input");
+        form.add("savedAt", "2026-11-05T01:00:00Z");
+        form.add("text", "메모 " + id);
+        http.put().uri("/api/materials/{id}", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.MULTIPART_FORM_DATA).body(form).retrieve().toBodilessEntity();
+        edit(id, materialEdit(null, List.of("내 키워드", "제주"), List.of()));
+        claude.thenRespond(CAFE);
+        runAllPendingJobs();
+
+        var org = organization(id);
+        assertThat(values(org.get("keywords"))).containsExactlyInAnyOrder("내 키워드/user", "제주/user");
+        // 지금 값과 같은 ‘제주’도 새 결과의 일부라 함께 보인다.
+        assertThat(proposals(org)).extracting(p -> p.get("field") + ":" + p.get("value"))
+                .containsExactlyInAnyOrder("keyword:제주", "keyword:카페");
+
+        decide(id, null, "apply");
+
+        org = organization(id);
+        assertThat(values(org.get("keywords"))).containsExactlyInAnyOrder("제주/inferred", "카페/inferred");
+        assertThat(proposals(org)).isEmpty();
+    }
+
+    @Test
+    void anItemTheUserEditedStaysAsItWasWhenReanalysisNoLongerFindsIt() {
+        var id = organized(CAFE);
+        var cafe = items(organization(id)).get(0);
+        edit(id, itemEdit(cafe.get("id"), "오름결 카페", List.of(Map.of("axis", "kind", "value", "카페")),
+                List.of(Map.of("name", "분위기", "value", "오션뷰"))));
+
+        // 새 결과에는 책방 무사만 있다.
+        var onlyBookstore = CAFE.substring(0, CAFE.indexOf("\"mentions\": [") + "\"mentions\": [".length())
+                + CAFE.substring(CAFE.indexOf("{\"mention_no\": 2"));
+        reanalyzeWith(id, onlyBookstore);
+
+        var items = items(organization(id));
+        assertThat(items).extracting(i -> ((Map<String, Object>) i.get("name")).get("value"))
+                .containsExactlyInAnyOrder("오름결 카페", "책방 무사");
+        var kept = items.stream().filter(i -> i.get("id").equals(cafe.get("id"))).findFirst().orElseThrow();
+        assertThat(values(kept.get("classifications"))).containsExactly("kind=카페/inferred");
+        assertThat(values(kept.get("attributes"))).containsExactly("분위기=오션뷰/inferred");
+    }
 }

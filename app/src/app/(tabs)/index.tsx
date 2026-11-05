@@ -23,7 +23,6 @@ export default function Home() {
                 style={styles.reviewPill}
                 onPress={() => router.push('/review')}
                 accessibilityRole="button"
-                accessibilityLabel={`확인할 내용 ${review.badge}`}
               >
                 <Text style={styles.reviewText}>확인할 내용{review.badge > 0 ? ` ${review.badge}` : ''}</Text>
               </Pressable>
