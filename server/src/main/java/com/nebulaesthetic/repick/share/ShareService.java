@@ -145,8 +145,9 @@ public class ShareService {
         } catch (DuplicateKeyException e) {
             throw new ApiException(HttpStatus.CONFLICT, "share_active");
         } catch (DataIntegrityViolationException e) {
-            // 내용을 읽은 뒤 대상이 지워졌다(대상 외래키).
-            throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
+            // 내용을 읽은 뒤 대상이 지워졌으면(대상 외래키) 404다. 그 밖의 무결성 오류는 그대로 올린다.
+            requireTarget(account, targetId);
+            throw e;
         }
         return new Page(url(baseUrl, token), now, content);
     }
