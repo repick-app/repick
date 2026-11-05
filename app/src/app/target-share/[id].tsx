@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Image, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
+import { copyText, mapLaunch } from '../../core/naverMap';
 import type {
   ShareContent,
   ShareEntry,
@@ -25,6 +26,37 @@ const BASIS: Record<string, string> = {
 };
 
 const KIND_LABEL: Record<string, string> = { text: '글', link: '링크', image: '사진' };
+
+type SharedMap = NonNullable<ShareContent['map']>;
+
+/** 지도 정보의 근거 구분과 여는 버튼. 공유 웹(ShareWebController.MAP_BASIS·MAP_ACTION)과 같은 문구다. */
+const MAP_BASIS: Record<SharedMap['kind'], string> = {
+  map_link: '공유한 사람이 확인한 지도 링크',
+  coordinate: '좌표 위치 · 가게 상세 정보가 아니에요',
+  search_clue: '정확한 지점 모름 · 검색 결과가 이 장소라는 뜻은 아니에요',
+};
+const MAP_ACTION: Record<SharedMap['kind'], string> = {
+  map_link: '네이버 지도에서 보기',
+  coordinate: '지도에 위치 표시',
+  search_clue: '지도에서 검색',
+};
+
+/** 미리보기 아래 안내: 넣은 것과 넣지 않은 것. 조사는 마지막 말에 맞춘다(받침이 있으면 을·은). */
+function includedCaption(ai: boolean, memo: boolean, map: boolean) {
+  const all = [
+    { name: 'AI 설명', on: ai, batchim: true },
+    { name: '내 메모', on: memo, batchim: false },
+    { name: '지도 정보', on: map, batchim: false },
+  ];
+  const list = (on: boolean, withBatchim: string, without: string) => {
+    const picked = all.filter((o) => o.on === on);
+    if (picked.length === 0) return '';
+    return `${picked.map((o) => o.name).join('·')}${picked[picked.length - 1].batchim ? withBatchim : without}`;
+  };
+  const yes = list(true, '을', '를');
+  const no = list(false, '은', '는');
+  return [yes && `${yes} 넣었어요.`, no && `${no} 넣지 않았어요.`].filter(Boolean).join(' ');
+}
 
 const day = (iso: string) => {
   const d = new Date(iso);
@@ -60,6 +92,7 @@ export default function TargetShare() {
   const [selected, setSelected] = useState<string[]>([]);
   const [includeAi, setIncludeAi] = useState(false);
   const [includeMemo, setIncludeMemo] = useState(false);
+  const [includeMap, setIncludeMap] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -80,7 +113,7 @@ export default function TargetShare() {
     };
   }, [id]);
 
-  const selection = (materialIds = selected): ShareSelection => ({ materialIds, includeAi, includeMemo });
+  const selection = (materialIds = selected): ShareSelection => ({ materialIds, includeAi, includeMemo, includeMap });
 
   async function preview(materialIds = selected) {
     setBusy(true);
@@ -136,23 +169,30 @@ export default function TargetShare() {
     const base = page.content.entries.map((e) => e.materialId).filter((m) => selectable.has(m));
     setIncludeAi(page.content.includeAi);
     setIncludeMemo(page.content.includeMemo);
+    setIncludeMap(page.content.includeMap);
     setSelected(base);
     setStep({ kind: 'refresh', page, preview: null });
-    void previewRefresh(page, base, page.content.includeAi, page.content.includeMemo);
+    void previewRefresh(page, base, page.content.includeAi, page.content.includeMemo, page.content.includeMap);
   }
 
-  async function previewRefresh(page: SharePage, materialIds: string[], ai = includeAi, memo = includeMemo) {
+  async function previewRefresh(
+    page: SharePage,
+    materialIds: string[],
+    ai = includeAi,
+    memo = includeMemo,
+    map = includeMap,
+  ) {
     setFailure(null);
     if (materialIds.length === 0) return setStep({ kind: 'refresh', page, preview: null });
     setBusy(true);
     try {
-      const next = await store.previewShare(id, { materialIds, includeAi: ai, includeMemo: memo });
+      const next = await store.previewShare(id, { materialIds, includeAi: ai, includeMemo: memo, includeMap: map });
       setStep({ kind: 'refresh', page, preview: next });
     } catch {
       setFailure({
         title: '미리보기를 만들지 못했어요',
         body: '받는 사람에게는 지금 내용이 그대로 보여요.',
-        retry: () => void previewRefresh(page, materialIds, ai, memo),
+        retry: () => void previewRefresh(page, materialIds, ai, memo, map),
       });
     } finally {
       setBusy(false);
@@ -176,7 +216,7 @@ export default function TargetShare() {
     } catch {
       setFailure({
         title: '공유 내용을 갱신하지 못했어요',
-        body: '받는 사람에게는 이전 내용이 그대로 보여요. 공개 보류·제외한 자료는 계속 숨겨져 있어요.',
+        body: '받는 사람에게는 이전 내용이 그대로 보여요. 공개 보류·제외한 자료와 숨긴 지도 정보는 계속 숨겨져 있어요.',
         retry: () => void refresh(page, current),
       });
     } finally {
@@ -264,6 +304,8 @@ export default function TargetShare() {
             setIncludeAi={setIncludeAi}
             includeMemo={includeMemo}
             setIncludeMemo={setIncludeMemo}
+            includeMap={includeMap}
+            setIncludeMap={setIncludeMap}
           />
         )}
         {step.kind === 'preview' && (
@@ -273,15 +315,7 @@ export default function TargetShare() {
             <View style={styles.frame}>
               <PageView content={step.preview.content} day={day(new Date().toISOString())} />
             </View>
-            <Text style={styles.caption}>
-              {includeAi && includeMemo
-                ? 'AI 설명과 내 메모를 넣었어요.'
-                : includeAi
-                  ? 'AI 설명을 넣었어요. 내 메모는 넣지 않았어요.'
-                  : includeMemo
-                    ? '내 메모를 넣었어요. AI 설명은 넣지 않았어요.'
-                    : 'AI 설명·내 메모는 넣지 않았어요.'}
-            </Text>
+            <Text style={styles.caption}>{includedCaption(includeAi, includeMemo, includeMap)}</Text>
           </>
         )}
         {step.kind === 'done' && <Done page={step.page} manage={() => setStep({ kind: 'manage', page: step.page })} />}
@@ -400,6 +434,7 @@ function Manage({ page, options, refresh }: { page: SharePage; options: ShareOpt
     page.changes.some((c) => c.kind === 'updated') && '자료 내용 수정',
     page.changes.some((c) => c.kind === 'memo') && '대상 메모 수정',
     page.changes.some((c) => c.kind === 'target') && '대상 이름·종류 수정',
+    page.changes.some((c) => c.kind === 'map') && '지도 정보 수정',
   ].filter(Boolean);
   const refreshed = page.updatedAt !== page.createdAt;
   return (
@@ -409,9 +444,23 @@ function Manage({ page, options, refresh }: { page: SharePage; options: ShareOpt
         <Text style={[styles.caption, styles.grow]}>
           {day(page.updatedAt)} {refreshed ? '갱신' : '만듦'} · 공개 자료 {shown.entries.length}
           {held.length > 0 ? ` · 보류 ${held.length}` : ''}
+          {page.mapHidden ? ' · 지도 정보 숨김' : ''}
         </Text>
       </View>
       <LinkRow url={page.url} send />
+      {page.mapHidden && (
+        <View style={styles.warn}>
+          <View style={styles.row}>
+            <Ionicons name="eye-off-outline" size={18} color={colors.warnText} />
+            <Text style={styles.warnTitle}>잘못된 지도 정보를 숨겼어요</Text>
+          </View>
+          <Text style={styles.warnBody}>
+            잘못된 것으로 확인한 지도 정보를 받는 사람 화면에서 바로 숨겼어요. 사진과 다른 자료는 그대로 보여요.
+          </Text>
+          {/* 고친 지도 정보는 늘 ‘바뀐 내용’에도 잡혀 갱신 미리보기 버튼은 그 상자에 하나만 둔다. */}
+          <Text style={styles.warnBody}>고친 지도 정보는 갱신해야 다시 보여요.</Text>
+        </View>
+      )}
       {held.length > 0 && (
         <View style={styles.warn}>
           <View style={styles.row}>
@@ -507,6 +556,7 @@ function Refresh(props: {
       .map((c) => ({ tag: '바뀜', text: `${name(c.materialId)} · 저장한 내용이 바뀌었어요` })),
     ...(page.changes.some((c) => c.kind === 'memo') ? [{ tag: '바뀜', text: '대상 메모 수정' }] : []),
     ...(page.changes.some((c) => c.kind === 'target') ? [{ tag: '바뀜', text: '대상 이름·종류 수정' }] : []),
+    ...(page.changes.some((c) => c.kind === 'map') ? [{ tag: '바뀜', text: '지도 정보 수정' }] : []),
     ...dropped.map((e) => ({
       tag: '넣지 않음',
       text: `${entryTitle(e, options)} · ${pickable.some((c) => c.materialId === e.materialId) ? '고르지 않아' : '연결 확인 중이라'} 이번 갱신에서 빠져요`,
@@ -596,6 +646,8 @@ function Select(props: {
   setIncludeAi: (v: boolean) => void;
   includeMemo: boolean;
   setIncludeMemo: (v: boolean) => void;
+  includeMap: boolean;
+  setIncludeMap: (v: boolean) => void;
 }) {
   const { options, selected, toggle } = props;
   return (
@@ -643,6 +695,18 @@ function Select(props: {
         <Text style={styles.label}>함께 보여줄 정보 · 기본은 꺼져 있어요</Text>
         <View style={styles.row}>
           <View style={styles.grow}>
+            <Text style={styles.body}>지도 정보</Text>
+            <Text style={styles.caption}>{options.map ? '장소명 · 주소 · 네이버 지도 링크' : '공개할 지도 정보가 없어요'}</Text>
+          </View>
+          <Switch
+            value={props.includeMap}
+            onValueChange={props.setIncludeMap}
+            disabled={!options.map}
+            accessibilityLabel="지도 정보"
+          />
+        </View>
+        <View style={styles.row}>
+          <View style={styles.grow}>
             <Text style={styles.body}>AI가 정리한 설명</Text>
             <Text style={styles.caption}>받는 사람에게 ‘AI 설명·추정 포함’으로 표시돼요</Text>
           </View>
@@ -663,6 +727,17 @@ function Select(props: {
           />
         </View>
       </View>
+      {props.includeMap && options.map && (
+        <>
+          <Text style={styles.label}>미리보기에 보일 지도 정보</Text>
+          <View style={styles.box}>
+            <MapView map={options.map} />
+          </View>
+          <Text style={styles.caption}>
+            좌표만 있는 장소는 ‘위치 표시’, 정확한 지점을 모르면 ‘지도에서 검색’으로 보여요. 받는 사람에게도 같은 구분이 보여요.
+          </Text>
+        </>
+      )}
       <Text style={styles.caption}>repick 계정 없이 링크로 볼 수 있어요. 링크를 받은 누구나 다시 전달할 수 있어요.</Text>
     </>
   );
@@ -740,6 +815,11 @@ function PageView({ content, day: when }: { content: ShareContent; day: string }
       <Text style={styles.caption}>
         {kinds}공유한 자료 {content.entries.length} · {when} 기준
       </Text>
+      {content.map != null && (
+        <View style={styles.framed}>
+          <MapView map={content.map} />
+        </View>
+      )}
       {content.memo != null && (
         <View style={styles.neutral}>
           <Text style={styles.label}>공유한 사람의 메모</Text>
@@ -749,6 +829,46 @@ function PageView({ content, day: when }: { content: ShareContent; day: string }
       {content.entries.map((e) => (
         <EntryView key={e.id} entry={e} />
       ))}
+    </View>
+  );
+}
+
+/**
+ * 지도 블록(받는 사람 페이지 page.html의 mapblock과 같은 값·문구): 근거 구분, 한 줄(이름 · 주소 > 좌표 > 지역),
+ * 여는 버튼, 웹 지도, 이름·주소 복사. 앱을 열지 못하면 웹 지도로 연다.
+ */
+function MapView({ map }: { map: SharedMap }) {
+  const [copied, setCopied] = useState(false);
+  const launch = mapLaunch(map);
+  const line = copyText(map);
+  return (
+    <View style={styles.entry}>
+      <View style={styles.row}>
+        <Ionicons name="location-outline" size={16} color={colors.muted} />
+        <Text style={[styles.label, styles.grow]}>위치 · {MAP_BASIS[map.kind]}</Text>
+      </View>
+      {line !== '' && <Text style={styles.body}>{line}</Text>}
+      <Pressable
+        style={styles.primary}
+        onPress={() => void Linking.openURL(launch.app).catch(() => Linking.openURL(launch.web).catch(() => {}))}
+        accessibilityRole="button"
+      >
+        <Text style={styles.primaryText}>{MAP_ACTION[map.kind]}</Text>
+      </Pressable>
+      <View style={styles.row}>
+        <Pressable onPress={() => void Linking.openURL(launch.web).catch(() => {})} accessibilityRole="button" hitSlop={8}>
+          <Text style={styles.labelAction}>웹 지도</Text>
+        </Pressable>
+        <Pressable
+          onPress={async () => {
+            if (await Clipboard.setStringAsync(line).catch(() => false)) setCopied(true);
+          }}
+          accessibilityRole="button"
+          hitSlop={8}
+        >
+          <Text style={styles.labelAction}>{copied ? '복사했어요' : '이름·주소 복사'}</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }

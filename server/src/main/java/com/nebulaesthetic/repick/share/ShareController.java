@@ -58,7 +58,7 @@ class ShareController {
     }
 
     /** 앱이 부른 서버 주소로 링크를 만든다. shortcut: 프록시 뒤 배포에서는 forwarded 헤더 처리나 공개 주소 설정이 필요하다. */
-    private static String baseUrl() {
+    static String baseUrl() {
         return ServletUriComponentsBuilder.fromCurrentContextPath().toUriString();
     }
 }

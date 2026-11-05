@@ -16,6 +16,20 @@
      th:text="${(content.kinds().isEmpty() ? '' : #strings.listJoin(content.kinds(), ' · ') + ' · ')
               + '공유한 자료 ' + content.entries().size() + ' · ' + day + ' 기준'}">신발 · 공유한 자료 2 · 11월 1일 기준</p>
 
+  <section class="mapblock" th:if="${map != null}">
+    <p class="label muted">
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <span th:text="'위치 · ' + ${map.basis()}">위치 · 공유한 사람이 확인한 지도 링크</span>
+    </p>
+    <p class="body" th:if="${!map.line().isEmpty()}" th:text="${map.line()}">오름결 카페 · 제주 제주시 애월읍</p>
+    <a class="button" th:href="${map.app()}" rel="noopener noreferrer" th:text="${map.action()}">네이버 지도에서 보기</a>
+    <p class="actions">
+      <a class="label link" th:href="${map.web()}" rel="noopener noreferrer" target="_blank">웹 지도</a>
+      <button type="button" class="label link" th:attr="data-copy=${map.line()}"
+              onclick="var b=this,t=b.dataset.copy;navigator.clipboard?navigator.clipboard.writeText(t).then(function(){b.textContent='복사했어요'},function(){window.prompt('이름·주소',t)}):window.prompt('이름·주소',t)">이름·주소 복사</button>
+    </p>
+  </section>
+
   <section class="box neutral" th:if="${content.memo() != null}">
     <p class="label">공유한 사람의 메모</p>
     <p class="body" th:text="${content.memo()}">메모</p>

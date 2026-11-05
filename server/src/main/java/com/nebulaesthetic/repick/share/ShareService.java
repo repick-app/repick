@@ -6,6 +6,7 @@ import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.analysis.AnalysisReader;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import com.nebulaesthetic.repick.linking.LinkEvents;
+import com.nebulaesthetic.repick.map.MapInfos;
 import com.nebulaesthetic.repick.storage.MaterialDeletionHook;
 import com.nebulaesthetic.repick.storage.MaterialService;
 import com.nebulaesthetic.repick.target.TargetService;
@@ -49,7 +50,10 @@ import java.util.regex.Pattern;
  * <p>공개 제약은 버전과 따로 둔다(#64). 자료 삭제·연결 해제·재연결은 같은 트랜잭션에서 그 자료를 영구 제외하고,
  * 연결 확인 필요는 공개 보류한다. 받는 사람에게는 제외·보류한 자료의 항목(그 자료에서 나온 설명 포함)을 뺀 나머지만 보인다.
  * 보관함의 일반 수정은 페이지를 바꾸지 않고, 갱신 미리보기를 거친 갱신만 같은 링크에 새 버전을 올린다.
- * 페이지 행의 제약을 바꾸는 경로(제외·보류·갱신)는 모두 그 행을 잠그고 바꾼다.
+ * 페이지 행의 제약을 바꾸는 경로(제외·보류·지도 숨김·갱신)는 모두 그 행을 잠그고 바꾼다.
+ *
+ * <p>지도 정보(#66)는 고른 경우에만 대상의 지금 위치를 넣는다. 지도 정보 오류 확정(사용자 수정·충돌의 새 위치 적용)은
+ * 같은 트랜잭션에서 그 지도 정보를 지도 숨김 목록에 더하고, 사진·자료는 그대로 둔다. 고친 지도 정보는 갱신해야 보인다.
  */
 @Service
 public class ShareService implements MaterialDeletionHook {
@@ -64,13 +68,16 @@ public class ShareService implements MaterialDeletionHook {
     private final TargetService targets;
     private final MaterialService materials;
     private final TransactionTemplate tx;
+    private final MapInfos maps;
 
-    ShareService(JdbcClient db, Clock clock, TargetService targets, MaterialService materials, TransactionTemplate tx) {
+    ShareService(JdbcClient db, Clock clock, TargetService targets, MaterialService materials, TransactionTemplate tx,
+                 MapInfos maps) {
         this.db = db;
         this.clock = clock;
         this.targets = targets;
         this.materials = materials;
         this.tx = tx;
+        this.maps = maps;
     }
 
     enum EndReason {
@@ -81,7 +88,13 @@ public class ShareService implements MaterialDeletionHook {
         }
     }
 
-    public record Selection(List<UUID> materialIds, boolean includeAi, boolean includeMemo, String fingerprint) {
+    /** includeMap은 #66 전 앱이 보내지 않는다: 없으면 끈 것으로 본다. */
+    public record Selection(List<UUID> materialIds, boolean includeAi, boolean includeMemo, Boolean includeMap,
+                            String fingerprint) {
+
+        boolean includesMap() {
+            return Boolean.TRUE.equals(includeMap);
+        }
     }
 
     public record Link(String url, String title) {
@@ -106,32 +119,50 @@ public class ShareService implements MaterialDeletionHook {
     }
 
     /**
+     * 공개하는 지도 정보: 대상의 지금 위치(map_infos 행 하나). kind(map_link·coordinate·search_clue)가 근거 구분이다.
+     * sourceMaterialId: 자동 값의 근거 자료(사용자 값은 없음). 그 자료를 숨기면 지도 정보도 숨긴다.
+     */
+    public record SharedMap(UUID id, String kind, String url, Double lat, Double lng, String placeName, String address,
+                            String regionText, UUID sourceMaterialId) {
+    }
+
+    /**
      * 공개 내용 버전: 받는 사람 페이지가 그리는 것 전부. nameValues·kindValues는 버전을 만들 때 대상 이름·종류 값과
      * 그 근거 자료다. 제외·보류한 자료만 근거인 값은 {@link #visible}에서 바로 숨긴다.
      */
     public record Content(String targetName, List<String> kinds, boolean includeAi, boolean includeMemo, String memo,
-                          List<Entry> entries, List<Evidenced> nameValues, List<Evidenced> kindValues) {
+                          List<Entry> entries, List<Evidenced> nameValues, List<Evidenced> kindValues,
+                          boolean includeMap, SharedMap map) {
 
         Content withEntries(List<Entry> list) {
-            return new Content(targetName, kinds, includeAi, includeMemo, memo, list, nameValues, kindValues);
+            return new Content(targetName, kinds, includeAi, includeMemo, memo, list, nameValues, kindValues, includeMap,
+                    map);
         }
 
         /**
-         * 숨긴 자료(제외·보류)를 뺀, 지금 보이는 내용. 그 자료의 항목과, 그 자료에서만 나온 대상 이름·종류를 뺀다.
-         * 이름이 남지 않으면 null이다(화면은 ‘이름 없는 대상’).
+         * 숨긴 자료(제외·보류)와 숨긴 지도 정보를 뺀, 지금 보이는 내용. 그 자료의 항목과, 그 자료에서만 나온 대상 이름·종류·지도
+         * 정보를 뺀다. 이름이 남지 않으면 null이다(화면은 ‘이름 없는 대상’).
          */
-        Content visible(Set<UUID> hidden) {
+        Content visible(Set<UUID> hidden, Set<UUID> hiddenMaps) {
             var shown = entries.stream().filter(e -> !hidden.contains(e.materialId())).toList();
+            var place = shown(map, hidden, hiddenMaps);
             // #64 전에 만든 버전에는 근거가 없다: 이름·종류를 그대로 둔다(갱신하면 근거가 생긴다).
             if (nameValues == null || kindValues == null) {
-                return new Content(targetName, kinds, includeAi, includeMemo, memo, shown, nameValues, kindValues);
+                return new Content(targetName, kinds, includeAi, includeMemo, memo, shown, nameValues, kindValues,
+                        includeMap, place);
             }
             var names = left(nameValues, hidden);
             var kinds = left(kindValues, hidden);
             var shownNames = names.stream().map(Evidenced::value).toList();
             var name = shownNames.contains(targetName) ? targetName : shownNames.stream().findFirst().orElse(null);
             return new Content(name, kinds.stream().map(Evidenced::value).toList(), includeAi, includeMemo, memo, shown,
-                    names, kinds);
+                    names, kinds, includeMap, place);
+        }
+
+        /** 숨긴 지도 정보와, 숨긴 자료에서 나온 자동 위치는 보이지 않는다(null). */
+        static SharedMap shown(SharedMap map, Set<UUID> hidden, Set<UUID> hiddenMaps) {
+            return map == null || hiddenMaps.contains(map.id())
+                    || (map.sourceMaterialId() != null && hidden.contains(map.sourceMaterialId())) ? null : map;
         }
 
         private static List<Evidenced> left(List<Evidenced> values, Set<UUID> hidden) {
@@ -151,23 +182,24 @@ public class ShareService implements MaterialDeletionHook {
                          List<String> alsoShows) {
     }
 
-    public record Options(String targetName, String memo, List<Option> materials) {
+    /** map: 지도 정보를 켜면 공개될 지금 위치(없으면 null — 켤 수 없다) */
+    public record Options(String targetName, String memo, SharedMap map, List<Option> materials) {
     }
 
     /**
      * 공유한 뒤 보관함에서 바뀐 것(갱신해야 페이지에 반영된다). kind: added(연결됐지만 공유에 없는 자료) ·
      * released(보류했지만 연결 확인이 끝난 자료) · updated(공유한 자료의 내용이 바뀜) · memo(넣은 대상 메모가 바뀜) ·
-     * target(대상 이름·종류가 바뀜). materialId는 자료 단위 변경에만 있다.
+     * target(대상 이름·종류가 바뀜) · map(넣은 지도 정보가 바뀌거나 고쳐짐). materialId는 자료 단위 변경에만 있다.
      */
     public record Change(String kind, UUID materialId) {
     }
 
     /**
      * 공유자에게 보이는 활성 페이지. content는 받는 사람에게 지금 보이는 내용(제외·보류 반영)이고, held는 공개 보류한 항목이다.
-     * updatedAt: 지금 버전을 만든 시각.
+     * updatedAt: 지금 버전을 만든 시각. mapHidden: 넣은 지도 정보를 오류 확정으로 숨겼다.
      */
     public record Page(String url, Instant createdAt, Instant updatedAt, Content content, List<Entry> held,
-                       List<Change> changes) {
+                       List<Change> changes, boolean mapHidden) {
     }
 
     public record Status(Page page) {
@@ -177,17 +209,23 @@ public class ShareService implements MaterialDeletionHook {
     public Options options(CurrentAccount account, UUID targetId) {
         var target = targets.detail(account, targetId);
         var checking = checking(account, targetId);
-        var excluded = excluded(account.id(), targetId);
+        var row = active(account.id(), targetId, false);
+        var excluded = row.map(Row::excluded).orElse(Set.of());
         var supplements = supplements(account);
         var list = target.materials().stream().filter(m -> !supplements.contains(m.id()))
                 .map(m -> new Option(m, !checking.contains(m.id()) && !excluded.contains(m.id()),
                         excluded.contains(m.id()), alsoShows(account, m.id(), targetId))).toList();
-        return new Options(target.name(), target.memo(), list);
+        var unshown = new HashSet<>(checking);
+        unshown.addAll(excluded);
+        var map = Content.shown(currentMap(account, targetId), unshown, row.map(Row::hiddenMaps).orElse(Set.of()));
+        return new Options(target.name(), target.memo(), map, list);
     }
 
-    /** 새 공유와 갱신의 미리보기. 활성 공유가 있으면 그 공유에서 제외한 자료는 고를 수 없다. */
+    /** 새 공유와 갱신의 미리보기. 활성 공유가 있으면 그 공유에서 제외한 자료는 고를 수 없고 숨긴 지도 정보는 넣지 않는다. */
     public Preview preview(CurrentAccount account, UUID targetId, Selection selection) {
-        var content = content(account, targetId, selection, excluded(account.id(), targetId));
+        var row = active(account.id(), targetId, false);
+        var content = content(account, targetId, selection, row.map(Row::excluded).orElse(Set.of()),
+                row.map(Row::hiddenMaps).orElse(Set.of()));
         var warnings = new ArrayList<Warning>();
         for (var e : content.entries()) {
             var others = alsoShows(account, e.materialId(), targetId);
@@ -198,7 +236,7 @@ public class ShareService implements MaterialDeletionHook {
 
     /** 미리보기 지문과 지금 내용이 같을 때만 만든다. 다르면 아무것도 공개하지 않고 다시 미리보게 한다. */
     public Page create(CurrentAccount account, UUID targetId, Selection selection, String baseUrl) {
-        var content = content(account, targetId, selection, Set.of());
+        var content = content(account, targetId, selection, Set.of(), Set.of());
         var json = json(content);
         if (!sha256(json).equals(selection.fingerprint())) {
             throw new ApiException(HttpStatus.CONFLICT, "share_preview_stale");
@@ -220,7 +258,7 @@ public class ShareService implements MaterialDeletionHook {
             requireTarget(account, targetId);
             throw e;
         }
-        return new Page(url(baseUrl, token), now, now, content, List.of(), List.of());
+        return new Page(url(baseUrl, token), now, now, content, List.of(), List.of(), false);
     }
 
     public Status status(CurrentAccount account, UUID targetId, String baseUrl) {
@@ -233,6 +271,7 @@ public class ShareService implements MaterialDeletionHook {
      * 갱신: 갱신 미리보기 지문과 지금 내용이 같을 때만 같은 링크에 새 버전을 올린다. 실패하면 이전 버전이 그대로다.
      * 제외는 그대로 두고(제외한 자료는 고를 수 없다), 새 버전은 고른 자료만 담으므로 보류도 비운다:
      * 확인 필요인 자료는 고를 수 없고, 보류였던 자료는 확인이 끝나 다시 고른 경우에만 새 버전에 들어간다.
+     * 지도 숨김도 그대로 둔다: 숨긴 지도 정보는 지금 위치가 아니라 다시 넣을 수 없고, 고친 지도 정보는 새 행이라 숨김과 무관하다.
      */
     public Page refresh(CurrentAccount account, UUID targetId, Selection selection, String baseUrl) {
         requireTarget(account, targetId);
@@ -240,7 +279,7 @@ public class ShareService implements MaterialDeletionHook {
             // 페이지 행을 먼저 잠근다. 제외·보류는 이 잠금을 기다리므로 그 뒤에 읽은 확인 필요·제외로 검사한다.
             var row = active(account.id(), targetId, true)
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "share_not_found"));
-            var content = content(account, targetId, selection, row.excluded());
+            var content = content(account, targetId, selection, row.excluded(), row.hiddenMaps());
             var json = json(content);
             if (!sha256(json).equals(selection.fingerprint())) {
                 throw new ApiException(HttpStatus.CONFLICT, "share_preview_stale");
@@ -252,7 +291,7 @@ public class ShareService implements MaterialDeletionHook {
                             where id = :id
                             """)
                     .param("content", json).param("now", Timestamp.from(now)).param("id", row.id()).update();
-            return new Page(url(baseUrl, row.token()), row.createdAt(), now, content, List.of(), List.of());
+            return new Page(url(baseUrl, row.token()), row.createdAt(), now, content, List.of(), List.of(), false);
         });
     }
 
@@ -295,6 +334,24 @@ public class ShareService implements MaterialDeletionHook {
                         """)
                 .param("material", event.materialId()).param("account", event.accountId())
                 .param("target", event.targetId()).update();
+    }
+
+    /**
+     * 지도 정보 오류 확정: 그 대상의 활성 공유가 지금 공개 중인 지도 정보를 바로 숨긴다(자료는 그대로). 공개 중인 것이 그 사이
+     * 자동으로 바뀐 이전 위치여도 숨긴다(고친 위치와 다른 위치다). 숨김은 갱신이 풀지 않는다.
+     * 지도 정보를 바꾸는 쪽이 대상 행을 잠근 트랜잭션 안에서 내고, 이 UPDATE가 페이지 행을 잠근다(잠금 순서: 대상 → 공유 페이지).
+     * 갱신은 페이지 행만 잠그므로 대상 행을 잠그지 않아야 한다.
+     */
+    @EventListener
+    void onMapWrong(MapInfos.WrongConfirmed event) {
+        db.sql("""
+                        update share_pages
+                        set hidden_map_ids = array_append(hidden_map_ids, (content -> 'map' ->> 'id')::uuid)
+                        where account_id = :account and target_id = :target and status = 'active'
+                          and content -> 'map' ->> 'id' is not null
+                          and not ((content -> 'map' ->> 'id')::uuid = any (hidden_map_ids))
+                        """)
+                .param("account", event.accountId()).param("target", event.targetId()).update();
     }
 
     /** 자료 삭제 미리보기: 그 자료가 빠지는 공유(share), 공개할 자료가 남지 않아 끝나는 공유(share_end) */
@@ -397,8 +454,12 @@ public class ShareService implements MaterialDeletionHook {
 
     private static final Set<String> BROWSER_IMAGES = Set.of("image/jpeg", "image/png", "image/webp", "image/gif");
 
-    /** 고른 자료로 공개 내용을 만든다. 연결되지 않았거나, 확인이 필요하거나, 이 공유에서 제외한 자료·보완 사진은 고를 수 없다. */
-    private Content content(CurrentAccount account, UUID targetId, Selection selection, Set<UUID> excluded) {
+    /**
+     * 고른 자료로 공개 내용을 만든다. 연결되지 않았거나, 확인이 필요하거나, 이 공유에서 제외한 자료·보완 사진은 고를 수 없다.
+     * 지도 정보를 고르면 대상의 지금 위치를 넣는다(숨긴 지도 정보·숨긴 자료에서 나온 자동 위치는 넣지 않는다).
+     */
+    private Content content(CurrentAccount account, UUID targetId, Selection selection, Set<UUID> excluded,
+                            Set<UUID> hiddenMaps) {
         var target = targets.detail(account, targetId);
         var ids = selection.materialIds() == null ? List.<UUID>of() : selection.materialIds();
         var linked = target.materials().stream().map(MaterialService.Summary::id).toList();
@@ -417,17 +478,27 @@ public class ShareService implements MaterialDeletionHook {
         }
         var unshown = new HashSet<>(checking);
         unshown.addAll(excluded);
-        return header(target, selection.includeAi(), selection.includeMemo(), unshown).withEntries(entries);
+        return header(target, selection.includeAi(), selection.includeMemo(), selection.includesMap(),
+                selection.includesMap() ? currentMap(account, targetId) : null, unshown, hiddenMaps)
+                .withEntries(entries);
     }
 
     /**
-     * 대상 이름·종류(와 메모): 아직 확인 중이거나 이 공유에서 제외한 자료만 근거인 값은 버전에 넣지 않는다.
+     * 대상 이름·종류(와 메모·지도 정보): 아직 확인 중이거나 이 공유에서 제외한 자료만 근거인 값과 숨긴 지도 정보는 버전에 넣지 않는다.
      * 갱신이 보류 목록을 비워도 그 값이 다시 보이지 않게 한다.
      */
     private static Content header(TargetService.Detail target, boolean includeAi, boolean includeMemo,
-                                  Set<UUID> unshown) {
+                                  boolean includeMap, SharedMap map, Set<UUID> unshown, Set<UUID> hiddenMaps) {
         return new Content(target.name(), kinds(target), includeAi, includeMemo, includeMemo ? target.memo() : null,
-                List.of(), evidence(target.names()), evidence(target.kinds())).visible(unshown);
+                List.of(), evidence(target.names()), evidence(target.kinds()), includeMap, map)
+                .visible(unshown, hiddenMaps);
+    }
+
+    /** 대상의 지금 위치(지도 정보가 없으면 null) */
+    private SharedMap currentMap(CurrentAccount account, UUID targetId) {
+        var m = maps.read(account, targetId).current();
+        return m == null ? null : new SharedMap(m.id(), m.kind(), webUrl(m.url()), m.lat(), m.lng(), m.placeName(),
+                m.address(), m.regionText(), m.sourceMaterialId());
     }
 
     /** 값마다 근거 자료(정렬해 같은 내용이면 같은 지문). 사용자가 쓴 값은 근거 자료 없이 둔다. */
@@ -464,10 +535,12 @@ public class ShareService implements MaterialDeletionHook {
         unshown.addAll(row.excluded());
         // 받는 사람이 지금 보는 이름·종류와 견준다(제외·보류로 이미 숨은 값은 바뀐 내용이 아니다).
         var shown = row.visible();
-        var now = header(target, c.includeAi(), c.includeMemo(), unshown);
+        var now = header(target, c.includeAi(), c.includeMemo(), c.includeMap(),
+                c.includeMap() ? currentMap(account, targetId) : null, unshown, row.hiddenMaps());
         if (!Objects.equals(shown.targetName(), now.targetName()) || !shown.kinds().equals(now.kinds())) {
             changes.add(new Change("target", null));
         }
+        if (!Objects.equals(shown.map(), now.map())) changes.add(new Change("map", null));
         return changes;
     }
 
@@ -475,23 +548,21 @@ public class ShareService implements MaterialDeletionHook {
     private static Page page(Row row, String baseUrl, List<Change> changes) {
         var held = row.content().entries().stream()
                 .filter(e -> row.held().contains(e.materialId()) && !row.excluded().contains(e.materialId())).toList();
-        return new Page(url(baseUrl, row.token()), row.createdAt(), row.updatedAt(), row.visible(), held, changes);
+        var map = row.content().map();
+        return new Page(url(baseUrl, row.token()), row.createdAt(), row.updatedAt(), row.visible(), held, changes,
+                map != null && row.hiddenMaps().contains(map.id()));
     }
 
     private record Row(UUID id, UUID accountId, UUID targetId, String token, String status, int version,
-                       Instant createdAt, Instant updatedAt, Content content, Set<UUID> excluded, Set<UUID> held) {
+                       Instant createdAt, Instant updatedAt, Content content, Set<UUID> excluded, Set<UUID> held,
+                       Set<UUID> hiddenMaps) {
 
-        /** 받는 사람에게 지금 보이는 내용(제외·보류는 버전과 따로 바로 적용한다) */
+        /** 받는 사람에게 지금 보이는 내용(제외·보류·지도 숨김은 버전과 따로 바로 적용한다) */
         Content visible() {
             var hidden = new HashSet<>(excluded);
             hidden.addAll(held);
-            return content.visible(hidden);
+            return content.visible(hidden, hiddenMaps);
         }
-    }
-
-    /** 대상의 활성 공유에서 영구 제외한 자료(활성 공유가 없으면 없음) */
-    private Set<UUID> excluded(UUID accountId, UUID targetId) {
-        return active(accountId, targetId, false).map(Row::excluded).orElse(Set.of());
     }
 
     private Optional<Row> active(UUID accountId, UUID targetId, boolean lock) {
@@ -512,7 +583,8 @@ public class ShareService implements MaterialDeletionHook {
     private List<Row> rows(String where, Map<String, ?> params, boolean lock) {
         return db.sql("""
                         select s.id, s.account_id, s.target_id, s.token, s.status, s.content_version, s.created_at,
-                               s.updated_at, s.content::text as content, s.excluded_material_ids, s.held_material_ids
+                               s.updated_at, s.content::text as content, s.excluded_material_ids, s.held_material_ids,
+                               s.hidden_map_ids
                         from share_pages s
                         """ + "where " + where + " order by s.id" + (lock ? " for update" : ""))
                 .params(params).query(ShareService::row).list();
@@ -523,7 +595,8 @@ public class ShareService implements MaterialDeletionHook {
                 rs.getObject("target_id", UUID.class), rs.getString("token"), rs.getString("status"),
                 rs.getInt("content_version"), rs.getTimestamp("created_at").toInstant(),
                 rs.getTimestamp("updated_at").toInstant(), parse(rs.getString("content")),
-                uuids(rs.getArray("excluded_material_ids")), uuids(rs.getArray("held_material_ids")));
+                uuids(rs.getArray("excluded_material_ids")), uuids(rs.getArray("held_material_ids")),
+                uuids(rs.getArray("hidden_map_ids")));
     }
 
     private static Set<UUID> uuids(Array array) throws SQLException {
