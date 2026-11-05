@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
 /**
  * 묶음 제안: 목적 질문(제안 모음·홈 한 줄)과 기존 묶음의 추가 후보(묶음 상세 띠).
  * 사용자가 승인해야만 묶음이 생기거나 자료가 들어간다. 응답하지 않은 제안·고르지 않은 후보는 상태가 바뀌지 않는다.
- * 노출(suggestion_shown: 새로 보이거나 근거가 바뀌어 다시 보임, 근거 자료·공통 단서 포함)·응답(suggestion_response)·
+ * 노출(suggestion_shown: 사용자가 제안 모음·추가 후보 띠에서 볼 때, 근거 자료·공통 단서·지문 포함)·응답(suggestion_response)·
  * 적용 결과(suggestion_result: applied·failed)는 activity_events에 남긴다. 무응답은 노출 뒤 응답 기록이 없는 제안이다.
  */
 @Service
@@ -48,13 +48,13 @@ public class BundleSuggestions {
 
     BundleSuggestions(JdbcClient db, TransactionTemplate tx, SuggestionRules rules, BundleService bundles,
                       MaterialService materials, Evaluation evaluation, ActivityLog activity) {
-        this.activity = activity;
         this.db = db;
         this.tx = tx;
         this.rules = rules;
         this.bundles = bundles;
         this.materials = materials;
         this.evaluation = evaluation;
+        this.activity = activity;
     }
 
     /** 화면에 보이는 공통 단서: axis는 region(지역)·topic(주제) */
@@ -100,8 +100,6 @@ public class BundleSuggestions {
 
     /** 이 계정의 제안을 다시 계산한다. 같은 계정을 동시에 계산하지 않는다. */
     public void refresh(UUID account) {
-        // 평가의 원본 목록 조건: 제안은 정리 결과(분류)에서 나오므로 만들지도 보이지도 않는다.
-        if (!evaluation.showsOrganization()) return;
         tx.executeWithoutResult(status -> {
             db.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
                     .param("key", "suggestions:" + account).query().singleRow();
@@ -147,12 +145,9 @@ public class BundleSuggestions {
                             .param("materials", q.materialIds().toArray(UUID[]::new)).param("clues", SuggestionRules.json(q.clues()))
                             .param("fingerprint", q.fingerprint()).param("account", account).param("id", same.get().id())
                             .update();
-                    shown(account, same.get().id(), SuggestionRules.QUESTION, null, q.materialIds(), q.clues());
                 }
             } else {
-                var id = rules.insert(account, SuggestionRules.QUESTION, null, q.materialIds(), q.clues(), q.fingerprint(),
-                        "shown");
-                shown(account, id, SuggestionRules.QUESTION, null, q.materialIds(), q.clues());
+                rules.insert(account, SuggestionRules.QUESTION, null, q.materialIds(), q.clues(), q.fingerprint(), "shown");
             }
         }
         // 근거가 사라진 미응답 질문은 지운다(응답한 기록은 남는다).
@@ -172,11 +167,8 @@ public class BundleSuggestions {
             if (blocked.contains(a.fingerprint())) continue;
             var same = open.remove(key(a.bundleId(), a.materialId()));
             if (same == null) {
-                var id = rules.insert(account, SuggestionRules.ADDITION, a.bundleId(), List.of(a.materialId()), a.clues(),
-                        a.fingerprint(), "shown");
-                shown(account, id, SuggestionRules.ADDITION, a.bundleId(), List.of(a.materialId()), a.clues());
+                rules.insert(account, SuggestionRules.ADDITION, a.bundleId(), List.of(a.materialId()), a.clues(), a.fingerprint(), "shown");
             } else if (!same.fingerprint().equals(a.fingerprint())) {
-                shown(account, same.id(), SuggestionRules.ADDITION, a.bundleId(), List.of(a.materialId()), a.clues());
                 db.sql("""
                                 update suggestions set common_clues = cast(:clues as jsonb), fingerprint = :fingerprint
                                 where account_id = :account and id = :id and status = 'shown'
@@ -208,6 +200,7 @@ public class BundleSuggestions {
     // ---------------------------------------------------------------- 제안 모음·목적 질문
 
     public SuggestionList list(CurrentAccount account) {
+        // 평가의 원본 목록 조건: 제안은 정리 결과(분류)에서 나오므로 보이지 않는다.
         if (!evaluation.showsOrganization()) return new SuggestionList(List.of(), List.of(), 0);
         var questions = db.sql("""
                         select s.id, s.status, s.common_clues, s.purpose_text, s.apply_error is not null as apply_failed,
@@ -238,6 +231,7 @@ public class BundleSuggestions {
                         where account_id = :account and kind = 'purpose_question' and status = 'rejected'
                         """)
                 .param("account", account.id()).query(Long.class).single();
+        exposed(account.id(), questions.stream().map(Question::id).toList());
         return new SuggestionList(questions, additions, dismissed);
     }
 
@@ -313,6 +307,7 @@ public class BundleSuggestions {
         if (!evaluation.showsOrganization()) return new Candidates(List.of());
         var rows = openCandidates(account.id(), bundle, null, false);
         var byMaterial = rows.stream().collect(Collectors.toMap(r -> r.materialIds()[0], r -> r, (a, b) -> a));
+        exposed(account.id(), byMaterial.values().stream().map(Row::id).toList());
         return new Candidates(materials.summaries(account, byMaterial.keySet()).stream()
                 .map(m -> new Candidate(m, byMaterial.get(m.id()).clues(), byMaterial.get(m.id()).applyError() != null))
                 .toList());
@@ -421,14 +416,34 @@ public class BundleSuggestions {
         activity.record(account, type, subject, payload);
     }
 
-    /** 노출 기록: 무엇을 근거로 보였는지(근거 자료·공통 단서, 추가 후보면 묶음) */
-    private void shown(UUID account, UUID id, String kind, UUID bundle, List<UUID> materialIds,
-                       List<SuggestionRules.Clue> clues) {
-        var payload = new LinkedHashMap<String, Object>();
-        payload.put("kind", kind);
-        if (bundle != null) payload.put("bundleId", bundle);
-        payload.put("materialIds", materialIds);
-        payload.put("clues", clues.stream().map(c -> new Clue(c.id(), c.axis(), c.name())).toList());
-        record(account, "suggestion_shown", id, payload);
+    /**
+     * 노출 기록: 사용자가 본 제안마다 무엇을 근거로 보였는지 남긴다. 같은 근거(지문)로는 한 번만 남기고, 응답한 뒤 다시 보면
+     * (보류한 제안 등) 다시 남긴다.
+     */
+    // shortcut: 동시에 두 번 열면 같은 노출이 두 번 남을 수 있고, 확인은 계정의 행동 기록을 훑는다. 집계가 흔들리거나
+    // 느려지면 (제안, 지문)별 마지막 노출을 제안 행에 둔다.
+    private void exposed(UUID account, List<UUID> ids) {
+        if (ids.isEmpty()) return;
+        var rows = db.sql("select " + COLUMNS + """
+                         from suggestions s where s.account_id = :account and s.id in (:ids)
+                          and not exists (select 1 from activity_events e
+                                          where e.account_id = s.account_id and e.subject_id = s.id::text
+                                            and e.event_type = 'suggestion_shown'
+                                            and e.payload->>'fingerprint' = s.fingerprint
+                                            and e.id > coalesce((select max(r.id) from activity_events r
+                                                                 where r.account_id = s.account_id
+                                                                   and r.subject_id = s.id::text
+                                                                   and r.event_type = 'suggestion_response'), 0))
+                        """)
+                .param("account", account).param("ids", ids).query(ROW).list();
+        for (var r : rows) {
+            var payload = new LinkedHashMap<String, Object>();
+            payload.put("kind", r.kind());
+            if (r.bundleId() != null) payload.put("bundleId", r.bundleId());
+            payload.put("materialIds", List.of(r.materialIds()));
+            payload.put("clues", r.clues());
+            payload.put("fingerprint", r.fingerprint());
+            record(account, "suggestion_shown", r.id(), payload);
+        }
     }
 }

@@ -209,6 +209,12 @@ class LinkDecisionTest extends LinkFixture {
         assertThat(reviewTasks(material)).extracting(t -> t.get("kind")).containsExactly("link_needs_confirmation");
         assertThat(targets()).singleElement().satisfies(t -> assertThat(t).containsEntry("badge", "needs_confirmation")
                 .containsEntry("materialCount", 2));
+        // 평가 기록: 다시 본 판단과 근거가 남는다(사용자의 유지·해제 응답과 맞춰 본다).
+        assertThat(db.sql("""
+                        select payload->>'outcome' || ':' || (payload->'judgments'->0->>'judgment') from activity_events
+                        where subject_id = :item and event_type = 'link_recheck'
+                        """).param("item", itemId.toString()).query(String.class).list())
+                .containsExactly("needs_confirmation:different");
         assertThat(comparison(itemId)).containsEntry("needsConfirmation", true)
                 .satisfies(c -> assertThat((Map<String, Object>) c.get("current")).containsEntry("targetId", target));
 

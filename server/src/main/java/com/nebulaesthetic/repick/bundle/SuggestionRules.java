@@ -234,10 +234,9 @@ class SuggestionRules {
         }
     }
 
-    /** 제안 행 하나를 만들고 그 ID를 돌려준다(같은 지문의 억제 기록이 이미 있으면 억제 기록은 다시 만들지 않는다). */
-    UUID insert(UUID account, String kind, UUID bundle, List<UUID> materialIds, List<Clue> clues, String fingerprint,
+    /** 제안 행 하나를 만든다(같은 지문의 억제 기록이 이미 있으면 억제 기록은 다시 만들지 않는다). */
+    void insert(UUID account, String kind, UUID bundle, List<UUID> materialIds, List<Clue> clues, String fingerprint,
                 String status) {
-        var id = UUID.randomUUID();
         db.sql("""
                         insert into suggestions (id, account_id, kind, bundle_id, common_clues, material_ids, fingerprint,
                                                  status, created_at, responded_at)
@@ -247,11 +246,10 @@ class SuggestionRules {
                             select 1 from suggestions where account_id = :account and kind = :kind
                               and fingerprint = :fingerprint and status = 'suppressed')
                         """)
-                .param("id", id).param("account", account).param("kind", kind).param("bundle", bundle)
+                .param("id", UUID.randomUUID()).param("account", account).param("kind", kind).param("bundle", bundle)
                 .param("clues", json(clues)).param("materials", materialIds.toArray(UUID[]::new))
                 .param("fingerprint", fingerprint).param("status", status).param("now", now())
                 .param("responded", status.equals("suppressed") ? now() : null).update();
-        return id;
     }
 
     /** 자료 빼기(묶음 트랜잭션 안, 뺀 뒤): 뺀 자료를 그 묶음의 추가 후보로 같은 근거에서 다시 내지 않는다. */

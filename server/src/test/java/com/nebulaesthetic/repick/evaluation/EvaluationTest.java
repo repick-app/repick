@@ -191,15 +191,22 @@ class EvaluationTest extends LinkFixture {
                 assertThat(e.payload()).containsEntry("result", "applied"));
     }
 
+    List<Map<String, Object>> questions() {
+        return (List<Map<String, Object>>) get("/api/suggestions", token).getBody().get("questions");
+    }
+
     @Test
-    void aSuggestionIsRecordedWhenShownAgainWithNewEvidenceAndWhenAnswered() {
+    void aSuggestionExposureIsRecordedWhenTheUserSeesItOncePerEvidenceAndAgainAfterAnAnswer() {
         evaluation.condition = Condition.AI_ORGANIZE;
-        save(spot("책방 무사"));
+        var first = save(spot("책방 무사"));
         save(spot("소리소문"));
         save(spot("만춘서점"));
-        var id = (String) ((List<Map<String, Object>>) get("/api/suggestions", token).getBody().get("questions"))
-                .getFirst().get("id");
+        var id = db.sql("select id::text from suggestions where kind = 'purpose_question' and :m = any (material_ids)")
+                .param("m", first).query(String.class).single();
+        assertThat(events(id, "suggestion_shown")).isEmpty(); // 만들었을 때가 아니라 볼 때 남는다
 
+        questions();
+        questions(); // 같은 근거로 다시 열어도 한 번
         assertThat(events(id, "suggestion_shown")).singleElement().satisfies(e -> {
             assertThat(e.payload()).containsEntry("kind", "purpose_question");
             assertThat((List<?>) e.payload().get("materialIds")).hasSize(3);
@@ -207,16 +214,25 @@ class EvaluationTest extends LinkFixture {
                     .containsExactly("제주시");
             assertThat(e.evalCondition()).isEqualTo("ai_organize");
         });
+
         http.post().uri("/api/suggestions/{id}/answer", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .body(Map.of("answer", "later")).retrieve().toBodilessEntity();
+        questions(); // 보류한 제안을 다시 봤다
+        assertThat(events(id, "suggestion_shown")).hasSize(2);
         save(spot("새 책방"));
+        questions(); // 새 근거로 다시 보였다
+        questions();
 
-        assertThat(events(id, "suggestion_shown")).hasSize(2)
+        assertThat(events(id, "suggestion_shown")).hasSize(3)
                 .last().satisfies(e -> assertThat((List<?>) e.payload().get("materialIds")).hasSize(4));
         assertThat(events(id, "suggestion_response")).singleElement().satisfies(e -> {
             assertThat(e.payload()).containsEntry("answer", "later");
             assertThat(e.evalCondition()).isEqualTo("ai_organize");
         });
+
+        evaluation.condition = Condition.RAW_LIST;
+        questions();
+        assertThat(events(id, "suggestion_shown")).hasSize(3); // 보이지 않으면 노출이 아니다
     }
 
     @Test
