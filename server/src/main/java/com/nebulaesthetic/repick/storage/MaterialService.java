@@ -279,6 +279,15 @@ public class MaterialService {
 
     /** ‘다시 시도’: 정리 작업을 새로 등록한다. 이전 적용 결과는 새 결과가 적용될 때까지 그대로 보인다. */
     public void reorganize(CurrentAccount account, UUID id) {
+        enqueue(account, id, false);
+    }
+
+    /** ‘재분석’: 사용자가 요청한 재분석 작업을 등록한다. 사용자가 고친 값은 덮지 않고 변경 제안으로 남는다. */
+    public void reanalyze(CurrentAccount account, UUID id) {
+        enqueue(account, id, true);
+    }
+
+    private void enqueue(CurrentAccount account, UUID id, boolean reanalyze) {
         tx.executeWithoutResult(status -> {
             // 자료 행을 잠가 동시에 누른 ‘다시 시도’가 작업을 두 번 등록하지 않게 한다.
             var found = db.sql("select id from materials where account_id = :account and id = :id for update")
@@ -293,7 +302,8 @@ public class MaterialService {
                             where id = :id and link_fetch_status = 'failed'
                             """)
                     .param("id", id).update();
-            jobs.enqueueOrganize(account.id(), id);
+            if (reanalyze) jobs.enqueueReanalyze(account.id(), id);
+            else jobs.enqueueOrganize(account.id(), id);
         });
     }
 

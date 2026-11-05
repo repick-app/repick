@@ -392,7 +392,7 @@ class AnalysisTest extends S1Test {
         assertThat(detail(id)).containsEntry("processing", "done");
         assertThat(runs(id)).extracting(r -> r.get("attempt")).containsExactly(2);
         var late = applier.apply(crashed, "crashed-worker",
-                assertDoesNotThrowParse(FakeClaudeGateway.defaultJson("늦은 결과")));
+                assertDoesNotThrowParse(FakeClaudeGateway.defaultJson("늦은 결과")), Map.of(), "fp");
         assertThat(late).isEqualTo(ResultApplier.Outcome.LOST_LEASE);
         assertThat(db.sql("select value_text from info_values where material_id = :m and field = 'descriptive_title' and state = 'current'")
                 .param("m", id).query(String.class).single()).isEqualTo("정리: 임대 만료");

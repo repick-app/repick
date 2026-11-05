@@ -1,0 +1,69 @@
+package com.nebulaesthetic.repick.organize;
+
+import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.storage.MaterialService;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * 홈 ‘확인할 내용’: 자료별로 묶은 항목별 할 일. confirm(확인 필요)과 problem(처리 문제)을 나누고,
+ * 배지는 미루지 않은 확인 필요가 있는 자료 수만 센다.
+ */
+@Service
+class Review {
+
+    private final JdbcClient db;
+    private final MaterialService materials;
+
+    Review(JdbcClient db, MaterialService materials) {
+        this.db = db;
+        this.materials = materials;
+    }
+
+    /** itemId·itemName은 항목 범위 할 일에만 있다. count는 그 범위의 같은 종류 할 일 수다. */
+    record Task(String category, String kind, UUID itemId, String itemName, long count) {
+    }
+
+    record Entry(MaterialService.Summary material, List<Task> tasks) {
+    }
+
+    record Result(long badge, List<Entry> materials) {
+    }
+
+    private record Row(UUID materialId, String category, String kind, UUID itemId, String itemName, long count) {
+    }
+
+    Result list(CurrentAccount account) {
+        var rows = db.sql("""
+                        select r.material_id, r.category, r.kind, r.item_id, n.value_text as item_name,
+                               count(*) as count
+                        from review_items r
+                        left join items i on i.id = r.item_id
+                        left join info_values n on n.item_id = r.item_id and n.field = 'target_name'
+                             and n.state = 'current'
+                        where r.account_id = :account
+                        group by r.material_id, r.category, r.kind, r.item_id, n.value_text, i.mention_no
+                        order by r.category, i.mention_no nulls first
+                        """)
+                .param("account", account.id()).query(Row.class).list();
+        var badge = db.sql("""
+                        select count(distinct material_id) from review_items
+                        where account_id = :account and category = 'confirm' and not deferred
+                        """)
+                .param("account", account.id()).query(Long.class).single();
+        var tasks = new LinkedHashMap<UUID, List<Task>>();
+        for (var r : rows) {
+            tasks.computeIfAbsent(r.materialId(), k -> new ArrayList<>())
+                    .add(new Task(r.category(), r.kind(), r.itemId(), r.itemName(), r.count()));
+        }
+        // 카드 요약은 보관함 목록과 같은 모양·순서(최근 저장순)다.
+        var entries = materials.summaries(account, tasks.keySet()).stream()
+                .map(m -> new Entry(m, tasks.get(m.id()))).toList();
+        return new Result(badge, entries);
+    }
+}

@@ -99,7 +99,8 @@ class OrganizeMaterial {
         runs.record(job, STAGE, call(prepared, extraction), startedAt, "ok", null);
         // 분석 B: 보완이 필요한 항목만 검색으로 보완한다. 한도·실패 시 A 결과를 그대로 쓴다.
         var supplemented = search.run(job, prepared, output);
-        var applied = applier.apply(job, owner, supplemented.output(), supplemented.searched());
+        var applied = applier.apply(job, owner, supplemented.output(), supplemented.searched(),
+                prepared.fingerprint());
         log.info("organize finished: {}", applied);
     }
 
