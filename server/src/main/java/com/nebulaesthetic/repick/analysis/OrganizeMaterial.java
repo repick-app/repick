@@ -16,7 +16,7 @@ import java.time.Instant;
 @Component
 class OrganizeMaterial {
 
-    static final String PROMPT_VERSION = "a-2026-11-05";
+    static final String PROMPT_VERSION = "a-2026-11-05b";
     static final String STAGE = "A";
     private static final Logger log = LoggerFactory.getLogger(OrganizeMaterial.class);
 
@@ -104,8 +104,7 @@ class OrganizeMaterial {
         runs.record(job, STAGE, call(prepared, extraction), startedAt, "ok", null);
         // 분석 B: 보완이 필요한 항목만 검색으로 보완한다. 한도·실패 시 A 결과를 그대로 쓴다.
         var supplemented = search.run(job, prepared, output);
-        var applied = applier.apply(job, owner, supplemented.output(), supplemented.searched(),
-                prepared.fingerprint());
+        var applied = applier.apply(job, owner, supplemented.output(), supplemented.searched(), prepared);
         if (applied != ResultApplier.Outcome.APPLIED) {
             log.info("organize finished: {}", applied);
             return;

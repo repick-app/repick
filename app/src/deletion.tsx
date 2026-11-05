@@ -31,6 +31,9 @@ function lines(preview: DeletePreview, total: number): Line[] {
         },
       ]
     : [];
+  const clue = preview.impacts.filter((i) => i.kind === 'supplement_clue');
+  const photo = preview.impacts.filter((i) => i.kind === 'supplement_photo');
+  const supplementBody = '원래 자료와 보완 사진은 각각 남은 쪽 그대로예요.';
   const unsent: Line[] = preview.unsent
     ? [
         {
@@ -47,6 +50,8 @@ function lines(preview: DeletePreview, total: number): Line[] {
         : []),
       ...(last.length ? [{ title: `마지막 자료가 되는 대상 ${last.length}개`, body: lastBody }] : []),
       ...bundleLine,
+      ...(clue.length ? [{ title: `보완 단서에서 빠지는 항목 ${clue.length}개`, body: supplementBody }] : []),
+      ...(photo.length ? [{ title: `별도 자료로 남는 보완 사진 ${photo.length}장`, body: supplementBody }] : []),
       ...unsent,
     ];
   }
@@ -57,6 +62,14 @@ function lines(preview: DeletePreview, total: number): Line[] {
     })),
     ...last.map((i) => ({ title: `${named(i.name)}의 마지막 자료예요`, body: lastBody })),
     ...bundleLine,
+    ...clue.map((i) => ({
+      title: `${named(i.name)} 항목의 보완 단서예요`,
+      body: '이 사진만 지워지고 원래 자료와 지금 알아낸 내용은 그대로예요. 다음 분석부터 이 사진은 쓰지 않아요.',
+    })),
+    ...photo.map((i) => ({
+      title: i.name ? `보완 사진 ‘${i.name}’은 남아요` : '보완 사진은 남아요',
+      body: '이 자료의 항목을 알아보는 데 쓴 사진은 별도 자료로 보관함에 남아요.',
+    })),
     ...unsent,
   ];
 }

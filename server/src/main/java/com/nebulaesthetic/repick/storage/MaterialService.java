@@ -59,7 +59,7 @@ public class MaterialService {
     public record NewMaterial(UUID id, String kind, String inputPath, Instant savedAt,
                               String text, String url, String memo, byte[] file, byte[] preview,
                               Instant capturedAt, Double captureLat, Double captureLng, Boolean locationEnabled,
-                              String sharedUrl, String sharedText) {
+                              String sharedUrl, String sharedText, UUID supplementForItemId) {
     }
 
     /** `title`은 정리된 설명형 제목이다(정리 전에는 없다). processing: processing / problem / done / waiting_budget */
@@ -67,11 +67,21 @@ public class MaterialService {
                           String processing) {
     }
 
+    /**
+     * hasLocation: 촬영 위치가 있어 위치 사용을 켤 수 있다. enrichItemId: 가장 최근 작업이 단서 보완이면 그 항목
+     * (processing·problem·done이 그 항목의 보완 상태다). supplementFor: 보완 사진이면 원래 자료·항목.
+     * supplements: 이 자료의 항목을 보완한 사진.
+     */
     public record Detail(UUID id, String kind, String inputPath, Instant savedAt, String text, String url,
                          String memo, String contentType, boolean hasThumbnail, Instant capturedAt,
-                         boolean locationEnabled, String processing, Problem problem,
-                         AnalysisReader.Organization organization, LinkContent link, String sharedUrl,
-                         String sharedText) {
+                         boolean locationEnabled, boolean hasLocation, String processing, Problem problem,
+                         UUID enrichItemId, AnalysisReader.Organization organization, LinkContent link,
+                         String sharedUrl, String sharedText, SupplementRef supplementFor,
+                         List<SupplementRef> supplements) {
+    }
+
+    /** 보완 사진과 원래 항목의 짝. materialId·title은 상대 자료와 그 설명형 제목(정리 전이면 null), itemName은 항목의 지금 이름. */
+    public record SupplementRef(UUID materialId, UUID itemId, String itemName, String title) {
     }
 
     /** 확보한 외부 내용. 확보를 시도하기 전이면 자료 상세에 없다(null). error: timeout·access_denied·too_large·unsupported_format */
@@ -84,8 +94,9 @@ public class MaterialService {
 
     private record DetailRow(UUID id, String kind, String inputPath, Instant savedAt, String text, String url,
                              String memo, String contentType, boolean hasThumbnail, Instant capturedAt,
-                             boolean locationEnabled, String linkFetchStatus, String linkFetchError, String linkTitle,
-                             String sharedUrl, String sharedText) {
+                             boolean locationEnabled, boolean hasLocation, String linkFetchStatus,
+                             String linkFetchError, String linkTitle, String sharedUrl, String sharedText,
+                             UUID supplementForItemId) {
     }
 
     /** 원본·썸네일 내려받기 */
@@ -135,14 +146,21 @@ public class MaterialService {
                             || originals.usableBytes() - size < minFreeDisk.toBytes()) {
                         throw new ApiException(HttpStatus.INSUFFICIENT_STORAGE, "server_storage_full");
                     }
+                    // 보완 사진: 원래 항목이 그 사이 지워졌으면 참조 없이 일반 자료로만 저장한다.
+                    var supplementOf = in.supplementForItemId() == null ? Optional.<UUID>empty() : db.sql("""
+                                    select material_id from items where account_id = :account and id = :item
+                                    """)
+                            .param("account", account.id()).param("item", in.supplementForItemId())
+                            .query(UUID.class).optional();
                     db.sql("""
                                     insert into materials (id, account_id, kind, input_path, original_key, content_type,
                                                            byte_size, thumbnail_key, text_body, url, memo, saved_at,
                                                            captured_at, capture_lat, capture_lng, location_enabled,
-                                                           shared_url, shared_text, server_saved_at)
+                                                           shared_url, shared_text, server_saved_at,
+                                                           supplement_for_item_id)
                                     values (:id, :account, :kind, :inputPath, :key, :contentType, :size, :thumbKey,
                                             :text, :url, :memo, :savedAt, :capturedAt, :lat, :lng, :locationEnabled,
-                                            :sharedUrl, :sharedText, :now)
+                                            :sharedUrl, :sharedText, :now, :supplementFor)
                                     """)
                             .param("id", in.id()).param("account", account.id()).param("kind", in.kind())
                             .param("inputPath", in.inputPath()).param("key", key)
@@ -154,9 +172,12 @@ public class MaterialService {
                             .param("locationEnabled", Boolean.TRUE.equals(in.locationEnabled()))
                             .param("sharedUrl", in.sharedUrl()).param("sharedText", in.sharedText())
                             .param("now", Timestamp.from(clock.instant()))
+                            .param("supplementFor", supplementOf.isPresent() ? in.supplementForItemId() : null)
                             .update();
-                    // 자료 기록과 같은 트랜잭션에서 정리 작업을 등록한다.
+                    // 자료 기록과 같은 트랜잭션에서 정리 작업을 등록한다. 보완 사진이면 원래 항목도 다시 알아본다.
                     jobs.enqueueOrganize(account.id(), in.id());
+                    supplementOf.ifPresent(material -> jobs.enqueueEnrich(account.id(), material,
+                            in.supplementForItemId()));
                     return true;
                 }));
             } catch (DuplicateKeyException e) {
@@ -185,8 +206,9 @@ public class MaterialService {
         }
         var hasCaptureInfo = in.capturedAt() != null || in.captureLat() != null || in.captureLng() != null
                 || in.locationEnabled() != null;
-        // 촬영 시각·위치와 ‘함께 받은 링크’는 사진에만 있다.
-        if (!"image".equals(in.kind()) && (hasCaptureInfo || in.sharedUrl() != null || in.sharedText() != null)) {
+        // 촬영 시각·위치, ‘함께 받은 링크’, 보완할 항목은 사진에만 있다.
+        if (!"image".equals(in.kind()) && (hasCaptureInfo || in.sharedUrl() != null || in.sharedText() != null
+                || in.supplementForItemId() != null)) {
             throw invalid;
         }
         if (Boolean.TRUE.equals(in.locationEnabled()) && (in.captureLat() == null || in.captureLng() == null)) {
@@ -262,7 +284,9 @@ public class MaterialService {
         var row = db.sql("""
                         select id, kind, input_path, saved_at, text_body as text, url, memo, content_type,
                                thumbnail_key is not null as has_thumbnail, captured_at, location_enabled,
-                               link_fetch_status, link_fetch_error, link_title, shared_url, shared_text
+                               capture_lat is not null and capture_lng is not null as has_location,
+                               link_fetch_status, link_fetch_error, link_title, shared_url, shared_text,
+                               supplement_for_item_id
                         from materials where account_id = :account and id = :id
                         """)
                 .param("account", account.id()).param("id", id)
@@ -271,12 +295,44 @@ public class MaterialService {
         var processing = analysis.processing(id);
         var problem = processing.state().equals("problem")
                 ? new Problem(processing.errorStage(), processing.errorClass()) : null;
+        var supplementFor = row.supplementForItemId() == null ? null
+                : supplements("i.material_id", "i.id = :ref", account, row.supplementForItemId()).stream()
+                .findFirst().orElse(null);
         return new Detail(row.id(), row.kind(), row.inputPath(), row.savedAt(), row.text(), row.url(), row.memo(),
-                row.contentType(), row.hasThumbnail(), row.capturedAt(), row.locationEnabled(), processing.state(),
-                problem, analysis.organization(account.id(), id),
+                row.contentType(), row.hasThumbnail(), row.capturedAt(), row.locationEnabled(), row.hasLocation(),
+                processing.state(), problem, lastJob(id).map(LastJob::itemId).orElse(null),
+                analysis.organization(account.id(), id),
                 row.linkFetchStatus() == null ? null
                         : new LinkContent(row.linkFetchStatus(), row.linkFetchError(), row.linkTitle()),
-                row.sharedUrl(), row.sharedText());
+                row.sharedUrl(), row.sharedText(), supplementFor,
+                supplements("s.id", "i.material_id = :ref", account, id));
+    }
+
+    /** 보완 사진과 원래 항목의 짝들. `other`는 상대 자료 ID 열이다(제목을 그 자료에서 읽는다). */
+    private List<SupplementRef> supplements(String other, String where, CurrentAccount account, UUID ref) {
+        return db.sql("""
+                        select %1$s as material_id, i.id as item_id,
+                               (select value_text from info_values where item_id = i.id and field = 'target_name'
+                                  and state = 'current' limit 1) as item_name,
+                               (select value_text from info_values where material_id = %1$s and item_id is null
+                                  and field = 'descriptive_title' and state = 'current' limit 1) as title
+                        from materials s join items i on i.id = s.supplement_for_item_id
+                        where i.account_id = :account and %2$s
+                        order by s.server_saved_at, s.id
+                        """.formatted(other, where))
+                .param("account", account.id()).param("ref", ref).query(SupplementRef.class).list();
+    }
+
+    /** 가장 최근 작업. itemId는 단서 보완 작업일 때만 있다. */
+    private record LastJob(String kind, UUID itemId) {
+    }
+
+    private Optional<LastJob> lastJob(UUID materialId) {
+        return db.sql("""
+                        select kind, item_id from jobs where material_id = :id and kind <> 'delete_account_data'
+                        order by id desc limit 1
+                        """)
+                .param("id", materialId).query(LastJob.class).optional();
     }
 
     /** ‘다시 시도’: 정리 작업을 새로 등록한다. 이전 적용 결과는 새 결과가 적용될 때까지 그대로 보인다. */
@@ -304,12 +360,76 @@ public class MaterialService {
                             where id = :id and link_fetch_status = 'failed'
                             """)
                     .param("id", id).update();
+            // 단서 보완이 마지막 작업이면 ‘다시 시도’는 그 항목만 다시 알아본다.
+            var enrich = lastJob(id).filter(j -> j.itemId() != null);
             if (reanalyze) jobs.enqueueReanalyze(account.id(), id);
+            else if (enrich.isPresent()) jobs.enqueueEnrich(account.id(), id, enrich.get().itemId());
             else jobs.enqueueOrganize(account.id(), id);
         });
     }
 
     static final int MAX_MEMO = 2000;
+    static final int MAX_CLUE = 500;
+
+    /**
+     * ‘아는 내용 적기’: 항목에 사용자 단서를 붙이고 그 항목만 다시 알아본다. 적은 이름은 단서일 뿐 곧바로 대상명이 되지 않는다.
+     * 정리 중이어도 받는다(작업은 차례로 돈다).
+     */
+    public void addClue(CurrentAccount account, UUID materialId, UUID itemId, String text) {
+        var value = text == null ? "" : text.strip();
+        if (value.isEmpty() || value.length() > MAX_CLUE) throw new ApiException(HttpStatus.BAD_REQUEST, "clue_invalid");
+        tx.executeWithoutResult(status -> {
+            // 결과 적용과 같은 자료 행을 잠가, 적용 중인 결과가 이 단서를 덮지 않게 한다.
+            db.sql("select id from materials where account_id = :account and id = :id for update")
+                    .param("account", account.id()).param("id", materialId).query(UUID.class).optional()
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "material_not_found"));
+            var updated = db.sql("""
+                            update items set clues = clues || jsonb_build_array(jsonb_build_object(
+                                'text', cast(:text as text), 'location', '', 'basis', 'user'))
+                            where account_id = :account and material_id = :material and id = :item
+                            """)
+                    .param("text", value).param("account", account.id()).param("material", materialId)
+                    .param("item", itemId).update();
+            if (updated == 0) throw new ApiException(HttpStatus.NOT_FOUND, "item_not_found");
+            jobs.enqueueEnrich(account.id(), materialId, itemId);
+        });
+    }
+
+    private record LocationRow(String kind, boolean hasLocation) {
+    }
+
+    /**
+     * 사진별 위치 사용. 켜면 다음 분석부터 위치를 쓴다(‘위치 포함해 다시 분석’은 앱이 따로 요청한다).
+     * 끄면 지금 값은 그대로 두고(‘위치 근거’ 배지로 남는다) 아직 적용 전인 위치 근거 제안을 거둔다.
+     * reanalyze면 위치 없이 다시 분석한다. 위치를 쓴 작업이 진행 중이면 그 결과는 적용되지 않고 같은 작업이 위치 없이
+     * 다시 등록된다.
+     */
+    public Detail setLocation(CurrentAccount account, UUID id, boolean enabled, boolean reanalyze) {
+        tx.executeWithoutResult(status -> {
+            var row = db.sql("""
+                            select kind, capture_lat is not null and capture_lng is not null as has_location
+                            from materials where account_id = :account and id = :id for update
+                            """)
+                    .param("account", account.id()).param("id", id).query(LocationRow.class).optional()
+                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "material_not_found"));
+            if (!row.kind().equals("image") || (enabled && !row.hasLocation())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
+            }
+            db.sql("update materials set location_enabled = :enabled where id = :id")
+                    .param("enabled", enabled).param("id", id).update();
+            if (enabled) return;
+            db.sql("""
+                            update info_values set state = 'superseded'
+                            where material_id = :id and location_based and state = 'proposed'
+                            """)
+                    .param("id", id).update();
+            // 진행 중인 것이 자료 전체 정리면 그 작업이 위치 없이 다시 등록된다. 단서 보완(한 항목)만 진행 중이면 전체를 따로 등록한다.
+            var wholeRunning = analysis.processing(id).state().equals("processing")
+                    && lastJob(id).map(j -> j.itemId() == null).orElse(false);
+            if (reanalyze && !wholeRunning) jobs.enqueueReanalyze(account.id(), id);
+        });
+        return get(account, id);
+    }
 
     /**
      * 자료 메모(자료 자체에 붙인다. 대상 메모와 다르다). 정리 중·정리 대기에도 고칠 수 있고, 비우면 지운다.

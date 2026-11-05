@@ -27,8 +27,8 @@ import java.util.stream.Collectors;
 class SearchSupplement {
 
     static final String B1_PROMPT_VERSION = "b1-2026-11-04";
-    static final String B2_PROMPT_VERSION = "b2-2026-11-04";
-    static final String B2_SCHEMA_VERSION = "b2-v1-2026-11-04";
+    static final String B2_PROMPT_VERSION = "b2-2026-11-05";
+    static final String B2_SCHEMA_VERSION = "b2-v1-2026-11-05";
     // 모델에 보내는 정리 결과는 스키마와 같은 snake_case로 쓰고, 비어 있는 evidence_refs는 빼고 보낸다.
     private static final ObjectMapper JSON = new ObjectMapper()
             .setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE)

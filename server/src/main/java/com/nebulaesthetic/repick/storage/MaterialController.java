@@ -55,10 +55,12 @@ class MaterialController {
                         @RequestParam(required = false) String captureLng,
                         @RequestParam(required = false) String locationEnabled,
                         @RequestParam(required = false) String sharedUrl,
-                        @RequestParam(required = false) String sharedText) throws IOException {
+                        @RequestParam(required = false) String sharedText,
+                        @RequestParam(required = false) String supplementForItemId) throws IOException {
         materials.upload(account, new MaterialService.NewMaterial(id, kind, inputPath, parse(savedAt), text, url,
                 blankToNull(memo), bytes(file), bytes(preview), parse(capturedAt), number(captureLat),
-                number(captureLng), flag(locationEnabled), blankToNull(sharedUrl), blankToNull(sharedText)));
+                number(captureLng), flag(locationEnabled), blankToNull(sharedUrl), blankToNull(sharedText),
+                uuid(supplementForItemId)));
         return new UploadResult(id, "server_saved");
     }
 
@@ -72,6 +74,26 @@ class MaterialController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     void reanalyze(CurrentAccount account, @PathVariable UUID id) {
         materials.reanalyze(account, id);
+    }
+
+    record Clue(String text) {
+    }
+
+    /** ‘아는 내용 적기’: 항목에 사용자 단서를 붙이고 그 항목만 다시 알아본다. */
+    @PostMapping("/api/materials/{id}/items/{itemId}/clues")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void addClue(CurrentAccount account, @PathVariable UUID id, @PathVariable UUID itemId, @RequestBody Clue body) {
+        materials.addClue(account, id, itemId, body == null ? null : body.text());
+    }
+
+    record Location(Boolean enabled, Boolean reanalyze) {
+    }
+
+    /** 사진별 위치 사용 켜기·끄기(끌 때 reanalyze면 위치 없이 다시 분석). 바뀐 자료 상세를 돌려준다. */
+    @PutMapping("/api/materials/{id}/location")
+    MaterialService.Detail location(CurrentAccount account, @PathVariable UUID id, @RequestBody Location body) {
+        if (body == null || body.enabled() == null) throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
+        return materials.setLocation(account, id, body.enabled(), Boolean.TRUE.equals(body.reanalyze()));
     }
 
     record Memo(String memo) {
@@ -137,6 +159,14 @@ class MaterialController {
         if (value == null) return null;
         if (value.equals("true") || value.equals("false")) return Boolean.valueOf(value);
         throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
+    }
+
+    private static UUID uuid(String value) {
+        try {
+            return value == null || value.isBlank() ? null : UUID.fromString(value);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "material_invalid");
+        }
     }
 
     private static Double number(String value) {

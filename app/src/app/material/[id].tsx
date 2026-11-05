@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
-import type { BundleRef, Detail } from '../../core/store';
+import type { BundleRef, Detail, Organization } from '../../core/store';
 import { useDeleteMaterials } from '../../deletion';
+import { EnrichSheet, PhotoLocation, SupplementCards, enrichBand } from '../../enrich';
 import { WaitingBudgetBand } from '../../materials';
 import { LinkFailedBanner, OrganizationView, reviewSummaries } from '../../organization';
 import { colors } from '../../ui';
@@ -131,6 +132,8 @@ export default function MaterialDetail() {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [reload, setReload] = useState(0);
   const [retryFailed, setRetryFailed] = useState(false);
+  // 단서 더하기 시트를 연 항목
+  const [enriching, setEnriching] = useState<Organization['items'][number] | null>(null);
   // 처리 중인 제안 응답의 범위와 실패 여부
   const [decision, setDecision] = useState<{ itemId: string | null; failed: boolean } | null>(null);
 
@@ -171,9 +174,11 @@ export default function MaterialDetail() {
     const items = detail && detail.source !== 'unavailable' ? (detail.snapshot.organization?.items ?? []) : [];
     const keyOf = () => items.map((i) => store.linkState(i.id)?.state ?? '').join();
     let last = keyOf();
+    // 보내는 중인 보완 사진이 있으면 보내기가 끝났을 때(store 변경) 다시 읽어 ‘알아보는 중’으로 바꾼다.
+    const sendingSupplement = detail?.source === 'server' && (detail.pendingSupplements?.length ?? 0) > 0;
     return store.subscribe(() => {
       const key = keyOf();
-      if (key === last) return;
+      if (key === last && !sendingSupplement) return;
       last = key;
       setReload((n) => n + 1);
     });
@@ -238,6 +243,10 @@ export default function MaterialDetail() {
   const openLink = (item: string, target?: string) =>
     router.push({ pathname: '/link/[item]', params: { item, ...(target ? { target } : {}) } });
   const saveMemo = (memo: string) => store.saveMaterialMemo(id, memo).then(() => setReload((n) => n + 1));
+  const band =
+    detail?.source === 'server'
+      ? enrichBand(detail, { onRetry: () => void retry(), onEnrich: setEnriching, retryFailed })
+      : null;
   const review = detail && detail.source !== 'unavailable' && detail.snapshot.organization
     ? reviewSummaries(detail.snapshot.organization)
     : [];
@@ -330,7 +339,8 @@ export default function MaterialDetail() {
                     onCancel={() => store.cancelLink(i.id)}
                   />
                 ))}
-            {detail.problem && (
+            {band}
+            {detail.problem && !band && (
               <View style={styles.problem} accessibilityLiveRegion="polite">
                 <Text style={styles.problemText}>
                   정리하지 못했어요 · {STAGE[detail.problem.stage] ?? detail.problem.stage} 단계
@@ -342,11 +352,14 @@ export default function MaterialDetail() {
                 {retryFailed && <Text style={styles.problemHint}>다시 시도하지 못했어요. 연결을 확인해 주세요.</Text>}
               </View>
             )}
-            {detail.processing === 'processing' && <Text style={styles.notice}>저장됨 · 정리 중</Text>}
+            {detail.processing === 'processing' && !band && <Text style={styles.notice}>저장됨 · 정리 중</Text>}
             {detail.image && (
               <Image source={detail.image} style={styles.image} resizeMode="contain" accessibilityLabel="저장한 사진" />
             )}
             {detail.processing === 'waiting_budget' && <WaitingBudgetBand />}
+            {editable && detail.snapshot.kind === 'image' && detail.hasLocation && (
+              <PhotoLocation id={id} enabled={!!detail.locationEnabled} onChanged={() => setReload((n) => n + 1)} />
+            )}
             {detail.snapshot.organization && (
               <OrganizationView
                 organization={detail.snapshot.organization}
@@ -358,6 +371,7 @@ export default function MaterialDetail() {
                 }
                 onDecide={editable ? decide : undefined}
                 onLink={editable ? openLink : undefined}
+                onEnrich={editable ? setEnriching : undefined}
                 linkWork={editable ? store.linkState : undefined}
               />
             )}
@@ -381,6 +395,7 @@ export default function MaterialDetail() {
                 </Pressable>
               </View>
             )}
+            {editable && <SupplementCards detail={detail} />}
             {(detail.snapshot.organization || !editable) && (editable || detail.snapshot.memo) && (
               <MemoSection memo={detail.snapshot.memo} onSave={editable ? saveMemo : undefined} />
             )}
@@ -412,6 +427,7 @@ export default function MaterialDetail() {
         )}
       </ScrollView>
       {deletion.element}
+      <EnrichSheet materialId={id} item={enriching} onClose={() => setEnriching(null)} onAdded={() => setReload((n) => n + 1)} />
     </SafeAreaView>
   );
 }

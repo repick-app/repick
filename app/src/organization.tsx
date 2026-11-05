@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { LinkWork, Organization, Proposal } from './core/store';
+import { enrichable } from './enrich';
 import { colors } from './ui';
 
 type Value = NonNullable<Organization['descriptiveTitle']>;
@@ -87,7 +88,12 @@ const SEARCH: Record<NonNullable<Item['searchOutcome']>, string> = {
 };
 
 function Basis({ value }: { value: Value }) {
-  return <Text style={value.basis === 'user' ? styles.mine : styles.basis}>{BASIS[value.basis]}</Text>;
+  return (
+    <>
+      <Text style={value.basis === 'user' ? styles.mine : styles.basis}>{BASIS[value.basis]}</Text>
+      {value.locationBased && <Text style={styles.location}>위치 근거</Text>}
+    </>
+  );
 }
 
 /** 검색 근거 값의 근거 링크 */
@@ -312,12 +318,15 @@ export function OrganizationView({
   onEdit,
   onDecide,
   onLink,
+  onEnrich,
   linkWork,
   pending,
 }: {
   organization: Organization;
   onEdit?: (itemId: string | null) => void;
   onLink?: (itemId: string) => void;
+  /** 아직 알아보지 못한 항목의 ‘단서 더하기’ */
+  onEnrich?: (item: Item) => void;
   /** 항목별 반영 중·반영 실패인 연결 결정. 기존 연결 옆에 그 상태를 붙인다. */
   linkWork?: (itemId: string) => LinkWork | undefined;
   onDecide?: Decide;
@@ -378,6 +387,11 @@ export function OrganizationView({
           {item.searchOutcome && <Text style={styles.search}>{SEARCH[item.searchOutcome]}</Text>}
           <EvidenceLinks value={item.name} />
           {item.reason ? <Text style={styles.reason}>{item.reason}</Text> : null}
+          {item.clues.some((c) => c.basis === 'user') && (
+            <Text style={styles.reason}>
+              내가 더한 단서 · {item.clues.filter((c) => c.basis === 'user').map((c) => c.text).join(', ')}
+            </Text>
+          )}
           {[...item.classifications, ...item.attributes].map((v) => (
             <View key={`${v.key}:${v.value}`}>
               <View style={styles.row}>
@@ -399,6 +413,9 @@ export function OrganizationView({
             onDecide={onDecide}
             pending={pending}
           />
+          {onEnrich && enrichable(item) && (
+            <EditLink label="단서 더하기" onPress={() => onEnrich(item)} />
+          )}
           {onEdit && <EditLink label="항목 정보 수정" onPress={() => onEdit(item.id)} />}
         </View>
       ))}
@@ -435,6 +452,16 @@ const styles = StyleSheet.create({
   reason: { fontSize: 13, color: colors.muted },
   value: { fontSize: 14, color: colors.text, flexShrink: 1 },
   basis: { fontSize: 11, color: colors.muted },
+  location: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.text,
+    backgroundColor: colors.neutral,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    overflow: 'hidden',
+  },
   search: { fontSize: 12, fontWeight: '600', color: colors.primary },
   links: { gap: 2 },
   mine: {

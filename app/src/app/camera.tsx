@@ -1,15 +1,19 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
 import { type PickedPhoto, pickPhotos, toNewMaterial, toPicked } from '../photos';
 import { DeviceFullSheet, type Failure, RetryBar, failureOf } from '../saving';
 import { colors } from '../ui';
 
-/** 앱 내 카메라 → 미리보기 ‘다시 찍기 / 저장’. 찍기 전에 닫으면 자료가 생기지 않는다. */
+/**
+ * 앱 내 카메라 → 미리보기 ‘다시 찍기 / 저장’. 찍기 전에 닫으면 자료가 생기지 않는다.
+ * supplementFor(항목 ID)가 있으면 단서 보완 사진이다(Figma S2): 별도 자료로 저장하고 원래 자료 상세로 돌아간다.
+ */
 export default function Camera() {
+  const { supplementFor, label } = useLocalSearchParams<{ supplementFor?: string; label?: string }>();
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
@@ -34,7 +38,7 @@ export default function Camera() {
     setBusy(true);
     setFailure(null);
     try {
-      await store.save(toNewMaterial(photo, 'camera', useLocation));
+      await store.save(toNewMaterial(photo, 'camera', useLocation, supplementFor));
       router.back();
     } catch (e) {
       setFailure(failureOf(e));
@@ -64,7 +68,7 @@ export default function Camera() {
           <Pressable
             style={styles.secondary}
             onPress={async () => {
-              if (await pickPhotos()) router.replace('/save-photos');
+              if (await pickPhotos()) router.replace({ pathname: '/save-photos', params: { supplementFor, label } });
             }}
             accessibilityRole="button"
           >
@@ -93,14 +97,23 @@ export default function Camera() {
   if (photo) {
     return (
       <SafeAreaView style={styles.dark}>
+        <Text style={styles.heading}>{supplementFor ? '보완 사진 확인' : '방금 찍은 사진'}</Text>
+        {supplementFor && <Text style={styles.chip}>‘{label}’ 보완용</Text>}
         <Image source={{ uri: photo.uri }} style={styles.preview} resizeMode="contain" accessibilityLabel="찍은 사진" />
         <View style={styles.bottom}>
+          <Text style={styles.note}>
+            {supplementFor
+              ? '아직 저장 전이에요. 저장하면 보관함에 새 자료로 남고, 지정한 항목을 바로 다시 알아봐요.'
+              : '아직 저장 전이에요. 저장하면 보관함에 남고, 무엇인지 정리는 이어서 해요.'}
+          </Text>
           {photo.location && (
-            <Pressable onPress={() => setUseLocation((v) => !v)} accessibilityRole="switch" accessibilityState={{ checked: useLocation }}>
-              <Text style={styles.light}>
-                {useLocation ? '☑' : '☐'} 이 사진의 촬영 위치를 단서로 쓰기
-              </Text>
-            </Pressable>
+            <View style={styles.locationRow}>
+              <View style={styles.grow}>
+                <Text style={styles.locationTitle}>이 사진의 촬영 위치를 단서로 쓰기</Text>
+                <Text style={styles.locationBody}>이 사진에만 적용돼요 · 나중에 자료 상세에서도 켤 수 있어요</Text>
+              </View>
+              <Switch value={useLocation} onValueChange={setUseLocation} accessibilityLabel="이 사진의 촬영 위치를 단서로 쓰기" />
+            </View>
           )}
           {failure === 'retry' ? (
             <RetryBar onRetry={save} onCancel={() => router.back()} />
@@ -115,7 +128,7 @@ export default function Camera() {
                 onPress={save}
                 accessibilityRole="button"
               >
-                <Text style={styles.primaryText}>저장</Text>
+                <Text style={styles.primaryText}>{supplementFor ? '저장하고 알아보기' : '저장'}</Text>
               </Pressable>
             </View>
           )}
@@ -157,8 +170,25 @@ const styles = StyleSheet.create({
   preview: { flex: 1 },
   bottom: { padding: 16, gap: 12 },
   row: { flexDirection: 'row', gap: 10 },
-  grow: { flex: 1 },
+  grow: { flex: 1, gap: 2 },
   light: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  heading: { color: '#fff', fontSize: 17, fontWeight: '700', padding: 16 },
+  chip: {
+    alignSelf: 'flex-start',
+    marginHorizontal: 16,
+    marginBottom: 8,
+    fontSize: 12,
+    color: colors.primary,
+    backgroundColor: colors.primarySoft,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    overflow: 'hidden',
+  },
+  note: { color: '#fff', fontSize: 12, lineHeight: 17 },
+  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 14, padding: 12 },
+  locationTitle: { fontSize: 15, fontWeight: '500', color: colors.text },
+  locationBody: { fontSize: 12, color: colors.muted },
   fallback: { flex: 1, justifyContent: 'center', padding: 24, gap: 12 },
   title: { fontSize: 20, fontWeight: '700', color: colors.text },
   muted: { fontSize: 15, color: colors.muted, marginBottom: 8 },

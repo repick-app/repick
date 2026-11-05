@@ -33,7 +33,8 @@ public class JobQueue {
         this.props = props;
     }
 
-    record Job(long id, UUID accountId, String kind, UUID materialId, int attempts) {
+    /** itemId: enrich_item 작업이 다시 알아볼 항목(다른 작업은 null) */
+    record Job(long id, UUID accountId, String kind, UUID materialId, UUID itemId, int attempts) {
     }
 
     /** 자료 정리 작업을 등록한다. 호출한 쪽의 트랜잭션(업로드)에 함께 묶인다. */
@@ -48,17 +49,35 @@ public class JobQueue {
         enqueue(accountId, materialId, "reanalyze_material");
     }
 
+    /**
+     * 단서 보완: 자료의 한 항목만 다시 알아본다(사용자 단서·보완 사진이 입력에 들어간다).
+     * 자료 처리 상태에 그대로 보이고, 실패하면 ‘다시 시도’가 같은 항목을 다시 등록한다.
+     */
+    public void enqueueEnrich(UUID accountId, UUID materialId, UUID itemId) {
+        enqueue(accountId, materialId, itemId, "enrich_item");
+    }
+
+    /** 같은 작업을 새로 등록한다(위치가 꺼져 버린 결과를 ‘위치 없이 다시 확인’). */
+    void requeue(Job job) {
+        enqueue(job.accountId(), job.materialId(), job.itemId(), job.kind());
+    }
+
     private void enqueue(UUID accountId, UUID materialId, String kind) {
+        enqueue(accountId, materialId, null, kind);
+    }
+
+    private void enqueue(UUID accountId, UUID materialId, UUID itemId, String kind) {
         var now = Timestamp.from(clock.instant());
         var jobId = db.sql("""
-                        insert into jobs (account_id, kind, material_id, run_after, created_at)
-                        values (:account, :kind, :material, :now, :now)
+                        insert into jobs (account_id, kind, material_id, item_id, run_after, created_at)
+                        values (:account, :kind, :material, :item, :now, :now)
                         returning id
                         """)
-                .param("account", accountId).param("kind", kind).param("material", materialId).param("now", now)
+                .param("account", accountId).param("kind", kind).param("material", materialId).param("item", itemId)
+                .param("now", now)
                 .query(Long.class).single();
         // 요청 로그(requestId)와 작업 로그(jobId)를 이어 준다.
-        log.info("{} job queued: jobId={} materialId={}", kind, jobId, materialId);
+        log.info("{} job queued: jobId={} materialId={} itemId={}", kind, jobId, materialId, itemId);
     }
 
     /** 실행할 수 있는 작업 하나를 가져간다. 임대가 만료된 running 작업도 다시 가져갈 수 있다. */
@@ -73,7 +92,7 @@ public class JobQueue {
                                     order by run_after, id
                                     limit 1
                                     for update skip locked)
-                        returning id, account_id, kind, material_id, attempts
+                        returning id, account_id, kind, material_id, item_id, attempts
                         """)
                 .param("owner", owner).param("now", Timestamp.from(now))
                 .param("expires", Timestamp.from(now.plus(props.lease())))

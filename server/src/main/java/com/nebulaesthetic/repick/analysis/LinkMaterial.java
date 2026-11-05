@@ -123,7 +123,7 @@ class LinkMaterial {
     }
 
     /**
-     * 그 자료의 아직 연결·후보가 없는 항목(not_needed 제외)을 판단해 적용하고 작업을 끝낸다.
+     * 그 자료의 아직 연결·후보가 없는 항목(not_needed 제외)을 판단해 적용하고 작업을 끝낸다. 단서 보완 작업이면 그 항목만 본다.
      * 같은 근거로 해당 없음·해제한 대상은 후보에서 빠진다({@link LinkCandidates}).
      * 모델 호출 오류는 {@link ClaudeGateway.GatewayException}, 스키마 밖 응답은 {@link Invalid}로 알린다(아무것도 쓰지 않음).
      */
@@ -137,11 +137,12 @@ class LinkMaterial {
                         left join info_values u on u.item_id = i.id and u.field = 'identity_unit' and u.state = 'current'
                         left join info_values t on t.item_id = i.id and t.field = 'target_type' and t.state = 'current'
                         where i.material_id = :material and i.identification <> 'not_needed'
+                          and (cast(:item as uuid) is null or i.id = :item)
                           and not exists (select 1 from item_links l
                                           where l.item_id = i.id and l.status in ('linked', 'candidate'))
                         order by i.mention_no
                         """)
-                .param("material", job.materialId()).query(ItemRow.class).list();
+                .param("material", job.materialId()).param("item", job.itemId()).query(ItemRow.class).list();
         var decisions = new ArrayList<Decision>();
         for (var item : items) {
             // 항목마다 모델을 부르므로 임대를 늘려 둔다. 이미 잃었으면 다른 작업자가 이어받았다.
@@ -154,7 +155,7 @@ class LinkMaterial {
                     decide(item, judged), judged));
         }
         var rechecks = new ArrayList<Recheck>();
-        for (var linked : linkedWithNewEvidence(job.materialId())) {
+        for (var linked : linkedWithNewEvidence(job.materialId(), job.itemId())) {
             if (!queue.renewLease(job, owner)) return ResultApplier.Outcome.LOST_LEASE;
             var item = linked.item();
             // 견줄 다른 항목이 없는 대상(이 항목만 연결됨)은 다시 볼 것이 없다.
@@ -171,7 +172,7 @@ class LinkMaterial {
     /**
      * 연결된 항목 중 연결을 정하거나 확인한 뒤 입력 지문이 바뀐(새 근거) 것. 이미 확인 필요인 항목은 다시 보지 않는다.
      */
-    private List<LinkedRow> linkedWithNewEvidence(UUID materialId) {
+    private List<LinkedRow> linkedWithNewEvidence(UUID materialId, UUID itemId) {
         return db.sql("""
                         select i.id, i.identification, i.input_fingerprint as fingerprint,
                                coalesce(n.value_text, '') as name, coalesce(u.value_text, '') as unit,
@@ -184,9 +185,10 @@ class LinkMaterial {
                         left join info_values t on t.item_id = i.id and t.field = 'target_type' and t.state = 'current'
                         where i.material_id = :material and i.identification <> 'not_needed'
                           and l.input_fingerprint <> i.input_fingerprint
+                          and (cast(:item as uuid) is null or i.id = :item)
                         order by i.mention_no
                         """)
-                .param("material", materialId).query(LinkedRow.class).list();
+                .param("material", materialId).param("item", itemId).query(LinkedRow.class).list();
     }
 
     /** 정책 매핑 */

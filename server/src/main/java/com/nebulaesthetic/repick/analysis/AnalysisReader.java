@@ -24,11 +24,16 @@ public class AnalysisReader {
         this.db = db;
     }
 
-    /** 값과 근거 종류(original 원본에서 읽음 / inferred AI 추정 / searched 검색 근거 / user). 검색 근거면 링크가 있다. */
-    public record Value(String key, String value, String basis, List<ClaudeGateway.EvidenceItem> evidence) {
+    /**
+     * 값과 근거 종류(original 원본에서 읽음 / inferred AI 추정 / searched 검색 근거 / user). 검색 근거면 링크가 있다.
+     * locationBased: 사진의 촬영 위치를 써서 낸 값(‘위치 근거’).
+     */
+    public record Value(String key, String value, String basis, List<ClaudeGateway.EvidenceItem> evidence,
+                        boolean locationBased) {
     }
 
-    public record Clue(String text, String location) {
+    /** basis: original(자료에서 읽음) / user(단서 더하기로 사용자가 적음) */
+    public record Clue(String text, String location, String basis) {
     }
 
     /** searchOutcome: 분석 B를 거쳤으면 search_no_candidates / search_failed / search_ambiguous / search_resolved */
@@ -66,7 +71,7 @@ public class AnalysisReader {
     }
 
     private record Row(UUID id, UUID itemId, String field, String key, String valueText, String basis, String state,
-                       String evidence) {
+                       String evidence, boolean locationBased) {
     }
 
     private record ItemRow(UUID id, int mentionNo, String clues, String identification, String supplementNeeded,
@@ -88,7 +93,8 @@ public class AnalysisReader {
     /** 적용된 정리 내용이 없으면 null이다. */
     public Organization organization(UUID accountId, UUID materialId) {
         var rows = db.sql("""
-                        select id, item_id, field, key, value_text, basis, state, evidence::text as evidence
+                        select id, item_id, field, key, value_text, basis, state, evidence::text as evidence,
+                               location_based
                         from info_values
                         where account_id = :account and material_id = :material
                           and state in ('current', 'proposed', 'conflict')
@@ -182,7 +188,7 @@ public class AnalysisReader {
     }
 
     private static Value value(Row r) {
-        return new Value(r.key(), r.valueText(), r.basis(), evidence(r));
+        return new Value(r.key(), r.valueText(), r.basis(), evidence(r), r.locationBased());
     }
 
     private static List<ClaudeGateway.EvidenceItem> evidence(Row r) {
@@ -202,7 +208,8 @@ public class AnalysisReader {
         try {
             List<Map<String, String>> raw = JSON.readValue(json, new TypeReference<>() {
             });
-            return raw.stream().map(c -> new Clue(c.get("text"), c.get("location"))).toList();
+            return raw.stream().map(c -> new Clue(c.get("text"), c.get("location"),
+                    "user".equals(c.get("basis")) ? "user" : "original")).toList();
         } catch (Exception e) {
             return List.of();
         }
