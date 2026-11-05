@@ -30,11 +30,13 @@ class ResultApplier {
     private final JdbcClient db;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final ClassValues classValues;
 
-    ResultApplier(JdbcClient db, TransactionTemplate tx, Clock clock) {
+    ResultApplier(JdbcClient db, TransactionTemplate tx, Clock clock, ClassValues classValues) {
         this.db = db;
         this.tx = tx;
         this.clock = clock;
+        this.classValues = classValues;
     }
 
     private record Lock(String status, String leaseOwner) {
@@ -164,16 +166,18 @@ class ResultApplier {
             if (value == null || value.isBlank()) return;
             var norm = value.trim().toLowerCase(Locale.ROOT);
             if (!seen.add(itemId + "|" + field + "|" + key + "|" + norm)) return;
+            var classValue = field.equals("classification") ? classValues.resolve(job.accountId(), key, value) : null;
             db.sql("""
                             insert into info_values (id, account_id, material_id, item_id, field, key, value_text,
-                                                     value_norm, basis, state, job_id, created_at, evidence)
-                            values (:id, :account, :material, :item, :field, :key, :value, :norm, :basis, 'current',
-                                    :job, :now, cast(:evidence as jsonb))
+                                                     value_norm, class_value_id, basis, state, job_id, created_at,
+                                                     evidence)
+                            values (:id, :account, :material, :item, :field, :key, :value, :norm, :class, :basis,
+                                    'current', :job, :now, cast(:evidence as jsonb))
                             on conflict do nothing
                             """)
                     .param("id", UUID.randomUUID()).param("account", job.accountId())
                     .param("material", job.materialId()).param("item", itemId).param("field", field)
-                    .param("key", key).param("value", value.trim()).param("norm", norm).param("basis", basis)
+                    .param("key", key).param("value", value.trim()).param("norm", norm).param("class", classValue).param("basis", basis)
                     .param("job", job.id()).param("now", now)
                     .param("evidence", json(basis.equals("searched") ? cited : List.of())).update();
         }

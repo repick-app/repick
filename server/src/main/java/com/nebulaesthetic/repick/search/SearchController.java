@@ -2,6 +2,8 @@ package com.nebulaesthetic.repick.search;
 
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -11,9 +13,11 @@ import java.util.List;
 class SearchController {
 
     private final SearchService search;
+    private final NarrowService narrow;
 
-    SearchController(SearchService search) {
+    SearchController(SearchService search, NarrowService narrow) {
         this.search = search;
+        this.narrow = narrow;
     }
 
     /** scope: 찾은 범위(필드). 결과가 없을 때 무엇을 찾아봤는지 보여 준다. */
@@ -32,5 +36,17 @@ class SearchController {
     @GetMapping("/api/search/quick-terms")
     QuickTerms quickTerms(CurrentAccount account) {
         return new QuickTerms(search.quickTerms(account));
+    }
+
+    /** 좁혀 찾기 조건 후보 */
+    @GetMapping("/api/search/conditions")
+    NarrowService.Candidates conditions(CurrentAccount account) {
+        return narrow.candidates(account);
+    }
+
+    /** 좁혀 찾기(일반 검색어와 함께 쓸 수 있다) */
+    @PostMapping("/api/search/narrow")
+    NarrowService.Result narrow(CurrentAccount account, @RequestBody NarrowService.Query query) {
+        return narrow.narrow(account, query);
     }
 }
