@@ -17,9 +17,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -155,7 +157,7 @@ class ShareTest extends S1Test {
         shown.add((String) content.get("memo"));
         shown.addAll((List<String>) content.get("kinds"));
         for (var e : (List<Map<String, Object>>) content.get("entries")) {
-            shown.addAll(java.util.Arrays.asList((String) e.get("text"), (String) e.get("url"), (String) e.get("linkTitle")));
+            shown.addAll(Arrays.asList((String) e.get("text"), (String) e.get("url"), (String) e.get("linkTitle")));
             var lines = new ArrayList<Map<String, Object>>();
             if (e.get("source") != null) lines.add((Map<String, Object>) e.get("source"));
             if (e.get("ai") != null) lines.addAll((List<Map<String, Object>>) e.get("ai"));
@@ -165,7 +167,7 @@ class ShareTest extends S1Test {
                 for (var ev : (List<Map<String, Object>>) l.get("evidence")) shown.add((String) ev.get("url"));
             }
         }
-        shown.stream().filter(java.util.Objects::nonNull)
+        shown.stream().filter(Objects::nonNull)
                 .forEach(v -> assertThat(html).as("shows %s", v).contains(v.replace("&", "&amp;").replace("<", "&lt;")
                         .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")));
     }
@@ -395,6 +397,7 @@ class ShareTest extends S1Test {
         var account = db.sql("select account_id from targets where id = :id")
                 .param("id", UUID.fromString(target)).query(UUID.class).single();
 
+        // shortcut: 대상 삭제 HTTP 경로가 아직 없어 서비스를 직접 부른다. #58 병합 뒤 대상 삭제 API로 옮긴다.
         shares.endForTarget(account, UUID.fromString(target), ShareService.EndReason.TARGET_DELETED);
 
         assertThat(open((String) page.get("url")).getStatusCode().value()).isEqualTo(410);

@@ -449,8 +449,8 @@ function Done({ page, manage }: { page: SharePage; manage: () => void }) {
 
 /** 근거 링크(출처·AI 설명 줄 뒤) */
 function Evidence({ links }: { links: NonNullable<ShareEntry['source']>['evidence'] }) {
-  return links.map((ev) => (
-    <Text key={ev.url} style={styles.link} onPress={() => void Linking.openURL(ev.url)}>
+  return links.map((ev, i) => (
+    <Text key={`${i}-${ev.url}`} style={styles.link} onPress={() => void Linking.openURL(ev.url)}>
       {' '}근거: {ev.title ?? ev.url}
     </Text>
   ));
