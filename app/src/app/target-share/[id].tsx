@@ -41,21 +41,20 @@ const MAP_ACTION: Record<SharedMap['kind'], string> = {
   search_clue: '지도에서 검색',
 };
 
-/** 미리보기 아래 안내: 넣은 것과 넣지 않은 것(조사는 마지막 말에 맞춘다) */
+/** 미리보기 아래 안내: 넣은 것과 넣지 않은 것. 조사는 마지막 말에 맞춘다(받침이 있으면 을·은). */
 function includedCaption(ai: boolean, memo: boolean, map: boolean) {
-  const all: [string, boolean][] = [
-    ['AI 설명', ai],
-    ['내 메모', memo],
-    ['지도 정보', map],
+  const all = [
+    { name: 'AI 설명', on: ai, final: true },
+    { name: '내 메모', on: memo, final: false },
+    { name: '지도 정보', on: map, final: false },
   ];
-  const list = (on: boolean, [obj, top]: [string, string]) => {
-    const names = all.filter(([, v]) => v === on).map(([n]) => n);
-    if (names.length === 0) return '';
-    const consonant = names[names.length - 1] === 'AI 설명';
-    return `${names.join('·')}${consonant ? obj : top}`;
+  const list = (on: boolean, withFinal: string, without: string) => {
+    const picked = all.filter((o) => o.on === on);
+    if (picked.length === 0) return '';
+    return `${picked.map((o) => o.name).join('·')}${picked[picked.length - 1].final ? withFinal : without}`;
   };
-  const yes = list(true, ['을', '를']);
-  const no = list(false, ['은', '는']);
+  const yes = list(true, '을', '를');
+  const no = list(false, '은', '는');
   return [yes && `${yes} 넣었어요.`, no && `${no} 넣지 않았어요.`].filter(Boolean).join(' ');
 }
 
@@ -456,7 +455,7 @@ function Manage({ page, options, refresh }: { page: SharePage; options: ShareOpt
             <Text style={styles.warnTitle}>잘못된 지도 정보를 숨겼어요</Text>
           </View>
           <Text style={styles.warnBody}>
-            지도 정보를 고쳐서 받는 사람 화면에서 바로 숨겼어요. 사진과 다른 자료는 그대로 보여요.
+            잘못된 것으로 확인한 지도 정보를 받는 사람 화면에서 바로 숨겼어요. 사진과 다른 자료는 그대로 보여요.
           </Text>
           {/* 고친 지도 정보는 늘 ‘바뀐 내용’에도 잡혀 갱신 미리보기 버튼은 그 상자에 하나만 둔다. */}
           <Text style={styles.warnBody}>고친 지도 정보는 갱신해야 다시 보여요.</Text>

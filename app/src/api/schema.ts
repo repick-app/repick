@@ -1184,8 +1184,8 @@ export interface components {
             includeAi: boolean;
             /** @description 대상 직접 메모를 넣는다(기본 꺼짐) */
             includeMemo: boolean;
-            /** @description 대상의 지금 위치(장소명·주소·지도 링크/위치)를 넣는다(기본 꺼짐) */
-            includeMap: boolean;
+            /** @description 대상의 지금 위치(장소명·주소·지도 링크/위치)를 넣는다(기본 꺼짐, 없으면 꺼짐) */
+            includeMap?: boolean;
             /** @description 링크 만들기에서만 쓴다. 미리보기가 돌려준 지문 */
             fingerprint?: string;
         };

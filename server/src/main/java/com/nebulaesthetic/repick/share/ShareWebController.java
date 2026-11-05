@@ -70,7 +70,9 @@ class ShareWebController {
                 model.addAttribute("content", a.content());
                 model.addAttribute("day", DAY.format(a.updatedAt().atZone(SEOUL)));
                 model.addAttribute("basis", BASIS);
-                if (a.content().map() != null) model.addAttribute("map", MapLinks.of(a.content().map(), baseUrl()));
+                if (a.content().map() != null) {
+                    model.addAttribute("map", MapLinks.of(a.content().map(), ShareController.baseUrl()));
+                }
                 yield "share/page";
             }
         };
@@ -86,21 +88,22 @@ class ShareWebController {
 
         static MapLinks of(ShareService.SharedMap m, String appname) {
             var name = URLEncoder.encode(appname, StandardCharsets.UTF_8);
-            var where = m.address() != null ? m.address()
-                    : m.lat() != null ? m.lat() + ", " + m.lng() : m.regionText();
-            var line = join(" · ", m.placeName(), where);
-            String app;
-            if (m.kind().equals("map_link") && m.url() != null) {
-                app = m.url();
-            } else if (m.kind().equals("coordinate") && m.lat() != null && m.lng() != null) {
-                app = "nmap://place?lat=" + m.lat() + "&lng=" + m.lng()
-                        + (m.placeName() == null ? "" : "&name=" + encode(m.placeName())) + "&appname=" + name;
-            } else {
-                var query = m.address() != null ? m.address() : join(" ", m.placeName(), m.regionText());
-                app = "nmap://search?query=" + encode(query) + "&appname=" + name;
-            }
-            return new MapLinks(MAP_BASIS.get(m.kind()), MAP_ACTION.get(m.kind()), app,
-                    m.kind().equals("map_link") && m.url() != null ? m.url() : WEB_MAP, line);
+            var link = m.kind().equals("map_link") && m.url() != null ? m.url() : null;
+            var point = m.kind().equals("coordinate") && m.lat() != null && m.lng() != null;
+            var address = blank(m.address()) ? null : m.address();
+            var line = join(" · ", m.placeName(),
+                    address != null ? address : point ? m.lat() + ", " + m.lng() : m.regionText());
+            var app = link != null ? link
+                    : point ? "nmap://place?lat=" + m.lat() + "&lng=" + m.lng()
+                    + (blank(m.placeName()) ? "" : "&name=" + encode(m.placeName())) + "&appname=" + name
+                    : "nmap://search?query=" + encode(address != null ? address : join(" ", m.placeName(), m.regionText()))
+                    + "&appname=" + name;
+            return new MapLinks(MAP_BASIS.get(m.kind()), MAP_ACTION.get(m.kind()), app, link != null ? link : WEB_MAP,
+                    line);
+        }
+
+        private static boolean blank(String s) {
+            return s == null || s.isBlank();
         }
 
         private static String join(String sep, String... parts) {
@@ -111,10 +114,6 @@ class ShareWebController {
         private static String encode(String s) {
             return URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
         }
-    }
-
-    private static String baseUrl() {
-        return org.springframework.web.servlet.support.ServletUriComponentsBuilder.fromCurrentContextPath().toUriString();
     }
 
     @GetMapping("/s/{token}/files/{version}/{entryId}")

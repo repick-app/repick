@@ -88,8 +88,13 @@ public class ShareService implements MaterialDeletionHook {
         }
     }
 
-    public record Selection(List<UUID> materialIds, boolean includeAi, boolean includeMemo, boolean includeMap,
+    /** includeMap은 #66 전 앱이 보내지 않는다: 없으면 끈 것으로 본다. */
+    public record Selection(List<UUID> materialIds, boolean includeAi, boolean includeMemo, Boolean includeMap,
                             String fingerprint) {
+
+        boolean map() {
+            return Boolean.TRUE.equals(includeMap);
+        }
     }
 
     public record Link(String url, String title) {
@@ -140,8 +145,7 @@ public class ShareService implements MaterialDeletionHook {
          */
         Content visible(Set<UUID> hidden, Set<UUID> hiddenMaps) {
             var shown = entries.stream().filter(e -> !hidden.contains(e.materialId())).toList();
-            var place = map == null || hiddenMaps.contains(map.id())
-                    || (map.sourceMaterialId() != null && hidden.contains(map.sourceMaterialId())) ? null : map;
+            var place = shown(map, hidden, hiddenMaps);
             // #64 전에 만든 버전에는 근거가 없다: 이름·종류를 그대로 둔다(갱신하면 근거가 생긴다).
             if (nameValues == null || kindValues == null) {
                 return new Content(targetName, kinds, includeAi, includeMemo, memo, shown, nameValues, kindValues,
@@ -153,6 +157,12 @@ public class ShareService implements MaterialDeletionHook {
             var name = shownNames.contains(targetName) ? targetName : shownNames.stream().findFirst().orElse(null);
             return new Content(name, kinds.stream().map(Evidenced::value).toList(), includeAi, includeMemo, memo, shown,
                     names, kinds, includeMap, place);
+        }
+
+        /** 숨긴 지도 정보와, 숨긴 자료에서 나온 자동 위치는 보이지 않는다(null). */
+        static SharedMap shown(SharedMap map, Set<UUID> hidden, Set<UUID> hiddenMaps) {
+            return map == null || hiddenMaps.contains(map.id())
+                    || (map.sourceMaterialId() != null && hidden.contains(map.sourceMaterialId())) ? null : map;
         }
 
         private static List<Evidenced> left(List<Evidenced> values, Set<UUID> hidden) {
@@ -207,8 +217,7 @@ public class ShareService implements MaterialDeletionHook {
                         excluded.contains(m.id()), alsoShows(account, m.id(), targetId))).toList();
         var unshown = new HashSet<>(checking);
         unshown.addAll(excluded);
-        var map = header(target, false, false, true, currentMap(account, targetId), unshown,
-                row.map(Row::hiddenMaps).orElse(Set.of())).map();
+        var map = Content.shown(currentMap(account, targetId), unshown, row.map(Row::hiddenMaps).orElse(Set.of()));
         return new Options(target.name(), target.memo(), map, list);
     }
 
@@ -328,18 +337,21 @@ public class ShareService implements MaterialDeletionHook {
     }
 
     /**
-     * 지도 정보 오류 확정: 그 지도 정보를 넣은 대상의 활성 공유에서 바로 숨긴다(자료는 그대로). 숨김은 갱신이 풀지 않는다.
-     * 지도 정보를 바꾸는 쪽이 대상 행을 잠근 트랜잭션 안에서 낸다(잠금 순서: 대상 → 공유 페이지).
+     * 지도 정보 오류 확정: 그 대상의 활성 공유가 지금 공개 중인 지도 정보를 바로 숨긴다(자료는 그대로). 공개 중인 것이 그 사이
+     * 자동으로 바뀐 이전 위치여도 숨긴다(고친 위치와 다른 위치다). 숨김은 갱신이 풀지 않는다.
+     * 지도 정보를 바꾸는 쪽이 대상 행을 잠근 트랜잭션 안에서 내고, 이 UPDATE가 페이지 행을 잠근다(잠금 순서: 대상 → 공유 페이지).
+     * 갱신은 페이지 행만 잠그므로 대상 행을 잠그지 않아야 한다.
      */
     @EventListener
     void onMapWrong(MapInfos.WrongConfirmed event) {
         db.sql("""
-                        update share_pages set hidden_map_ids = array_append(hidden_map_ids, :map)
+                        update share_pages
+                        set hidden_map_ids = array_append(hidden_map_ids, (content -> 'map' ->> 'id')::uuid)
                         where account_id = :account and target_id = :target and status = 'active'
-                          and not (:map = any (hidden_map_ids)) and (content -> 'map' ->> 'id')::uuid = :map
+                          and content -> 'map' ->> 'id' is not null
+                          and not ((content -> 'map' ->> 'id')::uuid = any (hidden_map_ids))
                         """)
-                .param("map", event.mapId()).param("account", event.accountId()).param("target", event.targetId())
-                .update();
+                .param("account", event.accountId()).param("target", event.targetId()).update();
     }
 
     /** 자료 삭제 미리보기: 그 자료가 빠지는 공유(share), 공개할 자료가 남지 않아 끝나는 공유(share_end) */
@@ -466,8 +478,8 @@ public class ShareService implements MaterialDeletionHook {
         }
         var unshown = new HashSet<>(checking);
         unshown.addAll(excluded);
-        return header(target, selection.includeAi(), selection.includeMemo(), selection.includeMap(),
-                selection.includeMap() ? currentMap(account, targetId) : null, unshown, hiddenMaps).withEntries(entries);
+        return header(target, selection.includeAi(), selection.includeMemo(), selection.map(),
+                selection.map() ? currentMap(account, targetId) : null, unshown, hiddenMaps).withEntries(entries);
     }
 
     /**

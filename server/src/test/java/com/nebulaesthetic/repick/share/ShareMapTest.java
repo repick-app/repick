@@ -115,8 +115,8 @@ class ShareMapTest extends LinkFixture {
         var options = send("GET", "/api/targets/" + target + "/share/options", null).getBody();
         assertThat((Map<String, Object>) options.get("map")).containsEntry("kind", "map_link").containsEntry("url", LINK);
 
-        // 토글을 켜지 않으면 지도 정보는 공개되지 않는다.
-        var off = selection(List.of(cafe), false);
+        // 토글을 켜지 않으면(#66 전 앱처럼 필드를 보내지 않아도) 지도 정보는 공개되지 않는다.
+        var off = new HashMap<String, Object>(Map.of("materialIds", List.of(cafe), "includeAi", false, "includeMemo", false));
         var offContent = (Map<String, Object>) preview(target, off).get("content");
         assertThat(offContent).containsEntry("includeMap", false).containsEntry("map", null);
         var url = share(target, off);
@@ -171,6 +171,24 @@ class ShareMapTest extends LinkFixture {
         assertThat(open(url)).contains("협재리", "지도에서 검색").doesNotContain(HREF);
         assertThat(page(target)).containsEntry("mapHidden", false);
         assertThat(changeKinds(target)).doesNotContain("map");
+    }
+
+    @Test
+    void correctingTheLocationAlsoHidesAnOlderLocationTheShareStillShows() {
+        var cafe = saveText(place("오름결 카페", null), "애월 바다 카페");
+        var target = targetOf(cafe);
+        var url = share(target, selection(List.of(cafe), true));
+        assertThat(open(url)).contains("지도에서 검색");
+        // 새 자료의 지도 링크가 이름뿐인 위치를 자동으로 바꾼다. 공유는 갱신 전까지 이전 위치를 보인다.
+        claude.thenJudge(Map.of(target, "같음"), "다름", List.of("지점명"));
+        var second = saveText(place("오름결 카페", null), "지도 " + LINK);
+        assertThat(targetOf(second)).isEqualTo(target);
+        assertThat(open(url)).contains("지도에서 검색");
+
+        // 위치를 고치면 공개 중인 이전 위치도 믿을 수 없으니 함께 숨는다.
+        editMap(target, Map.of("address", "제주 제주시 한림읍 협재리 2"));
+        assertThat(open(url)).doesNotContain("지도에서 검색", "협재리").contains("애월 바다 카페");
+        assertThat(page(target)).containsEntry("mapHidden", true);
     }
 
     @Test
