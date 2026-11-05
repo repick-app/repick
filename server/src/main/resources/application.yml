@@ -72,6 +72,10 @@ repick:
     period: 30d
     min-bundle-materials: 2
     check-interval: 1h
+  evaluation:
+    # 평가 모드(재사용 비교 24회의 조건). raw_list(원본 목록) / ai_organize(AI 정리) / with_linking(연결 추가).
+    # 비우면 일반 사용이다. 서버 설정으로만 바꾸며 앱에는 알리지 않는다.
+    condition: ${REPICK_EVAL_CONDITION:}
   link:
     # 링크 내용 확보 상한. 넘으면 시간초과·크기 초과로 남기고 URL만으로 정리한다.
     timeout: 10s

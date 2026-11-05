@@ -4,6 +4,7 @@ import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.analysis.AnalysisReader;
 import com.nebulaesthetic.repick.analysis.JobQueue;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.evaluation.Evaluation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -38,9 +39,10 @@ public class MaterialService {
     private final DataSize maxOriginalSize;
     private final JobQueue jobs;
     private final AnalysisReader analysis;
+    private final Evaluation evaluation;
 
     MaterialService(JdbcClient db, TransactionTemplate tx, OriginalStore originals, Clock clock,
-                    JobQueue jobs, AnalysisReader analysis,
+                    JobQueue jobs, AnalysisReader analysis, Evaluation evaluation,
                     @Value("${repick.storage.account-quota}") DataSize accountQuota,
                     @Value("${repick.storage.min-free-disk}") DataSize minFreeDisk,
                     @Value("${repick.storage.max-original-size}") DataSize maxOriginalSize) {
@@ -53,6 +55,7 @@ public class MaterialService {
         this.maxOriginalSize = maxOriginalSize;
         this.jobs = jobs;
         this.analysis = analysis;
+        this.evaluation = evaluation;
     }
 
     /** 업로드 입력. 종류에 따라 text, url(+memo), file(+촬영 정보) 중 하나를 쓴다. */
@@ -270,12 +273,13 @@ public class MaterialService {
                                p.processing_state as processing
                         from materials m
                         join material_processing p on p.material_id = m.id
-                        left join info_values t on t.material_id = m.id and t.item_id is null
+                        left join info_values t on :organized and t.material_id = m.id and t.item_id is null
                              and t.field = 'descriptive_title' and t.state = 'current'
                         where m.account_id = :account %s
                         order by m.saved_at desc, m.id %s
                         """.formatted(where, limit))
-                .param("len", PREVIEW_LENGTH).param("account", account.id());
+                .param("len", PREVIEW_LENGTH).param("account", account.id())
+                .param("organized", evaluation.showsOrganization());
         if (ids != null) query = query.param("ids", ids);
         return query.query(Summary.class).list();
     }
@@ -310,6 +314,8 @@ public class MaterialService {
 
     /** 보완 사진과 원래 항목의 짝들. `other`는 상대 자료 ID 열이다(제목을 그 자료에서 읽는다). */
     private List<SupplementRef> supplements(String other, String where, CurrentAccount account, UUID ref) {
+        // 평가의 원본 목록 조건이면 항목 이름·설명형 제목(정리 결과)을 빼고 짝만 보인다.
+        var organized = evaluation.showsOrganization();
         return db.sql("""
                         select %1$s as material_id, i.id as item_id,
                                (select value_text from info_values where item_id = i.id and field = 'target_name'
@@ -320,7 +326,8 @@ public class MaterialService {
                         where i.account_id = :account and %2$s
                         order by s.server_saved_at, s.id
                         """.formatted(other, where))
-                .param("account", account.id()).param("ref", ref).query(SupplementRef.class).list();
+                .param("account", account.id()).param("ref", ref).query(SupplementRef.class).list().stream()
+                .map(s -> organized ? s : new SupplementRef(s.materialId(), s.itemId(), null, null)).toList();
     }
 
     /** 가장 최근 작업. itemId는 단서 보완 작업일 때만 있다. */

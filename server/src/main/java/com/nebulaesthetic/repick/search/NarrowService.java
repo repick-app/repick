@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.evaluation.Evaluation;
 import com.nebulaesthetic.repick.storage.MaterialService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -34,11 +35,13 @@ public class NarrowService {
     private final JdbcClient db;
     private final MaterialService materials;
     private final SearchService search;
+    private final Evaluation evaluation;
 
-    NarrowService(JdbcClient db, MaterialService materials, SearchService search) {
+    NarrowService(JdbcClient db, MaterialService materials, SearchService search, Evaluation evaluation) {
         this.db = db;
         this.materials = materials;
         this.search = search;
+        this.evaluation = evaluation;
     }
 
     /** 내용 조건: 분류값(type=class, id) 또는 속성값(type=attribute, name·value) */
@@ -85,6 +88,8 @@ public class NarrowService {
             for (var hit : search.search(account, q.query())) terms.put(hit.material().id(), hit.match());
         }
         var candidates = candidates(account, q);
+        // 평가의 원본 목록 조건: 내용 조건(분류·속성)은 정리 결과라 맞는 자료가 없다.
+        if (!conditions.isEmpty() && !evaluation.showsOrganization()) candidates.clear();
         if (terms != null) candidates.retainAll(terms.keySet());
         if (candidates.isEmpty()) return new Result(List.of(), List.of());
 
@@ -208,6 +213,7 @@ public class NarrowService {
     }
 
     public Candidates candidates(CurrentAccount account) {
+        if (!evaluation.showsOrganization()) return new Candidates(List.of(), List.of());
         // 상위 지역의 자료 수는 하위 지역 자료를 포함한다.
         var classes = db.sql("""
                         with recursive up (class_id, ancestor_id) as (

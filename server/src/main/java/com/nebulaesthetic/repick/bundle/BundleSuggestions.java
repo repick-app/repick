@@ -2,6 +2,7 @@ package com.nebulaesthetic.repick.bundle;
 
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.evaluation.Evaluation;
 import com.nebulaesthetic.repick.storage.MaterialService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,14 +40,16 @@ public class BundleSuggestions {
     private final SuggestionRules rules;
     private final BundleService bundles;
     private final MaterialService materials;
+    private final Evaluation evaluation;
 
     BundleSuggestions(JdbcClient db, TransactionTemplate tx, SuggestionRules rules, BundleService bundles,
-                      MaterialService materials) {
+                      MaterialService materials, Evaluation evaluation) {
         this.db = db;
         this.tx = tx;
         this.rules = rules;
         this.bundles = bundles;
         this.materials = materials;
+        this.evaluation = evaluation;
     }
 
     /** 화면에 보이는 공통 단서: axis는 region(지역)·topic(주제) */
@@ -92,6 +95,8 @@ public class BundleSuggestions {
 
     /** 이 계정의 제안을 다시 계산한다. 같은 계정을 동시에 계산하지 않는다. */
     public void refresh(UUID account) {
+        // 평가의 원본 목록 조건: 제안은 정리 결과(분류)에서 나오므로 만들지도 보이지도 않는다.
+        if (!evaluation.showsOrganization()) return;
         tx.executeWithoutResult(status -> {
             db.sql("select pg_advisory_xact_lock(hashtextextended(:key, 0))")
                     .param("key", "suggestions:" + account).query().singleRow();
@@ -192,6 +197,7 @@ public class BundleSuggestions {
     // ---------------------------------------------------------------- 제안 모음·목적 질문
 
     public SuggestionList list(CurrentAccount account) {
+        if (!evaluation.showsOrganization()) return new SuggestionList(List.of(), List.of(), 0);
         var questions = db.sql("""
                         select s.id, s.status, s.common_clues, s.purpose_text, s.apply_error is not null as apply_failed,
                                s.created_at, (select count(*) from materials m where m.account_id = s.account_id and m.id = any (s.material_ids)) as n
@@ -293,6 +299,7 @@ public class BundleSuggestions {
 
     public Candidates candidates(CurrentAccount account, UUID bundle) {
         bundles.row(account, bundle); // 없거나 다른 계정의 묶음이면 404
+        if (!evaluation.showsOrganization()) return new Candidates(List.of());
         var rows = openCandidates(account.id(), bundle, null, false);
         var byMaterial = rows.stream().collect(Collectors.toMap(r -> r.materialIds()[0], r -> r, (a, b) -> a));
         return new Candidates(materials.summaries(account, byMaterial.keySet()).stream()

@@ -3,6 +3,7 @@ package com.nebulaesthetic.repick.search;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.evaluation.Evaluation;
 import com.nebulaesthetic.repick.storage.MaterialService;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -26,10 +27,12 @@ public class SearchService {
 
     private final JdbcClient db;
     private final MaterialService materials;
+    private final Evaluation evaluation;
 
-    SearchService(JdbcClient db, MaterialService materials) {
+    SearchService(JdbcClient db, MaterialService materials, Evaluation evaluation) {
         this.db = db;
         this.materials = materials;
+        this.evaluation = evaluation;
     }
 
     /**
@@ -55,14 +58,15 @@ public class SearchService {
                         cand as (
                             select v.material_id, v.item_id, v.field, v.key, v.value_text as value
                             from info_values v
-                            where v.account_id = :account and v.state = 'current'
+                            where :organized and v.account_id = :account and v.state = 'current'
                               and v.field in ('target_name', 'identity_unit', 'descriptive_title', 'summary', 'keyword',
                                               'source_title', 'source_author', 'attribute', 'classification')
                             union all
                             -- 출처 URL은 도메인만 찾는다(정리된 출처 URL과 저장한 링크 주소).
                             select v.material_id, null, 'source_domain', '', substring(v.value_text from :domain)
                             from info_values v
-                            where v.account_id = :account and v.state = 'current' and v.field = 'source_url'
+                            where :organized and v.account_id = :account and v.state = 'current'
+                              and v.field = 'source_url'
                             union all
                             select m.id, null, 'source_domain', '', substring(m.url from :domain)
                             from materials m where m.account_id = :account and m.url is not null
@@ -96,7 +100,8 @@ public class SearchService {
                         -- 같은 점수면 필드 순서(SCOPE)로 근거를 고른다.
                         order by s.material_id, s.contains desc, s.sim desc, array_position(:scope, s.field)
                         """)
-                .param("q", query).param("account", account.id()).param("threshold", TYPO_SIMILARITY)
+                .param("q", query).param("account", account.id()).param("organized", evaluation.showsOrganization())
+                .param("threshold", TYPO_SIMILARITY)
                 .param("minLength", TYPO_MIN_LENGTH).param("domain", DOMAIN).param("scope", SCOPE.toArray(String[]::new))
                 .query(Row.class).list();
         var matches = new LinkedHashMap<UUID, Match>();
@@ -109,6 +114,7 @@ public class SearchService {
 
     /** 빠른 검색어: 보관함에서 가장 많은 자료에 붙은 키워드(같으면 최근에 붙은 것) */
     public List<String> quickTerms(CurrentAccount account) {
+        if (!evaluation.showsOrganization()) return List.of(); // 키워드는 정리 결과다
         return db.sql("""
                         select min(value_text) from info_values
                         where account_id = :account and field = 'keyword' and state = 'current'
@@ -119,10 +125,17 @@ public class SearchService {
                 .param("account", account.id()).param("limit", QUICK_TERMS).query(String.class).list();
     }
 
-    /** 일반 검색어가 찾는 범위(필드). 결과 없음 화면에 ‘찾은 범위’로 보여 준다. */
-    public static final List<String> SCOPE = List.of("target_name", "identity_unit", "descriptive_title", "summary",
+    /** 일반 검색어가 찾는 범위(필드). 결과 없음 화면에 ‘찾은 범위’로 보여 준다. 평가의 원본 목록 조건이면 기본 저장 정보만이다. */
+    public List<String> scope() {
+        return evaluation.showsOrganization() ? SCOPE : SAVED_SCOPE;
+    }
+
+    static final List<String> SCOPE = List.of("target_name", "identity_unit", "descriptive_title", "summary",
             "keyword", "memo", "text", "source_title", "source_author", "source_domain", "attribute", "classification",
             "link_body");
+
+    /** 자료에 직접 남은 글(정리 결과가 아닌 기본 저장 정보)만 찾는 범위 */
+    private static final List<String> SAVED_SCOPE = List.of("memo", "text", "source_title", "source_domain", "link_body");
 
     /** 오타로 볼 단어 유사도 하한(pg_trgm word_similarity) */
     static final double TYPO_SIMILARITY = 0.4;

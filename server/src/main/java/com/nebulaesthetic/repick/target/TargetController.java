@@ -1,6 +1,8 @@
 package com.nebulaesthetic.repick.target;
 
+import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.evaluation.Evaluation;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,25 +13,31 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
 class TargetController {
 
     private final TargetService targets;
+    private final Evaluation evaluation;
 
-    TargetController(TargetService targets) {
+    TargetController(TargetService targets, Evaluation evaluation) {
         this.targets = targets;
+        this.evaluation = evaluation;
     }
 
     @GetMapping("/api/targets")
     TargetService.TargetList list(CurrentAccount account, @RequestParam(required = false) String sort,
                                   @RequestParam(required = false) UUID kind, @RequestParam(required = false) String q) {
+        // 평가에서 연결을 빼는 조건이면 대상(연결로 모은 것)을 보이지 않는다.
+        if (!evaluation.showsLinks()) return new TargetService.TargetList(List.of(), List.of(), List.of());
         return targets.list(account, sort, kind, q);
     }
 
     @GetMapping("/api/targets/{id}")
     TargetService.Detail detail(CurrentAccount account, @PathVariable UUID id) {
+        if (!evaluation.showsLinks()) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
         return targets.detail(account, id);
     }
 
