@@ -134,6 +134,51 @@ public abstract class S1Test {
             requests.clear();
             searchScript.clear();
             searches.clear();
+            linkScript.clear();
+            linkRequests.clear();
+        }
+
+        private final java.util.Deque<java.util.function.Function<ExtractRequest, Extraction>> linkScript =
+                new java.util.concurrent.ConcurrentLinkedDeque<>();
+        public final java.util.List<ExtractRequest> linkRequests = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        /** 다음 연결 판단에서 후보 키별 판단을 정한다. 정하지 않은 후보는 `otherwise`로 판단한다. */
+        public void thenJudge(java.util.Map<String, String> byKey, String otherwise, java.util.List<String> clues) {
+            linkScript.add(request -> canned(judgments(request.text(), byKey, otherwise, clues)));
+        }
+
+        public void thenJudgeFails(ErrorClass errorClass) {
+            linkScript.add(request -> {
+                throw new GatewayException(errorClass, "scripted link " + errorClass);
+            });
+        }
+
+        @Override
+        public Extraction judgeLinks(ExtractRequest request) {
+            linkRequests.add(request);
+            var step = linkScript.poll();
+            // 준비한 판단이 없으면 모두 ‘다름’이다.
+            return step != null ? step.apply(request)
+                    : canned(judgments(request.text(), java.util.Map.of(), "다름", java.util.List.of("다른 대상")));
+        }
+
+        /** 요청 글의 후보 키 */
+        public static java.util.List<String> candidateKeys(String text) {
+            var keys = new java.util.ArrayList<String>();
+            var m = java.util.regex.Pattern.compile("\"candidate_key\"\\s*:\\s*\"([^\"]+)\"").matcher(text);
+            while (m.find()) keys.add(m.group(1));
+            return keys;
+        }
+
+        private static String judgments(String text, java.util.Map<String, String> byKey, String otherwise,
+                                        java.util.List<String> clues) {
+            var items = candidateKeys(text).stream().map(key -> {
+                var judgment = byKey.getOrDefault(key, otherwise);
+                var cluesJson = clues.stream().map(c -> "\"" + c + "\"").collect(java.util.stream.Collectors.joining(","));
+                return "{\"candidate_key\": \"%s\", \"judgment\": \"%s\", \"deciding_clues\": [%s], \"reason\": \"판단\"}"
+                        .formatted(key, judgment, judgment.equals("같음") ? cluesJson : "\"구분 단서\"");
+            }).collect(java.util.stream.Collectors.joining(","));
+            return "{\"judgments\": [" + items + "]}";
         }
 
         /** B1 웹 검색 결과를 준비한다. 근거는 1번부터 차례로 번호가 붙는다. */

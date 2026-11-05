@@ -87,6 +87,12 @@ class AnthropicClaudeGateway implements ClaudeGateway {
         return extraction;
     }
 
+    /** 연결 판단도 구조화 출력 호출이다(프롬프트·스키마만 다르다). */
+    @Override
+    public Extraction judgeLinks(ExtractRequest request) {
+        return extract(request);
+    }
+
     @Override
     public Evidence gatherEvidence(SearchRequest request) {
         var params = MessageCreateParams.builder()

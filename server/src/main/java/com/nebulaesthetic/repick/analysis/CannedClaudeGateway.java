@@ -36,6 +36,12 @@ class CannedClaudeGateway implements ClaudeGateway {
         }
     }
 
+    /** 준비된 응답에는 항목이 없어 연결 판단을 부르지 않는다. 불리면 모두 보류로 답한다(자동 연결하지 않음). */
+    @Override
+    public Extraction judgeLinks(ExtractRequest request) {
+        return new Extraction("{\"judgments\": []}", 0, 0, 0, BigDecimal.ZERO, true);
+    }
+
     @Override
     public Evidence gatherEvidence(SearchRequest request) {
         return new Evidence(List.of(), "준비된 응답", new Extraction("{}", 0, 0, 0, BigDecimal.ZERO, true));

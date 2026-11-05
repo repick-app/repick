@@ -24,23 +24,25 @@ class OrganizeMaterial {
     private final ResultApplier applier;
     private final JobQueue queue;
     private final AnalysisRuns runs;
-    private final LinkFetchStep links;
+    private final LinkFetchStep linkFetch;
     private final SearchSupplement search;
+    private final LinkMaterial linker;
     private final Clock clock;
     private final AnalysisProperties props;
     private final String system = resource("analysis/prompt-v1.txt");
     private final String schema = resource("analysis/schema-v1.json");
 
     OrganizeMaterial(AnalysisInput input, ClaudeGateway gateway, ResultApplier applier, JobQueue queue,
-                     AnalysisRuns runs, LinkFetchStep links, SearchSupplement search, Clock clock,
-                     AnalysisProperties props) {
+                     AnalysisRuns runs, LinkFetchStep linkFetch, SearchSupplement search, LinkMaterial linker,
+                     Clock clock, AnalysisProperties props) {
         this.input = input;
         this.gateway = gateway;
         this.applier = applier;
         this.queue = queue;
         this.runs = runs;
-        this.links = links;
+        this.linkFetch = linkFetch;
         this.search = search;
+        this.linker = linker;
         this.clock = clock;
         this.props = props;
     }
@@ -57,7 +59,7 @@ class OrganizeMaterial {
 
     private void organize(JobQueue.Job job, String owner) {
         try {
-            links.ensureFetched(job);
+            linkFetch.ensureFetched(job);
         } catch (RuntimeException e) {
             // 링크 확보 단계의 저장·DB 오류는 그 단계로 알린다.
             log.error("link fetch failed unexpectedly", e);
@@ -101,7 +103,23 @@ class OrganizeMaterial {
         var supplemented = search.run(job, prepared, output);
         var applied = applier.apply(job, owner, supplemented.output(), supplemented.searched(),
                 prepared.fingerprint());
-        log.info("organize finished: {}", applied);
+        if (applied != ResultApplier.Outcome.APPLIED) {
+            log.info("organize finished: {}", applied);
+            return;
+        }
+        // 정리는 적용됐다. 연결 판단이 실패하면 처리 문제(단계 LINK)로 남기고 ‘후보 없음’으로 바꾸지 않는다.
+        try {
+            log.info("organize finished: {}", linker.run(job, owner));
+        } catch (ClaudeGateway.GatewayException e) {
+            fail(job, owner, LinkMaterial.STAGE, e.errorClass, e.getMessage());
+        } catch (LinkMaterial.Invalid e) {
+            fail(job, owner, LinkMaterial.STAGE, ClaudeGateway.ErrorClass.SCHEMA_VIOLATION, e.getMessage());
+        } catch (RuntimeException e) {
+            // 연결 단계의 저장·DB 오류도 그 단계로 알린다(정리 A 실패로 보이지 않게).
+            log.error("link step failed unexpectedly", e);
+            queue.fail(job, owner, LinkMaterial.STAGE, ClaudeGateway.ErrorClass.PERMANENT.code,
+                    "unexpected: " + e.getMessage());
+        }
     }
 
     /**
@@ -109,10 +127,15 @@ class OrganizeMaterial {
      * 그 밖의 오류나 횟수를 넘으면 problem(failed)이 된다. 이전 적용 결과는 남는다.
      */
     private void fail(JobQueue.Job job, String owner, ClaudeGateway.ErrorClass errorClass, String message) {
+        fail(job, owner, STAGE, errorClass, message);
+    }
+
+    private void fail(JobQueue.Job job, String owner, String stage, ClaudeGateway.ErrorClass errorClass,
+                      String message) {
         if (errorClass == ClaudeGateway.ErrorClass.BUDGET_EXHAUSTED) {
             // 실패가 아니다. 저장은 그대로 두고 예산이 돌아오면 이어서 정리한다.
-            queue.waitBudget(job, owner, STAGE, message);
-            log.warn("analysis A waiting for AI budget: {}", message);
+            queue.waitBudget(job, owner, stage, message);
+            log.warn("analysis {} waiting for AI budget: {}", stage, message);
             return;
         }
         var retries = switch (errorClass) {
@@ -122,11 +145,11 @@ class OrganizeMaterial {
         };
         if (job.attempts() <= retries) {
             var delay = props.retryBaseDelay().multipliedBy(1L << (job.attempts() - 1));
-            queue.retryLater(job, owner, clock.instant().plus(delay), STAGE, errorClass.code, message);
-            log.warn("analysis A attempt failed, retrying in {}: {}", delay, message);
+            queue.retryLater(job, owner, clock.instant().plus(delay), stage, errorClass.code, message);
+            log.warn("analysis {} attempt failed, retrying in {}: {}", stage, delay, message);
         } else {
-            queue.fail(job, owner, STAGE, errorClass.code, message);
-            log.warn("analysis A failed ({}): {}", errorClass.code, message);
+            queue.fail(job, owner, stage, errorClass.code, message);
+            log.warn("analysis {} failed ({}): {}", stage, errorClass.code, message);
         }
     }
 

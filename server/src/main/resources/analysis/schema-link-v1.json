@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "properties": {
+    "judgments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "candidate_key": {"type": "string"},
+          "judgment": {"type": "string", "enum": ["같음", "다름", "보류"]},
+          "deciding_clues": {"type": "array", "items": {"type": "string"}},
+          "reason": {"type": "string"}
+        },
+        "required": ["candidate_key", "judgment", "deciding_clues", "reason"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["judgments"],
+  "additionalProperties": false
+}

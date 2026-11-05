@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Organization, Proposal } from './core/store';
 import { colors } from './ui';
@@ -34,8 +35,21 @@ const FIELD: Record<Proposal['field'], string> = {
 export const fieldLabel = (p: Proposal) =>
   p.field === 'classification' ? (AXIS[p.key] ?? p.key) : p.field === 'attribute' ? p.key : FIELD[p.field];
 
-/** 확인할 내용 한 줄: ‘오름결 카페 지역 변경 제안’ / ‘자료 제목 변경 제안’ */
-export function proposalSummaries(org: Organization): { itemId: string | null; text: string }[] {
+/** 확인할 내용 한 줄: ‘가방 연결 확인 · 후보 2개’ / ‘오름결 카페 지역 변경 제안’ / ‘자료 제목 변경 제안’ */
+export function reviewSummaries(org: Organization): { key: string; text: string }[] {
+  const links = org.items
+    .filter((i) => i.link?.state === 'candidates' || i.link?.state === 'held')
+    .map((i) => ({
+      key: `link:${i.id}`,
+      text:
+        i.link?.state === 'candidates'
+          ? `${i.name?.value || '이름 없는 대상'} 연결 확인 · 후보 ${i.link.candidateCount}개`
+          : `${i.name?.value || '이름 없는 대상'} 연결 보류 · 구분 단서 부족`,
+    }));
+  return [...links, ...proposalSummaries(org).map((p) => ({ key: `value:${p.itemId ?? 'material'}`, text: p.text }))];
+}
+
+function proposalSummaries(org: Organization): { itemId: string | null; text: string }[] {
   const line = (scope: string, proposals: Proposal[]) =>
     `${scope} ${[...new Set(proposals.map(fieldLabel))].join('·')} ${
       proposals.some((p) => p.state === 'proposed') ? '변경 제안' : '충돌'
@@ -174,6 +188,33 @@ function Proposals({
   );
 }
 
+/** 항목의 연결: 대상과 같은 대상의 자료 수·짧은 이유(확률 숫자 없음), 또는 확인·보류·미확인 상태 */
+function LinkLine({ link }: { link?: Item['link'] }) {
+  if (!link) return null;
+  if (link.state === 'linked' && link.targetId) {
+    const targetId = link.targetId;
+    return (
+      <Pressable
+        onPress={() => router.push({ pathname: '/target/[id]', params: { id: targetId } })}
+        accessibilityRole="link"
+        style={styles.linkRow}
+      >
+        <Text style={styles.linkText}>
+          {link.targetName ? `${link.targetName} · ` : ''}같은 대상의 자료 {link.materialCount ?? 1}개 보기 ›
+        </Text>
+        {link.reason ? <Text style={styles.basis}>{link.reason}</Text> : null}
+      </Pressable>
+    );
+  }
+  const text =
+    link.state === 'candidates'
+      ? `연결 확인 필요 · 후보 ${link.candidateCount}개`
+      : link.state === 'held'
+        ? '연결 보류 · 구분 단서가 부족해요'
+        : '아직 연결하지 않았어요';
+  return <Text style={link.state === 'no_match' ? styles.basis : styles.confirm}>{text}</Text>;
+}
+
 function EditLink({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8}>
@@ -239,6 +280,7 @@ export function OrganizationView({
             </Text>
             <Text style={styles.status}>{STATUS[item.status]}</Text>
           </View>
+          <LinkLine link={item.link} />
           {item.name && (
             <Text style={styles.basis}>
               이름 {BASIS[item.name.basis]}
@@ -318,6 +360,19 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   chipMine: { borderColor: colors.primary, borderWidth: 1 },
+  linkRow: { gap: 2 },
+  linkText: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  confirm: {
+    alignSelf: 'flex-start',
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.text,
+    backgroundColor: colors.notice,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: 'hidden',
+  },
   editLink: { fontSize: 13, fontWeight: '600', color: colors.primary },
   proposal: { gap: 6, backgroundColor: colors.background, borderRadius: 10, padding: 12, marginTop: 4 },
   proposalRow: { gap: 2 },

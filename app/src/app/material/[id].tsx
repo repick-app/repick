@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { Detail } from '../../core/store';
 import { WaitingBudgetBand } from '../../materials';
-import { OrganizationView, proposalSummaries } from '../../organization';
+import { OrganizationView, reviewSummaries } from '../../organization';
 import { colors } from '../../ui';
 
 async function saveToPhotos(id: string) {
@@ -103,7 +103,7 @@ export default function MaterialDetail() {
 
   const editable = detail?.source === 'server';
   const review = detail && detail.source !== 'unavailable' && detail.snapshot.organization
-    ? proposalSummaries(detail.snapshot.organization)
+    ? reviewSummaries(detail.snapshot.organization)
     : [];
 
   // 최근 본 사본은 썸네일뿐이라 원본을 사진첩에 저장할 수 없다.
@@ -138,7 +138,7 @@ export default function MaterialDetail() {
               <View style={styles.review} accessibilityLiveRegion="polite">
                 <Text style={styles.reviewTitle}>ⓘ 확인할 내용 {review.length}</Text>
                 {review.map((r) => (
-                  <Text key={r.itemId ?? 'material'} style={styles.reviewLine}>
+                  <Text key={r.key} style={styles.reviewLine}>
                     · {r.text}
                   </Text>
                 ))}

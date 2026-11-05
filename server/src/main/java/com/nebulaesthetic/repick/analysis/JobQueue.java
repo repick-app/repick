@@ -161,6 +161,30 @@ public class JobQueue {
                 .param("message", message).param("id", job.id()).param("owner", owner).update() == 1;
     }
 
+    /** 긴 단계(항목마다 모델을 부르는 연결 판단) 사이에 임대를 늘린다. 이미 잃었으면 false다. */
+    boolean renewLease(Job job, String owner) {
+        var now = clock.instant();
+        return db.sql("""
+                        update jobs set lease_expires_at = :expires
+                        where id = :id and status = 'running' and lease_owner = :owner
+                        """)
+                .param("expires", Timestamp.from(now.plus(props.lease()))).param("id", job.id())
+                .param("owner", owner).update() == 1;
+    }
+
+    /**
+     * 결과를 쓴 트랜잭션 안에서 작업을 끝낸다. 호출한 쪽이 작업 행을 잠그고 임대를 확인한 뒤에 부른다.
+     * 이전 시도의 오류 기록도 지운다.
+     */
+    void finishLocked(Job job, String status, Timestamp now) {
+        db.sql("""
+                        update jobs set status = :status, finished_at = :now, lease_owner = null, lease_expires_at = null,
+                                        error_stage = null, error_class = null, error_message = null
+                        where id = :id
+                        """)
+                .param("status", status).param("now", now).param("id", job.id()).update();
+    }
+
     boolean finish(Job job, String owner, String status) {
         return db.sql("""
                         update jobs set status = :status, finished_at = :now, lease_owner = null, lease_expires_at = null

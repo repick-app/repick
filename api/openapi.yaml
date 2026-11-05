@@ -347,6 +347,113 @@ paths:
                 $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/targets:
+    get:
+      operationId: listTargets
+      summary: >
+        대상 탭. 연결 자료가 있는 대상(targets)과 연결된 자료가 없는 대상(empty)을 따로 준다.
+        q가 있으면 이름·종류·대표 정보·직접 메모에서 찾고 카드마다 일치 근거(match)를 붙인다.
+      parameters:
+        - name: sort
+          in: query
+          description: recent 최근 연결순(기본) / name 이름순 / count 자료 많은순
+          schema:
+            type: string
+            enum: [recent, name, count]
+        - name: kind
+          in: query
+          description: 종류 분류값 ID 하나로 거른다
+          schema:
+            type: string
+            format: uuid
+        - name: q
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 대상 목록
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetList'
+        '400':
+          description: sort가 올바르지 않다(`target_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/targets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getTarget
+      summary: 대상 상세 — 대표 정보(값마다 출처, 충돌 표시), 연결 자료, 직접 메모
+      responses:
+        '200':
+          description: 대상 상세
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 대상이다(`target_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/targets/{id}/memo:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: saveTargetMemo
+      summary: 대상 직접 메모(자료 유래 값과 따로 둔다). 비우면 지운다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                memo:
+                  anyOf:
+                    - type: string
+                    - type: 'null'
+      responses:
+        '200':
+          description: 저장한 뒤의 대상 상세
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetDetail'
+        '400':
+          description: 메모가 너무 길다(2000자, `target_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 대상이다(`target_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/materials/{id}/original:
     parameters:
       - name: id
@@ -698,6 +805,11 @@ components:
                 type: string
               location:
                 type: string
+        link:
+          description: 연결 판단 전이거나 not_needed면 없다
+          anyOf:
+            - $ref: '#/components/schemas/ItemLink'
+            - type: 'null'
         proposals:
           type: array
           description: 이 항목의 변경 제안·충돌 값
@@ -730,6 +842,173 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Evidence'
+    ItemLink:
+      type: object
+      description: >
+        항목의 연결. state: linked 연결됨 / candidates 후보 확인 필요 / held 구분 단서 부족으로 보류 / no_match 미확인.
+        linked면 대상·같은 대상의 자료 수·origin(auto·user)·짧은 이유(확률 숫자 없음)가 있다.
+      required: [state, candidateCount]
+      properties:
+        state:
+          type: string
+          enum: [linked, candidates, held, no_match]
+        targetId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        targetName:
+          anyOf:
+            - type: string
+            - type: 'null'
+        materialCount:
+          anyOf:
+            - type: integer
+            - type: 'null'
+        origin:
+          anyOf:
+            - type: string
+              enum: [auto, user]
+            - type: 'null'
+        reason:
+          anyOf:
+            - type: string
+            - type: 'null'
+        candidateCount:
+          type: integer
+    TargetCard:
+      type: object
+      required: [id, nameConflict, materialCount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          anyOf:
+            - type: string
+            - type: 'null'
+        nameConflict:
+          type: boolean
+          description: 연결 항목의 이름이 서로 달라 확정하지 않았다
+        kind:
+          description: 대표 종류(칩 하나)
+          anyOf:
+            - type: string
+            - type: 'null'
+        materialCount:
+          type: integer
+        lastLinkedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        badge:
+          description: 카드 배지 하나(확인 필요 > 연결 자료 없음)
+          anyOf:
+            - type: string
+              enum: [needs_confirmation, no_materials]
+            - type: 'null'
+        thumbnailMaterialId:
+          description: 대표 썸네일로 쓸 연결 자료(썸네일이 있는 가장 최근 자료)
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        memo:
+          anyOf:
+            - type: string
+            - type: 'null'
+        match:
+          description: 검색했을 때 어디서 맞았는지
+          anyOf:
+            - type: string
+            - type: 'null'
+    TargetList:
+      type: object
+      required: [targets, empty, kinds]
+      properties:
+        targets:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetCard'
+        empty:
+          type: array
+          description: 연결된 자료가 없는 대상
+          items:
+            $ref: '#/components/schemas/TargetCard'
+        kinds:
+          type: array
+          description: 종류 칩(대상이 많은 종류부터)
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+    TargetField:
+      type: object
+      description: 대표 정보 한 칸. 값마다 출처(자료·항목·근거 종류)가 있고, 서로 다른 값이 둘 이상이면 conflict(종류는 제외)
+      required: [key, values, conflict]
+      properties:
+        key:
+          type: string
+        conflict:
+          type: boolean
+        values:
+          type: array
+          items:
+            type: object
+            required: [value, sources]
+            properties:
+              value:
+                type: string
+              sources:
+                type: array
+                items:
+                  type: object
+                  required: [materialId, itemId, basis]
+                  properties:
+                    materialId:
+                      type: string
+                      format: uuid
+                    itemId:
+                      type: string
+                      format: uuid
+                    basis:
+                      $ref: '#/components/schemas/Basis'
+    TargetDetail:
+      type: object
+      required: [id, targetType, names, kinds, attributes, materials]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          anyOf:
+            - type: string
+            - type: 'null'
+        targetType:
+          type: string
+          enum: [place, product, content, general, other]
+        names:
+          $ref: '#/components/schemas/TargetField'
+        kinds:
+          $ref: '#/components/schemas/TargetField'
+        attributes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetField'
+        memo:
+          anyOf:
+            - type: string
+            - type: 'null'
+        materials:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaterialSummary'
     OrganizationEdit:
       type: object
       description: >
@@ -798,7 +1077,7 @@ components:
           enum: [confirm, problem]
         kind:
           type: string
-          enum: [value_proposal, processing_failed]
+          enum: [value_proposal, processing_failed, link_candidates, link_held]
         itemId:
           anyOf:
             - type: string
@@ -1180,6 +1459,8 @@ components:
             - proposal_invalid
             - proposal_not_found
             - item_not_found
+            - target_invalid
+            - target_not_found
         retryAfterSeconds:
           type: integer
           description: '`resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초'

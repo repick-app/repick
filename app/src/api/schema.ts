@@ -186,6 +186,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 대상 탭. 연결 자료가 있는 대상(targets)과 연결된 자료가 없는 대상(empty)을 따로 준다. q가 있으면 이름·종류·대표 정보·직접 메모에서 찾고 카드마다 일치 근거(match)를 붙인다. */
+        get: operations["listTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/targets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 대상 상세 — 대표 정보(값마다 출처, 충돌 표시), 연결 자료, 직접 메모 */
+        get: operations["getTarget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/targets/{id}/memo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 대상 직접 메모(자료 유래 값과 따로 둔다). 비우면 지운다. */
+        put: operations["saveTargetMemo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materials/{id}/original": {
         parameters: {
             query?: never;
@@ -446,6 +501,8 @@ export interface components {
                 text: string;
                 location: string;
             }[];
+            /** @description 연결 판단 전이거나 not_needed면 없다 */
+            link?: components["schemas"]["ItemLink"] | null;
             /** @description 이 항목의 변경 제안·충돌 값 */
             proposals: components["schemas"]["Proposal"][];
         };
@@ -461,6 +518,73 @@ export interface components {
             /** @enum {string} */
             state: "proposed" | "conflict";
             evidence: components["schemas"]["Evidence"][];
+        };
+        /** @description 항목의 연결. state: linked 연결됨 / candidates 후보 확인 필요 / held 구분 단서 부족으로 보류 / no_match 미확인. linked면 대상·같은 대상의 자료 수·origin(auto·user)·짧은 이유(확률 숫자 없음)가 있다. */
+        ItemLink: {
+            /** @enum {string} */
+            state: "linked" | "candidates" | "held" | "no_match";
+            targetId?: string | null;
+            targetName?: string | null;
+            materialCount?: number | null;
+            origin?: ("auto" | "user") | null;
+            reason?: string | null;
+            candidateCount: number;
+        };
+        TargetCard: {
+            /** Format: uuid */
+            id: string;
+            name?: string | null;
+            /** @description 연결 항목의 이름이 서로 달라 확정하지 않았다 */
+            nameConflict: boolean;
+            /** @description 대표 종류(칩 하나) */
+            kind?: string | null;
+            materialCount: number;
+            lastLinkedAt?: string | null;
+            /** @description 카드 배지 하나(확인 필요 > 연결 자료 없음) */
+            badge?: ("needs_confirmation" | "no_materials") | null;
+            /** @description 대표 썸네일로 쓸 연결 자료(썸네일이 있는 가장 최근 자료) */
+            thumbnailMaterialId?: string | null;
+            memo?: string | null;
+            /** @description 검색했을 때 어디서 맞았는지 */
+            match?: string | null;
+        };
+        TargetList: {
+            targets: components["schemas"]["TargetCard"][];
+            /** @description 연결된 자료가 없는 대상 */
+            empty: components["schemas"]["TargetCard"][];
+            /** @description 종류 칩(대상이 많은 종류부터) */
+            kinds: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
+        };
+        /** @description 대표 정보 한 칸. 값마다 출처(자료·항목·근거 종류)가 있고, 서로 다른 값이 둘 이상이면 conflict(종류는 제외) */
+        TargetField: {
+            key: string;
+            conflict: boolean;
+            values: {
+                value: string;
+                sources: {
+                    /** Format: uuid */
+                    materialId: string;
+                    /** Format: uuid */
+                    itemId: string;
+                    basis: components["schemas"]["Basis"];
+                }[];
+            }[];
+        };
+        TargetDetail: {
+            /** Format: uuid */
+            id: string;
+            name?: string | null;
+            /** @enum {string} */
+            targetType: "place" | "product" | "content" | "general" | "other";
+            names: components["schemas"]["TargetField"];
+            kinds: components["schemas"]["TargetField"];
+            attributes: components["schemas"]["TargetField"][];
+            memo?: string | null;
+            materials: components["schemas"]["MaterialSummary"][];
         };
         /** @description 범위의 값 전체. `itemId`가 없으면 자료 전체(설명형 제목·키워드·분류), 있으면 그 항목(이름·분류·속성)이다. 다른 범위의 칸을 보내면 거절한다. 빈 제목·이름과 빈 목록은 값을 지운다. */
         OrganizationEdit: {
@@ -491,7 +615,7 @@ export interface components {
              */
             category: "confirm" | "problem";
             /** @enum {string} */
-            kind: "value_proposal" | "processing_failed";
+            kind: "value_proposal" | "processing_failed" | "link_candidates" | "link_held";
             itemId?: string | null;
             itemName?: string | null;
             count: number;
@@ -669,7 +793,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found";
+            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found" | "target_invalid" | "target_not_found";
             /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
             retryAfterSeconds?: number;
         };
@@ -1117,6 +1241,121 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    listTargets: {
+        parameters: {
+            query?: {
+                /** @description recent 최근 연결순(기본) / name 이름순 / count 자료 많은순 */
+                sort?: "recent" | "name" | "count";
+                /** @description 종류 분류값 ID 하나로 거른다 */
+                kind?: string;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 대상 목록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetList"];
+                };
+            };
+            /** @description sort가 올바르지 않다(`target_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 대상 상세 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    saveTargetMemo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    memo?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 저장한 뒤의 대상 상세 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetDetail"];
+                };
+            };
+            /** @description 메모가 너무 길다(2000자, `target_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     downloadOriginal: {

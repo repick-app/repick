@@ -134,6 +134,14 @@ export type Organization = components['schemas']['Organization'];
 export type OrganizationEdit = components['schemas']['OrganizationEdit'];
 export type Proposal = components['schemas']['Proposal'];
 export type ReviewList = components['schemas']['ReviewList'];
+/** 대상 카드. image는 대표 썸네일(연결 자료의 썸네일)이다. */
+export type TargetCard = components['schemas']['TargetCard'] & { image?: ImageRef };
+export type TargetList = Omit<components['schemas']['TargetList'], 'targets' | 'empty'> & {
+  targets: TargetCard[];
+  empty: TargetCard[];
+};
+export type TargetDetail = Omit<components['schemas']['TargetDetail'], 'materials'> & { materials: ServerMaterial[] };
+export type ItemLink = components['schemas']['ItemLink'];
 export type Processing = components['schemas']['Processing'];
 export type Problem = components['schemas']['Problem'];
 
@@ -865,6 +873,51 @@ export function createStore({
         body: { itemId, decision },
       });
       if (!response.ok) throw new Error(`decide failed: ${response.status}`);
+      notify();
+    },
+
+    /** 대상 탭 목록. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */
+    async targets(query: { sort?: 'recent' | 'name' | 'count'; kind?: string; q?: string }): Promise<TargetList | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/targets', { params: { query }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      if (!data) return 'unavailable';
+      const card = (c: components['schemas']['TargetCard']): TargetCard => ({
+        ...c,
+        image: c.thumbnailMaterialId ? serverImage(c.thumbnailMaterialId, 'thumbnail', session.token) : undefined,
+      });
+      return { ...data, targets: data.targets.map(card), empty: data.empty.map(card) };
+    },
+
+    /** 대상 상세. 없거나 못 읽으면 `unavailable`이다. */
+    async target(id: string): Promise<TargetDetail | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/targets/{id}', { params: { path: { id } }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      if (!data) return 'unavailable';
+      return {
+        ...data,
+        materials: data.materials.map((m) => ({
+          ...m,
+          thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', session.token) : undefined,
+        })),
+      };
+    },
+
+    /** 대상 직접 메모(비우면 지운다). 실패하면 오류를 던진다. */
+    async saveTargetMemo(id: string, memo: string) {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response } = await api.PUT('/api/targets/{id}/memo', {
+        params: { path: { id } },
+        headers: authHeader(session.token),
+        body: { memo },
+      });
+      if (!response.ok) throw new Error(`memo failed: ${response.status}`);
       notify();
     },
 

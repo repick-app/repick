@@ -14,10 +14,24 @@ const titleOf = (e: Entry) =>
   (e.material.title ?? e.material.preview ?? '').split('\n')[0] || FALLBACK[e.material.kind];
 
 /** 할 일 한 줄: ‘오름결 카페 · 변경 제안 2’ / ‘자료 · 변경 제안 1’ */
-const describe = (t: Task) =>
-  t.kind === 'processing_failed'
-    ? '정리하다 멈췄어요 · 원본은 저장돼 있어요'
-    : `${t.itemId ? t.itemName || '이름 없는 대상' : '자료'} · 변경 제안 ${t.count}`;
+const scope = (t: Task) => (t.itemId ? t.itemName || '이름 없는 대상' : '자료');
+
+const describe = (t: Task) => {
+  switch (t.kind) {
+    case 'processing_failed':
+      return '정리하다 멈췄어요 · 원본은 저장돼 있어요';
+    case 'link_candidates':
+      return `${scope(t)} · 같은 대상인지 확인해 주세요`;
+    case 'link_held':
+      return `${scope(t)} · 구분 단서가 부족해 연결을 보류했어요`;
+    default:
+      return `${scope(t)} · 변경 제안 ${t.count}`;
+  }
+};
+
+/** 카드 칩: 연결 할 일이 있으면 ‘연결 확인 필요’, 아니면 ‘변경 확인 필요’ */
+const confirmChip = (tasks: Task[]) =>
+  tasks.some((t) => t.kind === 'link_candidates' || t.kind === 'link_held') ? '연결 확인 필요' : '변경 확인 필요';
 
 function Section({ title, entries, category }: { title: string; entries: Entry[]; category: Task['category'] }) {
   if (entries.length === 0) return null;
@@ -44,7 +58,7 @@ function Section({ title, entries, category }: { title: string; entries: Entry[]
               </Text>
             ))}
           <Text style={category === 'problem' ? styles.problemChip : styles.confirmChip}>
-            {category === 'problem' ? '정리 문제' : '변경 확인 필요'}
+            {category === 'problem' ? '정리 문제' : confirmChip(e.tasks)}
           </Text>
         </Pressable>
       ))}

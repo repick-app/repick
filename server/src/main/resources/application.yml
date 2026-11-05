@@ -60,6 +60,10 @@ repick:
       period: 30d
       max-cost-usd: 20
       check-interval: 10m
+  linking:
+    # 동일 대상 연결 후보: 상위 N개와 pg_trgm 유사도 하한(이름 + 구분 단위)
+    candidates: 10
+    min-similarity: 0.3
   link:
     # 링크 내용 확보 상한. 넘으면 시간초과·크기 초과로 남기고 URL만으로 정리한다.
     timeout: 10s
