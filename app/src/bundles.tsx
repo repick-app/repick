@@ -28,6 +28,31 @@ export function useBundles() {
   return bundles;
 }
 
+/** 선택 하나를 켜거나 끈 새 집합(보관함·묶음 상세 선택 모드) */
+export function toggled(set: Set<string> | null, id: string) {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
+}
+
+/** 묶음 화면의 아래 시트·버튼(묶음에 담기, 묶음 관리 메뉴) */
+export const sheetStyles = StyleSheet.create({
+  primary: { backgroundColor: colors.primary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: '#fff', fontSize: 15, fontWeight: '500' },
+  disabled: { opacity: 0.4 },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(31,31,36,0.32)' },
+  sheet: {
+    backgroundColor: colors.surface,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 32,
+    gap: 12,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border },
+});
+
 /** 묶음 목록 한 줄(Figma M1): 최근 담은 자료 썸네일 셋, 이름, 자료 수 · 최근 추가 */
 export function BundleRow({ bundle, onPress }: { bundle: BundleCard; onPress: () => void }) {
   const meta = bundle.materialCount
@@ -112,13 +137,13 @@ export function NameForm({
       )}
       <View style={styles.formActions}>
         <Pressable
-          style={[styles.primarySmall, (empty || busy) && styles.disabled]}
+          style={[styles.primarySmall, (empty || busy) && sheetStyles.disabled]}
           onPress={() => void save()}
           disabled={empty || busy}
           accessibilityRole="button"
           accessibilityState={{ disabled: empty || busy, busy }}
         >
-          <Text style={styles.primaryText}>{failed ? '다시 저장' : submit}</Text>
+          <Text style={sheetStyles.primaryText}>{failed ? '다시 저장' : submit}</Text>
         </Pressable>
         <Pressable style={styles.textButton} onPress={onCancel} disabled={busy} accessibilityRole="button">
           <Text style={styles.textButtonText}>취소</Text>
@@ -180,16 +205,16 @@ export function useAddToBundle(onDone: (bundleId: string) => void) {
   const close = () => setSheet(null);
   const element = (
     <Modal visible={sheet !== null} transparent animationType="slide" onRequestClose={close}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
+      <View style={sheetStyles.backdrop}>
+        <View style={sheetStyles.sheet}>
+          <View style={sheetStyles.handle} />
           {sheet?.step === 'loading' && <ActivityIndicator color={colors.muted} style={styles.loading} />}
           {sheet?.step === 'unavailable' && (
             <>
               <Text style={[styles.title, styles.failedTitle]}>묶음을 불러오지 못했어요</Text>
               <Text style={styles.note}>인터넷에 연결되어 있어야 묶음에 담을 수 있어요.</Text>
-              <Pressable style={styles.primary} onPress={() => void start(ids, preselect)} accessibilityRole="button">
-                <Text style={styles.primaryText}>다시 시도</Text>
+              <Pressable style={sheetStyles.primary} onPress={() => void start(ids, preselect)} accessibilityRole="button">
+                <Text style={sheetStyles.primaryText}>다시 시도</Text>
               </Pressable>
               <Pressable style={styles.textButton} onPress={close} accessibilityRole="button">
                 <Text style={styles.textButtonText}>닫기</Text>
@@ -291,13 +316,13 @@ function Choose({
         </Text>
       )}
       <Pressable
-        style={[styles.primary, !ready && styles.disabled]}
+        style={[sheetStyles.primary, !ready && sheetStyles.disabled]}
         onPress={() => onConfirm(sheet)}
         disabled={!ready}
         accessibilityRole="button"
         accessibilityState={{ disabled: !ready, busy }}
       >
-        <Text style={styles.primaryText}>{failed ? '다시 시도' : label}</Text>
+        <Text style={sheetStyles.primaryText}>{failed ? '다시 시도' : label}</Text>
       </Pressable>
       <Pressable style={styles.textButton} onPress={onCancel} disabled={busy} accessibilityRole="button">
         <Text style={styles.textButtonText}>취소</Text>
@@ -360,22 +385,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primary: { backgroundColor: colors.primary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontSize: 15, fontWeight: '500' },
-  disabled: { opacity: 0.4 },
   textButton: { height: 48, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   textButtonText: { color: colors.primary, fontSize: 15, fontWeight: '500' },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(31,31,36,0.32)' },
-  sheet: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 32,
-    gap: 12,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-  },
-  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border },
   loading: { marginVertical: 40 },
   title: { fontSize: 17, fontWeight: '700', color: colors.text },
   failedTitle: { color: colors.danger },

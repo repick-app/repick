@@ -153,12 +153,16 @@ export default function MaterialDetail() {
 
   async function leaveBundles(bundles: BundleRef[]) {
     setKept({ bundles, busy: true, failed: false });
+    const left = [...bundles];
     try {
-      // 이미 빠진 묶음은 서버가 건너뛰므로 실패한 뒤 다시 보내도 된다.
-      for (const b of bundles) await store.removeFromBundle(b.id, [id]);
+      while (left.length) {
+        await store.removeFromBundle(left[0].id, [id]);
+        left.shift();
+      }
       setKept(null);
     } catch {
-      setKept({ bundles, busy: false, failed: true });
+      // 이미 뺀 묶음은 안내에서 지우고, 남은 묶음만 다시 시도한다.
+      setKept({ bundles: left, busy: false, failed: true });
     }
   }
 

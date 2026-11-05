@@ -3,7 +3,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { NameForm } from '../../bundles';
+import { NameForm, sheetStyles, toggled } from '../../bundles';
 import { store } from '../../core/expo';
 import type { BundleDetail } from '../../core/store';
 import { MaterialCard, serverCard } from '../../materials';
@@ -77,12 +77,7 @@ export default function Bundle() {
 
   const count = bundle.materials.length;
   const chosen = picked ? bundle.materials.filter((m) => picked.has(m.id)).map((m) => m.id) : [];
-  const toggle = (mid: string) =>
-    setPicked((s) => {
-      const next = new Set(s);
-      if (!next.delete(mid)) next.add(mid);
-      return next;
-    });
+  const toggle = (mid: string) => setPicked((s) => toggled(s, mid));
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -159,20 +154,20 @@ export default function Bundle() {
       {picked && (
         <View style={styles.bar}>
           <Pressable
-            style={[styles.primary, (!chosen.length || busy) && styles.disabled]}
+            style={[sheetStyles.primary, (!chosen.length || busy) && sheetStyles.disabled]}
             disabled={!chosen.length || busy}
             onPress={() => void remove(chosen)}
             accessibilityRole="button"
             accessibilityState={{ disabled: !chosen.length || busy, busy }}
           >
-            <Text style={styles.primaryText}>묶음에서 빼기 · {chosen.length}개</Text>
+            <Text style={sheetStyles.primaryText}>묶음에서 빼기 · {chosen.length}개</Text>
           </Pressable>
         </View>
       )}
       <Modal visible={menu !== null} transparent animationType="slide" onRequestClose={() => setMenu(null)}>
-        <Pressable style={styles.backdrop} onPress={() => setMenu(null)} accessibilityLabel="닫기">
-          <Pressable style={styles.sheet}>
-            <View style={styles.handle} />
+        <Pressable style={sheetStyles.backdrop} onPress={() => setMenu(null)} accessibilityLabel="닫기">
+          <Pressable style={[sheetStyles.sheet, styles.menu]}>
+            <View style={[sheetStyles.handle, styles.handleGap]} />
             <MenuItem
               label="이름 바꾸기"
               onPress={() => {
@@ -203,7 +198,7 @@ export default function Bundle() {
                   }}
                   accessibilityRole="button"
                 >
-                  <Text style={styles.primaryText}>묶음 삭제</Text>
+                  <Text style={sheetStyles.primaryText}>묶음 삭제</Text>
                 </Pressable>
               </>
             )}
@@ -249,20 +244,8 @@ const styles = StyleSheet.create({
   failureTitle: { flex: 1, fontSize: 13, fontWeight: '500', color: colors.danger },
   failureBody: { fontSize: 12, color: colors.textSecondary },
   bar: { position: 'absolute', left: 16, right: 16, bottom: 12 },
-  primary: { backgroundColor: colors.primary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontSize: 15, fontWeight: '500' },
-  disabled: { opacity: 0.4 },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(31,31,36,0.32)' },
-  sheet: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 32,
-    gap: 4,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-  },
-  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 8 },
+  menu: { gap: 4 },
+  handleGap: { marginBottom: 8 },
   menuItem: { paddingVertical: 14 },
   menuText: { fontSize: 15, fontWeight: '500', color: colors.text },
   dangerText: { color: colors.danger },

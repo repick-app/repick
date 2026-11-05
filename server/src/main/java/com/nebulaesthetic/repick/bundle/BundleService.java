@@ -76,6 +76,7 @@ public class BundleService {
     }
 
     /** 마지막 열람순(열지 않은 묶음은 만든 시각으로 센다) */
+    // shortcut: 묶음 수 상한·페이지가 없다. 묶음이 수백 개를 넘으면 페이지로 나눈다.
     public BundleList list(CurrentAccount account) {
         return new BundleList(db.sql("""
                         select b.id, b.name, count(bm.material_id) as material_count, b.open_count,
@@ -111,6 +112,7 @@ public class BundleService {
         return new Created(id);
     }
 
+    // shortcut: 담긴 자료를 모두 돌려준다(보관함 목록처럼 200개로 자르지 않는다). 묶음이 커지면 페이지로 나눈다.
     public Detail detail(CurrentAccount account, UUID id) {
         var row = row(account, id);
         var ids = db.sql("select material_id from bundle_materials where bundle_id = :id")
@@ -154,9 +156,11 @@ public class BundleService {
     /** 이 묶음에서만 뺀다. 자료·다른 묶음·대상 연결은 그대로다. 이미 빠진 자료는 건너뛴다. */
     public void remove(CurrentAccount account, UUID id, List<UUID> materialIds) {
         var request = ids(materialIds);
-        row(account, id);
-        db.sql("delete from bundle_materials where bundle_id = :id and material_id in (:ids)")
-                .param("id", id).param("ids", request).update();
+        tx.executeWithoutResult(status -> {
+            row(account, id);
+            db.sql("delete from bundle_materials where bundle_id = :id and material_id in (:ids)")
+                    .param("id", id).param("ids", request).update();
+        });
     }
 
     /** 묶음만 지운다(담긴 관계는 외래키로 함께). 자료는 보관함에 남는다. */

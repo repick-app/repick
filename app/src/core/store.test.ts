@@ -1589,6 +1589,10 @@ test('after editing a material that is in bundles, the bundles are offered once'
   expect(server.bundleRequests.filter((r) => r.endsWith('/bundles') && r.startsWith('GET /api/materials'))).toEqual([]);
 
   await store.editOrganization(a.id, edit);
+  // 못 읽으면 다음에 다시 묻는다.
+  server.setFailBundles(true);
+  expect(await store.bundleNotice(a.id)).toEqual([]);
+  server.setFailBundles(false);
   expect(await store.bundleNotice(a.id)).toEqual([{ id: trip, name: '제주 여행' }]);
   expect(await store.bundleNotice(a.id)).toEqual([]);
 });

@@ -532,13 +532,17 @@ export function createStore({
       : { kind: 'text', title: titleOf(content), text: content };
   }
 
-  /** 본문 없는 묶음 요청: 실패하면 오류를 던지고, 성공하면 화면에 알린다. */
-  async function bundleCall(what: string, call: (headers: Record<string, string>) => Promise<{ response: Response }>) {
+  /** 묶음 쓰기 요청: 실패하면 오류를 던지고, 성공하면 화면에 알리고 응답 본문을 돌려준다. */
+  async function bundleCall<T>(
+    what: string,
+    call: (headers: Record<string, string>) => Promise<{ data?: T; response: Response }>,
+  ): Promise<T | undefined> {
     const session = await auth.current();
     if (!session) throw new Error('signed out');
-    const { response } = await call(authHeader(session.token));
+    const { data, response } = await call(authHeader(session.token));
     if (!response.ok) throw new Error(`${what} bundle failed: ${response.status}`);
     notify();
+    return data;
   }
 
   /** 고른 자료 중 아직 서버 보관이 확인되지 않은(기기에만 있는) 행 */
@@ -1003,7 +1007,7 @@ export function createStore({
 
     /**
      * 정리 정보를 고친 뒤 처음 한 번만, 그 자료가 들어 있는 묶음을 돌려준다(‘그대로 두기 / 묶음에서 빼기’).
-     * 고치지 않았거나 이미 보여 줬거나 못 읽으면 빈 목록이다.
+     * 고치지 않았거나 이미 보여 줬으면 빈 목록이다. 못 읽으면 빈 목록이고, 다음에 다시 묻는다.
      */
     async bundleNotice(materialId: string): Promise<BundleRef[]> {
       if (!edited.delete(materialId)) return [];
@@ -1012,6 +1016,7 @@ export function createStore({
       const { data } = await api
         .GET('/api/materials/{id}/bundles', { params: { path: { id: materialId } }, headers: authHeader(session.token) })
         .catch(() => ({ data: undefined }));
+      if (!data) edited.add(materialId);
       return data?.bundles ?? [];
     },
 
@@ -1066,26 +1071,16 @@ export function createStore({
 
     /** 이름만으로 묶음을 만든다(고른 자료가 있으면 함께 담는다). 새 묶음 ID를 돌려준다. 실패하면 오류를 던진다. */
     async createBundle(name: string, materialIds: string[] = []): Promise<string> {
-      const session = await auth.current();
-      if (!session) throw new Error('signed out');
-      const { data } = await api.POST('/api/bundles', { body: { name, materialIds }, headers: authHeader(session.token) });
-      if (!data) throw new Error('create bundle failed');
-      notify();
-      return data.id;
+      const data = await bundleCall('create', (headers) => api.POST('/api/bundles', { body: { name, materialIds }, headers }));
+      return data!.id;
     },
 
     /** 고른 자료를 담는다(이미 있는 자료는 건너뛴다). 새로 담은 수를 돌려준다. 실패하면 오류를 던진다. */
     async addToBundle(id: string, ids: string[]): Promise<number> {
-      const session = await auth.current();
-      if (!session) throw new Error('signed out');
-      const { data } = await api.POST('/api/bundles/{id}/materials', {
-        params: { path: { id } },
-        body: { ids },
-        headers: authHeader(session.token),
-      });
-      if (!data) throw new Error('add to bundle failed');
-      notify();
-      return data.added;
+      const data = await bundleCall('add to', (headers) =>
+        api.POST('/api/bundles/{id}/materials', { params: { path: { id } }, body: { ids }, headers }),
+      );
+      return data!.added;
     },
 
     /** 이 묶음에서만 뺀다. 실패하면 오류를 던진다. */

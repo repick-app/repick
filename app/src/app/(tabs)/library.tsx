@@ -2,7 +2,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useAddToBundle } from '../../bundles';
+import { toggled, useAddToBundle } from '../../bundles';
 import { store } from '../../core/expo';
 import { useDeleteMaterials } from '../../deletion';
 import {
@@ -30,19 +30,22 @@ export default function Library() {
   const [hits, setHits] = useState<Card[] | 'unavailable' | null>(null);
   // 선택 모드 동안 찾기 결과로 나온 자료(보관함 목록 200개 밖일 수 있다)
   const found = useRef(new Set<string>());
+  // 늦게 온 이전 찾기 응답이 새 결과를 덮지 않게 마지막 요청만 반영한다.
+  const searches = useRef(0);
   const end = () => {
     setSelected(null);
     setQuery('');
     setHits(null);
     found.current.clear();
+    searches.current++;
+    // 묶음에서 왔어도 취소하거나 떠나면 다음에 보관함을 열 때 선택 모드로 열지 않는다.
+    if (pick) router.setParams({ pick: undefined });
   };
   const deletion = useDeleteMaterials(end);
   const bundling = useAddToBundle((bundleId) => {
     end();
-    if (pick) {
-      router.setParams({ pick: undefined });
-      router.push({ pathname: '/bundle/[id]', params: { id: bundleId } });
-    }
+    // 묶음 상세에서 왔으면 그 묶음으로 돌아간다(이미 열려 있으면 새로 쌓지 않는다).
+    if (pick) router.navigate({ pathname: '/bundle/[id]', params: { id: bundleId } });
   });
   const hideSave = useHideSave();
   const selecting = selected !== null;
@@ -59,25 +62,23 @@ export default function Library() {
   );
 
   async function find() {
+    const request = ++searches.current;
     const q = query.trim();
     if (!q) return setHits(null);
     const result = await store.search(q);
-    setHits(result === 'unavailable' ? 'unavailable' : result.hits.map(serverCard));
+    if (request !== searches.current) return;
+    const next = result === 'unavailable' ? 'unavailable' : result.hits.map(serverCard);
+    if (next !== 'unavailable') next.forEach((c) => found.current.add(c.id));
+    setHits(next);
   }
 
   const visible = hits && hits !== 'unavailable' ? hits : cards;
-  if (hits && hits !== 'unavailable') hits.forEach((c) => found.current.add(c.id));
   // 지워졌거나 목록에서 빠진 자료는 선택에서도 뺀다.
   const present = new Set(cards.map((c) => c.id));
   const chosen = selected ? [...selected].filter((id) => present.has(id) || found.current.has(id)) : [];
   const shownChosen = visible.filter((c) => selected?.has(c.id)).length;
   const hidden = chosen.length - shownChosen;
-  const toggle = (id: string) =>
-    setSelected((s) => {
-      const next = new Set(s);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const toggle = (id: string) => setSelected((s) => toggled(s, id));
   const selectAll = (on: boolean) =>
     setSelected((s) => {
       const next = new Set(s);
@@ -112,7 +113,10 @@ export default function Library() {
                 value={query}
                 onChangeText={(text) => {
                   setQuery(text);
-                  if (!text.trim()) setHits(null);
+                  if (!text.trim()) {
+                    searches.current++;
+                    setHits(null);
+                  }
                 }}
                 onSubmitEditing={() => void find()}
                 returnKeyType="search"
