@@ -251,7 +251,6 @@ export default function MaterialDetail() {
               </View>
             )}
             {detail.processing === 'processing' && <Text style={styles.notice}>저장됨 · 정리 중</Text>}
-
             {detail.image && (
               <Image source={detail.image} style={styles.image} resizeMode="contain" accessibilityLabel="저장한 사진" />
             )}

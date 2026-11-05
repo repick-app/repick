@@ -216,7 +216,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   bannerText: { fontSize: 13, color: colors.text, flex: 1 },
-  waiting: { backgroundColor: colors.border, borderRadius: 12, padding: 14, gap: 4, marginTop: 12 },
+  waiting: { backgroundColor: colors.border, borderRadius: 12, padding: 14, gap: 4 },
   waitingTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   waitingBody: { fontSize: 13, color: colors.text, lineHeight: 19 },
   dimmed: { opacity: 0.45 },
