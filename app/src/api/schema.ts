@@ -159,10 +159,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 홈 ‘확인할 내용’. 자료별로 묶은 항목별 할 일이다. `confirm`(확인 필요: 변경 제안)과 `problem`(처리 문제: 정리 실패)을 나누고, 배지 수는 확인 필요가 있는 자료 수만 센다. */
+        /** 홈 ‘확인할 내용’. 자료별로 묶은 항목별 할 일이다. `confirm`(확인 필요: 변경 제안·연결 후보·연결 확인 필요)과 `problem`(처리 문제: 정리 실패)을 나누고, 배지 수는 미루지 않은 확인 필요가 있는 자료 수만 센다. ‘나중에 확인’한 할 일은 deferred로 목록에 남는다. */
         get: operations["listReview"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 항목 연결 비교 — 원본 단서, 현재 연결, 후보별 맞는 점·다른 점. target을 주면 그 대상(직접 찾아 고른 대상)도 같은 방식으로 견줘 picked에 넣는다. */
+        get: operations["getItemLink"];
+        put?: never;
+        /** 연결 결정. 그 항목의 연결만 바꾸고(대표 정보는 연결에서 계산되므로 함께 바뀐다), 원본·메모·분류·같은 자료의 다른 항목은 그대로다. 해제·해당 없음·대상 삭제는 결정 당시 근거 지문을 남겨 같은 근거로 다시 연결·제안하지 않는다. 응답(link_response)과 처리 결과(link_result: applied·failed)는 따로 기록한다. 실패하면 아무것도 바뀌지 않는다. */
+        post: operations["decideItemLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -216,7 +236,8 @@ export interface paths {
         get: operations["getTarget"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** 대상 삭제. 연결을 풀고 대상 삭제로 기록해 같은 근거로 다시 연결하지 않는다. 직접 메모도 지워진다. 자료·항목·정리 정보는 그대로 남는다. */
+        delete: operations["deleteTarget"];
         options?: never;
         head?: never;
         patch?: never;
@@ -548,6 +569,47 @@ export interface components {
             origin?: ("auto" | "user") | null;
             reason?: string | null;
             candidateCount: number;
+            /** @description 연결된 항목에 반대 근거(다름·구분 단서 충돌)가 나와 연결을 유지한 채 확인을 기다린다. */
+            needsConfirmation: boolean;
+        };
+        /** @description 비교한 대상 하나. matches·differences는 그 항목의 이름·구분 단위·속성을 대상에 연결된 다른 항목의 값과 견준 것이다 (판단에서 온 구분 단서는 matches 앞에). conflict: 구분 단위가 서로 다르다(고르면 한 번 더 확인). */
+        LinkCompared: {
+            /** Format: uuid */
+            targetId: string;
+            name?: string | null;
+            materialCount: number;
+            matches: string[];
+            differences: string[];
+            conflict: boolean;
+        };
+        LinkComparison: {
+            /** Format: uuid */
+            itemId: string;
+            /** Format: uuid */
+            materialId: string;
+            name?: string | null;
+            /** @description 원본에서 읽은 단서 */
+            clues: string[];
+            /** @description 같은 자료의 다른 항목 이름(영향 범위 문구용, 이름이 없으면 빈 문자열) */
+            otherItems: string[];
+            /** @description 지금 연결. 없으면 null */
+            current?: components["schemas"]["LinkCompared"] | null;
+            needsConfirmation: boolean;
+            candidates: components["schemas"]["LinkCompared"][];
+            /** @description target으로 요청한 대상. 요청하지 않았으면 null */
+            picked?: components["schemas"]["LinkCompared"] | null;
+            /** @description ‘나중에 확인’했고 그 뒤 새 근거가 없다 */
+            deferred: boolean;
+        };
+        LinkDecision: {
+            /**
+             * @description link 이 대상에 연결·다른 대상에 연결(targetId) / none 후보 모두 해당 없음 / defer 나중에 확인 / keep 확인 필요인 연결 유지 / unlink 연결 해제
+             * @enum {string}
+             */
+            decision: "link" | "none" | "defer" | "keep" | "unlink";
+            targetId?: string | null;
+            /** @description 구분 단위가 다른 대상을 고르고 차이를 본 뒤 한 번 더 확인했다 */
+            confirmed?: boolean;
         };
         TargetCard: {
             /** Format: uuid */
@@ -634,13 +696,15 @@ export interface components {
              */
             category: "confirm" | "problem";
             /** @enum {string} */
-            kind: "value_proposal" | "processing_failed" | "link_candidates" | "link_held";
+            kind: "value_proposal" | "processing_failed" | "link_candidates" | "link_held" | "link_needs_confirmation";
             itemId?: string | null;
             itemName?: string | null;
             count: number;
+            /** @description 그 항목을 ‘나중에 확인’했고 그 뒤 새 근거가 없다(배지에서 빠진다) */
+            deferred: boolean;
         };
         ReviewList: {
-            /** @description 확인 필요가 있는 자료 수(처리 문제는 세지 않는다) */
+            /** @description 미루지 않은 확인 필요가 있는 자료 수(처리 문제는 세지 않는다) */
             badge: number;
             materials: {
                 material: components["schemas"]["MaterialSummary"];
@@ -812,7 +876,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found" | "target_invalid" | "target_not_found";
+            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found" | "target_invalid" | "target_not_found" | "link_invalid" | "link_not_found" | "link_conflict";
             /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
             retryAfterSeconds?: number;
         };
@@ -1224,6 +1288,94 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    getItemLink: {
+        parameters: {
+            query?: {
+                target?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 연결 비교 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkComparison"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 항목(`item_not_found`)·대상(`target_not_found`)이다. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    decideItemLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkDecision"];
+            };
+        };
+        responses: {
+            /** @description 처리했다. 처리한 뒤의 연결 비교 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkComparison"];
+                };
+            };
+            /** @description decision이 알 수 없거나 link인데 targetId가 없다(`link_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 항목(`item_not_found`)·대상(`target_not_found`)이다. 그 결정을 할 연결·후보가 없다 (`link_not_found`, 이미 처리했거나 새 분석이 바꿈). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 고른 대상과 구분 단위가 서로 달라 한 번 더 확인해야 한다(`link_conflict`, confirmed true로 다시 보낸다). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listExistingValues: {
         parameters: {
             query: {
@@ -1317,6 +1469,36 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TargetDetail"];
                 };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteTarget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 지웠다. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */

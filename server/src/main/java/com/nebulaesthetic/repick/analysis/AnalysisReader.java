@@ -43,9 +43,10 @@ public class AnalysisReader {
     /**
      * 항목의 연결. state: linked(연결됨) / candidates(후보 확인 필요) / held(구분 단서 부족으로 보류) / no_match(미확인).
      * linked면 대상과 같은 대상의 자료 수, origin(auto·user), 짧은 이유가 있다. 아직 판단 전이거나 not_needed면 항목에 없다(null).
+     * needsConfirmation: 연결된 항목에 반대 근거가 나와 연결을 유지한 채 확인을 기다린다.
      */
     public record Link(String state, UUID targetId, String targetName, Long materialCount, String origin,
-                       String reason, int candidateCount) {
+                       String reason, int candidateCount, boolean needsConfirmation) {
     }
 
     public record Item(UUID id, int mentionNo, Value name, Value identityUnit, String targetType, String status,
@@ -72,7 +73,7 @@ public class AnalysisReader {
     }
 
     private record LinkRow(UUID itemId, String status, UUID targetId, String origin, String detail, String name,
-                           long materialCount) {
+                           long materialCount, boolean needsConfirmation) {
     }
 
     public Processing processing(UUID materialId) {
@@ -108,7 +109,7 @@ public class AnalysisReader {
                 .param("account", accountId).param("material", materialId).query(ItemRow.class).list();
         var links = db.sql("""
                         select l.item_id, l.status, l.target_id, l.origin, l.detail::text as detail, s.name,
-                               s.material_count
+                               s.material_count, l.needs_confirmation
                         from item_links l
                         join items i on i.id = l.item_id
                         join target_summary s on s.target_id = l.target_id
@@ -135,14 +136,15 @@ public class AnalysisReader {
         var linked = rows.stream().filter(r -> r.status().equals("linked")).findFirst();
         if (linked.isPresent()) {
             var r = linked.get();
-            return new Link("linked", r.targetId(), r.name(), r.materialCount(), r.origin(), reasonOf(r), 0);
+            return new Link("linked", r.targetId(), r.name(), r.materialCount(), r.origin(), reasonOf(r), 0,
+                    r.needsConfirmation());
         }
         var candidates = (int) rows.stream().filter(r -> r.status().equals("candidate")).count();
         // 구분 단서가 빠진 보류는 후보가 있어도 보류로 보인다(후보 확인과 다른 할 일).
-        if ("held".equals(item.linkOutcome())) return new Link("held", null, null, null, null, null, candidates);
-        if (candidates > 0) return new Link("candidates", null, null, null, null, null, candidates);
+        if ("held".equals(item.linkOutcome())) return new Link("held", null, null, null, null, null, candidates, false);
+        if (candidates > 0) return new Link("candidates", null, null, null, null, null, candidates, false);
         if (item.linkOutcome() == null) return null;
-        return new Link("no_match", null, null, null, null, null, 0);
+        return new Link("no_match", null, null, null, null, null, 0, false);
     }
 
     /** 확률 숫자 없이 짧게: ‘모델명·버전 일치로 자동 연결’, ‘처음 저장한 대상’, ‘내가 연결’ */

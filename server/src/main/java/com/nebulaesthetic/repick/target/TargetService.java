@@ -6,7 +6,10 @@ import com.nebulaesthetic.repick.storage.MaterialService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,10 +33,14 @@ public class TargetService {
 
     private final JdbcClient db;
     private final MaterialService materials;
+    private final TransactionTemplate tx;
+    private final Clock clock;
 
-    TargetService(JdbcClient db, MaterialService materials) {
+    TargetService(JdbcClient db, MaterialService materials, TransactionTemplate tx, Clock clock) {
         this.db = db;
         this.materials = materials;
+        this.tx = tx;
+        this.clock = clock;
     }
 
     /** badge: 카드 배지 하나(확인 필요 > 연결 자료 없음). match: 검색했을 때 어디서 맞았는지 */
@@ -233,5 +240,44 @@ public class TargetService {
                 .param("memo", value).param("account", account.id()).param("id", id).update();
         if (updated == 0) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
         return detail(account, id);
+    }
+
+    /**
+     * 대상 삭제. 연결을 대상 삭제(target_deleted, 그때 항목의 입력 지문)로 끝내 같은 근거로 다시 붙이지 않고, 대상 행을 지운다.
+     * 그 대상과의 후보·거절·해제 기록은 대상과 함께 없어진다. 자료·항목·정리 정보는 그대로 남는다.
+     */
+    public void delete(CurrentAccount account, UUID id) {
+        tx.executeWithoutResult(status -> {
+            var found = db.sql("select id from targets where account_id = :account and id = :id for update")
+                    .param("account", account.id()).param("id", id).query(UUID.class).optional();
+            if (found.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
+            var items = db.sql("select distinct item_id from item_links where target_id = :id")
+                    .param("id", id).query(UUID.class).list();
+            if (!items.isEmpty()) {
+                // 항목 행을 잠가 연결 단계·연결 결정과 겹치지 않게 한다.
+                db.sql("select id from items where id in (:ids) order by id for update").param("ids", items)
+                        .query(UUID.class).list();
+            }
+            db.sql("""
+                            update item_links l set status = 'target_deleted', needs_confirmation = false,
+                                                    ended_at = :now,
+                                                    input_fingerprint = coalesce(i.input_fingerprint, 'before-v11')
+                            from items i where i.id = l.item_id and l.target_id = :id and l.status = 'linked'
+                            """)
+                    .param("now", Timestamp.from(clock.instant())).param("id", id).update();
+            db.sql("delete from item_links where target_id = :id and status <> 'target_deleted'").param("id", id)
+                    .update();
+            db.sql("delete from targets where id = :id").param("id", id).update();
+            if (!items.isEmpty()) {
+                // 연결·후보가 모두 빠진 항목은 미확인으로 보인다(구분 단서 누락 보류는 그대로).
+                db.sql("""
+                                update items i set link_outcome = coalesce(i.link_outcome, 'no_match'),
+                                                   deferred_fingerprint = null
+                                where i.id in (:ids) and not exists (select 1 from item_links l where l.item_id = i.id
+                                                                     and l.status in ('linked', 'candidate'))
+                                """)
+                        .param("ids", items).update();
+            }
+        });
     }
 }

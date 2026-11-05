@@ -30,6 +30,9 @@ import java.util.UUID;
  * 같음인데 구분 단서 없음 → 보류 / 모두 다름·후보 없음 → identified면 새 대상, 아니면 미확인 / not_needed → 판단 안 함.
  * 대상에 구분 단위가 있으면 새 항목의 구분 단위가 그중 하나와 같아야 같음으로 본다. 새 항목에 없으면 구분 단서 누락(보류),
  * 다르면 충돌(후보 확인)이다(이름만 같은 다른 지점·모델을 자동으로 잇지 않는다 — 판단 결과와 구분 단서 일치가 모두 필요하다).
+ *
+ * <p>이미 연결된 항목은 입력 지문이 바뀌었을 때(새 근거)만 지금 대상과 다시 견준다. 다름이나 구분 단위 충돌이 나오면
+ * 연결을 유지한 채 확인 필요(needs_confirmation)로 둔다.
  */
 @Component
 class LinkMaterial {
@@ -98,6 +101,17 @@ class LinkMaterial {
     record Decision(UUID itemId, String fingerprint, String targetType, Kind kind, List<Judged> judged) {
     }
 
+    /** 새 근거로 다시 본 기존 연결. contrary면 연결을 유지한 채 확인 필요가 된다. */
+    record Recheck(UUID itemId, UUID targetId, String fingerprint, boolean contrary) {
+    }
+
+    private record LinkedRow(UUID id, String identification, String fingerprint, String name, String unit,
+                             String targetType, UUID targetId) {
+        ItemRow item() {
+            return new ItemRow(id, identification, fingerprint, name, unit, targetType);
+        }
+    }
+
     private record ItemRow(UUID id, String identification, String fingerprint, String name, String unit,
                            String targetType) {
     }
@@ -109,7 +123,8 @@ class LinkMaterial {
     }
 
     /**
-     * 그 자료의 아직 연결·후보가 없는 항목(not_needed 제외)을 판단해 적용하고 작업을 끝낸다.
+     * 그 자료의 아직 연결·후보가 없는 항목(not_needed, 지금 지문으로 사용자가 해제·해당 없음을 고른 항목 제외)을 판단해
+     * 적용하고 작업을 끝낸다.
      * 모델 호출 오류는 {@link ClaudeGateway.GatewayException}, 스키마 밖 응답은 {@link Invalid}로 알린다(아무것도 쓰지 않음).
      */
     ResultApplier.Outcome run(JobQueue.Job job, String owner) throws Invalid {
@@ -123,7 +138,9 @@ class LinkMaterial {
                         left join info_values t on t.item_id = i.id and t.field = 'target_type' and t.state = 'current'
                         where i.material_id = :material and i.identification <> 'not_needed'
                           and not exists (select 1 from item_links l
-                                          where l.item_id = i.id and l.status in ('linked', 'candidate'))
+                                          where l.item_id = i.id and (l.status in ('linked', 'candidate')
+                                              or (l.status in ('rejected', 'unlinked', 'target_deleted')
+                                                  and l.input_fingerprint = coalesce(i.input_fingerprint, 'before-v11'))))
                         order by i.mention_no
                         """)
                 .param("material", job.materialId()).query(ItemRow.class).list();
@@ -138,7 +155,39 @@ class LinkMaterial {
             decisions.add(new Decision(item.id(), item.fingerprint(), item.targetType(),
                     decide(item, judged), judged));
         }
-        return apply(job, owner, decisions);
+        var rechecks = new ArrayList<Recheck>();
+        for (var linked : linkedWithNewEvidence(job.materialId())) {
+            if (!queue.renewLease(job, owner)) return ResultApplier.Outcome.LOST_LEASE;
+            var item = linked.item();
+            // 견줄 다른 항목이 없는 대상(이 항목만 연결됨)은 다시 볼 것이 없다.
+            var judged = linkedItems(linked.targetId(), item.id()).isEmpty() ? List.<Judged>of()
+                    : judge(job, item, List.of(linked.targetId()));
+            var contrary = judged.stream().anyMatch(j -> j.judgment() == Judgment.DIFFERENT)
+                    || (!judged.isEmpty() && unitCheck(InfoValues.norm(item.unit()), linked.targetId(), item.id())
+                    == UnitCheck.DIFFERENT);
+            rechecks.add(new Recheck(item.id(), linked.targetId(), item.fingerprint(), contrary));
+        }
+        return apply(job, owner, decisions, rechecks);
+    }
+
+    /**
+     * 연결된 항목 중 연결을 정하거나 확인한 뒤 입력 지문이 바뀐(새 근거) 것. 이미 확인 필요인 항목은 다시 보지 않는다.
+     */
+    private List<LinkedRow> linkedWithNewEvidence(UUID materialId) {
+        return db.sql("""
+                        select i.id, i.identification, coalesce(i.input_fingerprint, 'before-v11') as fingerprint,
+                               coalesce(n.value_text, '') as name, coalesce(u.value_text, '') as unit,
+                               coalesce(t.value_text, 'other') as target_type, l.target_id
+                        from items i
+                        join item_links l on l.item_id = i.id and l.status = 'linked' and not l.needs_confirmation
+                        left join info_values n on n.item_id = i.id and n.field = 'target_name' and n.state = 'current'
+                        left join info_values u on u.item_id = i.id and u.field = 'identity_unit' and u.state = 'current'
+                        left join info_values t on t.item_id = i.id and t.field = 'target_type' and t.state = 'current'
+                        where i.material_id = :material and i.identification <> 'not_needed'
+                          and l.input_fingerprint <> coalesce(i.input_fingerprint, 'before-v11')
+                        order by i.mention_no
+                        """)
+                .param("material", materialId).query(LinkedRow.class).list();
     }
 
     /** 정책 매핑 */
@@ -171,7 +220,7 @@ class LinkMaterial {
         for (var targetId : targetIds) {
             var candidate = new LinkedHashMap<String, Object>();
             candidate.put("candidate_key", targetId.toString());
-            candidate.put("linked_items", describe(linkedItems(targetId)));
+            candidate.put("linked_items", describe(linkedItems(targetId, item.id())));
             described.add(candidate);
         }
         body.put("candidates", described);
@@ -215,7 +264,7 @@ class LinkMaterial {
             var clues = j.decidingClues() == null ? List.<String>of()
                     : j.decidingClues().stream().filter(c -> c != null && !c.isBlank()).toList();
             if (judgment == Judgment.SAME) {
-                switch (unitCheck(unit, targetId)) {
+                switch (unitCheck(unit, targetId, item.id())) {
                     // 새 항목에 구분 단위가 없다: 구분 단서 누락 → 보류(판단 불가)
                     case MISSING -> clues = List.of();
                     // 구분 단위가 다르다: 충돌 → 후보 확인
@@ -235,24 +284,25 @@ class LinkMaterial {
      * 대상에 구분 단위가 없거나 새 항목의 구분 단위가 그중 하나와 같으면 MATCH, 대상에는 있는데 새 항목에 없으면 MISSING,
      * 서로 다르면 DIFFERENT다.
      */
-    private UnitCheck unitCheck(String unit, UUID targetId) {
+    private UnitCheck unitCheck(String unit, UUID targetId, UUID self) {
         var units = Set.copyOf(db.sql("""
                         select v.value_norm from item_links l
                         join info_values v on v.item_id = l.item_id and v.field = 'identity_unit' and v.state = 'current'
-                        where l.target_id = :target and l.status = 'linked'
+                        where l.target_id = :target and l.status = 'linked' and l.item_id <> :self
                         """)
-                .param("target", targetId).query(String.class).list());
+                .param("target", targetId).param("self", self).query(String.class).list());
         if (units.isEmpty() || units.contains(unit)) return UnitCheck.MATCH;
         return unit.isEmpty() ? UnitCheck.MISSING : UnitCheck.DIFFERENT;
     }
 
-    /** 판단에 보여 줄 대상의 연결 항목(최근 3개) */
-    private List<UUID> linkedItems(UUID targetId) {
+    /** 판단에 보여 줄 대상의 연결 항목(최근 3개, 판단하는 항목 자신은 빼고) */
+    private List<UUID> linkedItems(UUID targetId, UUID self) {
         return db.sql("""
                         select item_id from item_links where target_id = :target and status = 'linked'
+                          and item_id <> :self
                         order by created_at desc limit 3
                         """)
-                .param("target", targetId).query(UUID.class).list();
+                .param("target", targetId).param("self", self).query(UUID.class).list();
     }
 
     private record ValueRow(UUID itemId, String field, String key, String valueText) {
@@ -308,7 +358,8 @@ class LinkMaterial {
     private record Lock(String status, String leaseOwner) {
     }
 
-    private ResultApplier.Outcome apply(JobQueue.Job job, String owner, List<Decision> decisions) {
+    private ResultApplier.Outcome apply(JobQueue.Job job, String owner, List<Decision> decisions,
+                                        List<Recheck> rechecks) {
         return tx.execute(status -> {
             var lock = db.sql("select status, lease_owner from jobs where id = :id for update")
                     .param("id", job.id()).query(Lock.class).single();
@@ -323,6 +374,7 @@ class LinkMaterial {
                 return ResultApplier.Outcome.MATERIAL_GONE;
             }
             for (var d : decisions) write(job, d, now);
+            for (var r : rechecks) recheck(r);
             queue.finishLocked(job, "succeeded", now);
             return ResultApplier.Outcome.APPLIED;
         });
@@ -332,10 +384,14 @@ class LinkMaterial {
         // 판단하는 사이 연결·후보가 생겼으면(사용자 연결 등) 이 판단은 버린다. 항목 행을 잠가 확인과 쓰기 사이를 막는다.
         db.sql("select id from items where id = :item for update").param("item", d.itemId()).query(UUID.class)
                 .optional();
+        // 같은 근거로 사용자가 해제·해당 없음을 고른 항목도 다시 판단하지 않는다(새 대상도 만들지 않음).
         var decided = db.sql("""
-                        select count(*) from item_links where item_id = :item and status in ('linked', 'candidate')
+                        select count(*) from item_links where item_id = :item
+                          and (status in ('linked', 'candidate')
+                               or (status in ('rejected', 'unlinked', 'target_deleted')
+                                   and input_fingerprint = :fingerprint))
                         """)
-                .param("item", d.itemId()).query(Long.class).single() > 0;
+                .param("item", d.itemId()).param("fingerprint", d.fingerprint()).query(Long.class).single() > 0;
         if (decided) return;
         var outcome = switch (d.kind()) {
             case HELD -> "held";
@@ -370,6 +426,21 @@ class LinkMaterial {
             case NO_MATCH -> {
             }
         }
+    }
+
+    /**
+     * 다시 본 연결을 지금 근거로 확인한 것으로 남긴다(같은 근거로 다시 보지 않음). 반대 근거면 연결은 그대로 두고 확인 필요로 한다.
+     * 판단하는 사이 사용자가 연결을 바꿨으면 버린다.
+     */
+    private void recheck(Recheck r) {
+        db.sql("select id from items where id = :item for update").param("item", r.itemId()).query(UUID.class)
+                .optional();
+        db.sql("""
+                        update item_links set needs_confirmation = :contrary, input_fingerprint = :fingerprint
+                        where item_id = :item and target_id = :target and status = 'linked' and not needs_confirmation
+                        """)
+                .param("contrary", r.contrary()).param("fingerprint", r.fingerprint()).param("item", r.itemId())
+                .param("target", r.targetId()).update();
     }
 
     private void link(JobQueue.Job job, Decision d, UUID targetId, String status, String judgment,
