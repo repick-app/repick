@@ -280,9 +280,10 @@ CREATE TABLE map_infos (
     address             text,
     region_text         text,
     origin              text NOT NULL CHECK (origin IN ('auto', 'user')),
-    state               text NOT NULL CHECK (state IN ('current', 'conflict', 'proposed', 'superseded', 'dismissed')),
+    -- #65: 새 근거가 지금 위치와 다르면 conflict로만 남긴다(proposed는 쓰지 않음). dismissed = '지금 위치 유지'.
+    state               text NOT NULL CHECK (state IN ('current', 'conflict', 'superseded', 'dismissed')),
     input_fingerprint   text,
-    evidence            jsonb NOT NULL DEFAULT '[]',
+    evidence            jsonb NOT NULL DEFAULT '{}',  -- 자동 값의 근거 {from: map_url|address|name}
     created_at          timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (account_id, target_id) REFERENCES targets (account_id, id) ON DELETE CASCADE,
     FOREIGN KEY (account_id, source_material_id) REFERENCES materials (account_id, id) ON DELETE SET NULL (source_material_id),
@@ -511,7 +512,7 @@ SELECT t.account_id, t.material_id, t.item_id, 'confirm' AS category, t.kind, t.
 FROM item_tasks t LEFT JOIN items i ON i.id = t.item_id
 UNION ALL
 SELECT mi.account_id, mi.source_material_id, NULL, 'confirm', 'map_conflict', mi.id::text, false
-FROM map_infos mi WHERE mi.state IN ('conflict', 'proposed') AND mi.source_material_id IS NOT NULL
+FROM map_infos mi WHERE mi.state = 'conflict' AND mi.source_material_id IS NOT NULL
 UNION ALL
 SELECT m.account_id, m.id, NULL, 'problem', 'processing_failed', NULL, false
 FROM materials m JOIN material_processing p ON p.material_id = m.id WHERE p.processing_state = 'problem'

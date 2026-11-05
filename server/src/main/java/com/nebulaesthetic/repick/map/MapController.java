@@ -49,9 +49,7 @@ class MapController {
     @PostMapping("/api/map/events")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void record(CurrentAccount account, @RequestBody Event body) {
-        if (body == null || body.targetId() == null) {
-            throw new com.nebulaesthetic.repick.ApiException(HttpStatus.BAD_REQUEST, "map_invalid");
-        }
-        maps.record(account, body.targetId(), body.action(), body.kind());
+        maps.record(account, body == null ? null : body.targetId(), body == null ? null : body.action(),
+                body == null ? null : body.kind());
     }
 }

@@ -22,13 +22,12 @@ const ACTION: Record<Info['kind'], string> = {
   search_clue: '지도에서 검색',
 };
 
-/** 카드 본문 한 줄: 주소 > 이름·지역 > 좌표 > 링크 */
-export function placeLine(info: MapInfo) {
+/** 카드 본문 한 줄: 주소 > 좌표(이름과 함께) > 이름·지역 > 링크 */
+function placeLine(info: MapInfo) {
   if (info.address) return info.address;
+  if (info.lat != null) return [info.placeName, `${info.lat}, ${info.lng}`].filter(Boolean).join(' · ');
   const named = [info.placeName, info.regionText].filter(Boolean).join(' · ');
-  if (named) return named;
-  if (info.lat != null) return `${info.lat}, ${info.lng}`;
-  return info.url ?? '';
+  return named || (info.url ?? '');
 }
 
 /** 근거 설명: 어디서 왔고 무엇을 뜻하지 않는지 */
@@ -66,10 +65,12 @@ function Badge({ kind }: { kind: Info['kind'] }) {
  */
 export function LocationCard({
   targetId,
+  targetName,
   map,
   onChange,
 }: {
   targetId: string;
+  targetName: string | null;
   map: TargetMap;
   onChange: (map: TargetMap) => void;
 }) {
@@ -79,15 +80,21 @@ export function LocationCard({
   const [decideFailed, setDecideFailed] = useState(false);
   if (map.targetType !== 'place') return null;
   const current = map.current;
+  // 지도 정보가 아직 없어도 대상 이름으로 검색·웹 지도·복사는 늘 할 수 있다.
+  const usable: MapInfo | null =
+    current ??
+    (targetName
+      ? { kind: 'search_clue', placeName: targetName, url: null, lat: null, lng: null, address: null, regionText: null }
+      : null);
   const edit = () => router.push({ pathname: '/map/[id]', params: { id: targetId } });
   const record = (action: MapEvent['action']) => void store.mapEvent({ targetId, action, kind: current?.kind ?? null });
 
   async function open() {
-    if (!current) return;
+    if (!usable) return;
     setFailed(false);
-    record(current.kind === 'search_clue' ? 'search' : 'open_app');
+    record(usable.kind === 'search_clue' ? 'search' : 'open_app');
     try {
-      await Linking.openURL(mapLaunch(current).app);
+      await Linking.openURL(mapLaunch(usable).app);
     } catch {
       // 앱이 없거나 열기가 막혔다. 저장한 위치 정보는 그대로다.
       record('open_failed');
@@ -96,17 +103,35 @@ export function LocationCard({
   }
 
   function openWeb() {
-    if (!current) return;
+    if (!usable) return;
     record('open_web');
-    void Linking.openURL(mapLaunch(current).web).catch(() => {});
+    void Linking.openURL(mapLaunch(usable).web).catch(() => {});
   }
 
   async function copy() {
-    if (!current) return;
+    if (!usable) return;
     record('copy');
-    await setStringAsync(copyText(current));
-    setCopied(true);
+    // 복사하지 못하면 ‘복사했어요’를 보이지 않는다(다시 누를 수 있다).
+    if (await setStringAsync(copyText(usable)).catch(() => false)) setCopied(true);
   }
+
+  const fallbacks = (
+    <View style={styles.fallbacks}>
+      <Pressable style={styles.fallback} onPress={openWeb} accessibilityRole="button">
+        <Ionicons name="globe-outline" size={14} color={colors.primary} />
+        <Text style={styles.action}>웹 지도</Text>
+      </Pressable>
+      <Pressable style={styles.fallback} onPress={copy} accessibilityRole="button">
+        <Ionicons name="copy-outline" size={14} color={colors.primary} />
+        <Text style={styles.action}>{copied ? '복사했어요' : '이름·주소 복사'}</Text>
+      </Pressable>
+      {current && current.kind !== 'search_clue' && (
+        <Pressable style={styles.fallback} onPress={edit} accessibilityRole="button">
+          <Text style={styles.action}>지도 정보 수정</Text>
+        </Pressable>
+      )}
+    </View>
+  );
 
   async function decide(mapId: string, decision: 'keep' | 'apply') {
     setDeciding(mapId);
@@ -189,39 +214,33 @@ export function LocationCard({
                 <Text style={styles.action}>정확한 장소를 알면 지도 정보 직접 추가</Text>
               </Pressable>
             )}
-            <View style={styles.fallbacks}>
-              <Pressable style={styles.fallback} onPress={openWeb} accessibilityRole="button">
-                <Ionicons name="globe-outline" size={14} color={colors.primary} />
-                <Text style={styles.action}>웹 지도</Text>
-              </Pressable>
-              <Pressable style={styles.fallback} onPress={copy} accessibilityRole="button">
-                <Ionicons name="copy-outline" size={14} color={colors.primary} />
-                <Text style={styles.action}>{copied ? '복사했어요' : '이름·주소 복사'}</Text>
-              </Pressable>
-              {current.kind !== 'search_clue' && (
-                <Pressable style={styles.fallback} onPress={edit} accessibilityRole="button">
-                  <Text style={styles.action}>지도 정보 수정</Text>
-                </Pressable>
-              )}
-            </View>
+            {fallbacks}
           </>
         ) : (
           <>
-            <Text style={styles.caption}>아직 위치 정보가 없어요.</Text>
+            <Text style={styles.caption}>
+              아직 위치 정보가 없어요.{usable ? ' 이름으로 검색할 수 있지만 검색 결과가 이 장소라는 뜻은 아니에요.' : ''}
+            </Text>
+            {usable && (
+              <Pressable style={[styles.button, styles.secondary]} onPress={open} accessibilityRole="button">
+                <Text style={styles.secondaryText}>지도에서 검색</Text>
+              </Pressable>
+            )}
             <Pressable onPress={edit} accessibilityRole="button">
               <Text style={styles.action}>지도 정보 직접 추가</Text>
             </Pressable>
+            {usable && fallbacks}
           </>
         )}
       </View>
       <Modal visible={failed} transparent animationType="slide" onRequestClose={() => setFailed(false)}>
         <Pressable style={styles.scrim} onPress={() => setFailed(false)} accessibilityLabel="닫기" />
-        {current && (
+        {usable && (
           <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>네이버 지도를 열지 못했어요</Text>
             <Text style={styles.caption}>앱이 없거나 열기가 취소됐을 수 있어요. 다른 방법으로 이어갈 수 있어요.</Text>
             <SheetRow icon="globe-outline" title="웹 지도에서 열기" body="브라우저에서 네이버 지도를 열어요" onPress={() => (setFailed(false), openWeb())} />
-            <SheetRow icon="copy-outline" title="장소명·주소 복사" body={copyText(current)} onPress={() => (setFailed(false), void copy())} />
+            <SheetRow icon="copy-outline" title="장소명·주소 복사" body={copyText(usable)} onPress={() => (setFailed(false), void copy())} />
             <SheetRow icon="refresh-outline" title="다시 시도" body="네이버 지도 앱으로 다시 열어요" onPress={open} />
             <Text style={styles.caption}>열지 못해도 저장한 자료와 위치 정보는 그대로예요.</Text>
           </View>
@@ -270,7 +289,7 @@ const styles = StyleSheet.create({
   secondary: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
   primaryText: { fontSize: 15, fontWeight: '500', color: '#FFFFFF' },
   secondaryText: { fontSize: 15, fontWeight: '500', color: colors.text },
-  half: { flex: 1 },
+  half: { flex: 1, paddingHorizontal: 8 },
   buttons: { flexDirection: 'row', gap: 8 },
   action: { fontSize: 13, fontWeight: '500', color: colors.primary },
   fallbacks: { flexDirection: 'row', gap: 14, flexWrap: 'wrap' },

@@ -277,4 +277,17 @@ class MapTest extends S1Test {
         var org = (Map<String, Object>) get("/api/materials/" + material, token).getBody().get("organization");
         return (Map<String, Object>) ((List<Map<String, Object>>) org.get("items")).get(0).get("link");
     }
+
+    @Test
+    void aWeakerClueThatCannotBeComparedDoesNotQuestionAUserLink() {
+        save(place("오름결 카페", null), "오름결 카페");
+        var target = onlyTarget();
+        put(target, Map.of("link", "https://naver.me/xYz123"));
+
+        // 주소만 있는 새 근거는 링크와 견줄 수 없고 더 약하다: 묻지 않는다.
+        saveSame(target, place("오름결 카페", "제주 서귀포시 안덕면 2"), "블로그 글");
+
+        assertThat(current(target)).containsEntry("url", "https://naver.me/xYz123").containsEntry("origin", "user");
+        assertThat(conflicts(target)).isEmpty();
+    }
 }

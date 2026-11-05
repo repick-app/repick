@@ -46,7 +46,9 @@ const confirmChip = (tasks: Task[]) =>
 /** 확인 필요가 위치 충돌뿐이면 그 대상의 위치 카드로, 아니면 자료 상세로 간다. */
 function open(e: Entry, category: Task['category']) {
   const tasks = e.tasks.filter((t) => t.category === category);
-  const target = tasks.every((t) => t.kind === 'map_conflict') ? tasks[0]?.targetId : null;
+  const targets = new Set(tasks.map((t) => (t.kind === 'map_conflict' ? t.targetId : null)));
+  // 서로 다른 대상의 충돌이 섞이면 자료 상세에서 항목별 ‘지도’로 간다.
+  const target = targets.size === 1 ? [...targets][0] : null;
   if (target) router.push({ pathname: '/target/[id]', params: { id: target } });
   else router.push({ pathname: '/material/[id]', params: { id: e.material.id } });
 }

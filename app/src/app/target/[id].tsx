@@ -163,7 +163,7 @@ export default function Target() {
             {target.kinds.values.length > 0 && (
               <Text style={styles.subtitle}>{target.kinds.values.map((k) => k.value).join(' · ')}</Text>
             )}
-            {map && <LocationCard targetId={id} map={map} onChange={setMap} />}
+            {map && <LocationCard key={map.current?.id ?? 'none'} targetId={id} targetName={target.name ?? null} map={map} onChange={setMap} />}
             {target.materials.length === 0 && (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyTitle}>연결된 자료가 없어요</Text>

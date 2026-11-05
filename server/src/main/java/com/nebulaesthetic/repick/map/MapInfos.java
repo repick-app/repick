@@ -1,5 +1,7 @@
 package com.nebulaesthetic.repick.map;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import org.springframework.http.HttpStatus;
@@ -14,6 +16,7 @@ import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -35,6 +38,8 @@ public class MapInfos {
             "https?://(?:[a-z0-9-]+\\.)*map\\.naver\\.com(?:/[^\\s\"'<>()\\[\\]]*)?", Pattern.CASE_INSENSITIVE);
     private static final Pattern COORDINATE = Pattern.compile("^\\s*(-?\\d{1,2}(?:\\.\\d+)?)\\s*,\\s*(-?\\d{1,3}(?:\\.\\d+)?)\\s*$");
     private static final Set<String> USER_HOSTS = Set.of("map.naver.com", "naver.me");
+    private static final Set<String> KINDS = Set.of("map_link", "coordinate", "search_clue");
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> EVENTS = Set.of("open_app", "open_web", "search", "copy", "open_failed");
     static final int MAX_TEXT = 500;
 
@@ -69,11 +74,25 @@ public class MapInfos {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "target_not_found"));
         var rows = db.sql("select " + COLUMNS + ", state from map_infos where target_id = :id"
                         + " and state in ('current', 'conflict') order by created_at, id")
-                .param("id", targetId).query((rs, n) -> new Object[]{row(rs), rs.getString("state")}).list();
+                .param("id", targetId).query((rs, n) -> new Stated(row(rs), rs.getString("state"))).list();
         return new TargetMap(type,
-                rows.stream().filter(r -> r[1].equals("current")).map(r -> (MapInfo) r[0]).findFirst().orElse(null),
-                rows.stream().filter(r -> r[1].equals("conflict")).map(r -> (MapInfo) r[0]).toList());
+                rows.stream().filter(r -> r.state().equals("current")).map(Stated::info).findFirst().orElse(null),
+                rows.stream().filter(r -> r.state().equals("conflict")).map(Stated::info).toList());
     }
+
+    private record Stated(MapInfo info, String state) {
+    }
+
+    /** 계정의 대상 행을 잠근다(같은 대상의 지도 정보 변경끼리 겹치지 않게). 없으면 target_not_found. */
+    private void lockTarget(UUID accountId, UUID targetId) {
+        db.sql("select id from targets where account_id = :account and id = :id for update")
+                .param("account", accountId).param("id", targetId).query(UUID.class).optional()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "target_not_found"));
+    }
+
+    private static final String EXISTING = """
+            select id, kind, url, lat, lng, place_name, address, region_text, origin, state from map_infos
+            """;
 
     private static MapInfo row(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new MapInfo(rs.getObject("id", UUID.class), rs.getString("kind"), rs.getString("url"),
@@ -115,7 +134,8 @@ public class MapInfos {
      * 정리·연결을 마친 자료에서 그 자료의 항목이 연결된 장소 대상의 지도 정보를 정한다. 자료에 장소 항목이 하나뿐이고
      * 원본(글·링크·메모·링크 본문·읽은 출처 URL)에 네이버 지도 링크가 하나뿐일 때만 지도 링크로 본다.
      * 아니면 원본에서 읽은 주소·이름·지역으로 검색 단서를 만든다. 연결 판단에는 쓰지 않는다.
-     * shortcut: 사용자가 직접 연결한 항목(연결 결정 API)은 다음 정리 때 반영된다. 바로 반영이 필요하면 연결 결정에서도 부른다.
+     * shortcut: 링크를 열어 그 장소를 가리키는지 보지 않고 ‘자료에 장소 하나·링크 하나’로만 잇는다, 다른 장소의 링크가 섞인 자료가 문제되면 링크의 주소·이름과 견준다.
+     * shortcut: 사용자가 직접 연결한 항목(연결 결정 API)은 다음 정리 때 반영된다, 바로 필요하면 연결 결정에서도 부른다.
      */
     public void fromMaterial(UUID accountId, UUID materialId) {
         tx.executeWithoutResult(status -> {
@@ -173,14 +193,14 @@ public class MapInfos {
         return found;
     }
 
-    /** 자동 후보 하나를 대상의 지도 정보에 반영한다. 대상 행을 잠가 같은 대상의 다른 변경과 겹치지 않게 한다. */
+    /**
+     * 자동 후보 하나를 대상의 지도 정보에 반영한다. 이름·지역만 있는 단서는 지점을 가리키지 않아 지금 위치를 바꾸거나 묻지 않는다.
+     * 다른 지점이면 충돌이다. 견줄 수 없으면(링크 대 주소 등) 더 강한 근거일 때만: 자동 값은 바꾸고, 사용자 값은 덮지 않고 묻는다.
+     */
     private void offer(UUID accountId, UUID targetId, UUID materialId, String fingerprint, Candidate c, Timestamp now) {
-        db.sql("select id from targets where id = :id for update").param("id", targetId).query(UUID.class).optional();
-        var rows = db.sql("""
-                        select id, kind, url, lat, lng, place_name, address, region_text, origin, state
-                        from map_infos where target_id = :target
-                        """)
-                .param("target", targetId).query(Existing.class).list();
+        lockTarget(accountId, targetId);
+        var rows = db.sql(EXISTING + "where target_id = :target").param("target", targetId).query(Existing.class)
+                .list();
         // ‘지금 위치 유지’로 거른 값이나 이미 기다리는 충돌과 같은 값은 다시 묻지 않는다.
         if (rows.stream().anyMatch(r -> (r.state().equals("dismissed") || r.state().equals("conflict"))
                 && sameValue(r.candidate(), c))) {
@@ -193,10 +213,11 @@ public class MapInfos {
         }
         if (sameValue(current.candidate(), c) || c.rank() == 0) return;
         var spot = sameSpot(current.candidate(), c);
-        var stronger = current.origin().equals("auto") && c.rank() > current.candidate().rank();
-        if (spot == Boolean.FALSE || (spot == null && current.origin().equals("user"))) {
+        var stronger = c.rank() > current.candidate().rank();
+        var mine = current.origin().equals("user");
+        if (spot == Boolean.FALSE || (spot == null && stronger && mine)) {
             insert(accountId, targetId, materialId, fingerprint, c, "conflict", now);
-        } else if (stronger) {
+        } else if (stronger && !mine) {
             db.sql("update map_infos set state = 'superseded' where id = :id").param("id", current.id()).update();
             insert(accountId, targetId, materialId, fingerprint, c, "current", now);
         }
@@ -216,7 +237,7 @@ public class MapInfos {
                 .param("lng", c.lng()).param("name", c.placeName()).param("address", c.address())
                 .param("region", c.regionText()).param("origin", fingerprint == null ? "user" : "auto")
                 .param("state", state).param("fingerprint", fingerprint)
-                .param("evidence", c.evidence() == null ? "{}" : "{\"from\": \"" + c.evidence() + "\"}")
+                .param("evidence", json(c.evidence() == null ? Map.of() : Map.of("from", c.evidence())))
                 .param("now", now).update();
     }
 
@@ -232,7 +253,10 @@ public class MapInfos {
                 && Objects.equals(norm(a.regionText()), norm(b.regionText()))));
     }
 
-    /** 같은 지점을 가리키는가: 둘 다 링크·주소·좌표가 있으면 견주고, 견줄 것이 없으면 null(알 수 없음) */
+    /**
+     * 같은 지점을 가리키는가: 둘 다 링크·주소·좌표가 있으면 견주고, 견줄 것이 없으면 null(알 수 없음).
+     * 링크는 글자 그대로 견준다(단축 주소와 원래 주소는 다른 값으로 본다).
+     */
     private static Boolean sameSpot(Candidate a, Candidate b) {
         if (a.url() != null && b.url() != null) return a.url().equals(b.url());
         if (a.address() != null && b.address() != null) return norm(a.address()).equals(norm(b.address()));
@@ -242,7 +266,7 @@ public class MapInfos {
 
     /**
      * 지도 정보 직접 추가·수정: 링크나 주소 하나로 저장한다(둘 다 주면 주소를 덧붙인 링크). 주소 칸에 ‘위도, 경도’를 넣으면 좌표다.
-     * 사용자 값은 재분석이 덮지 않는다. 같은 값의 기다리는 충돌은 함께 거둔다.
+     * 사용자 값은 재분석이 덮지 않는다. 같은 지점의 기다리는 충돌은 함께 거둔다.
      */
     public TargetMap save(CurrentAccount account, UUID targetId, String link, String address) {
         var url = blankToNull(link);
@@ -265,16 +289,11 @@ public class MapInfos {
         var finalLng = lng;
         var finalText = text;
         tx.executeWithoutResult(status -> {
-            var found = db.sql("select id from targets where account_id = :account and id = :id for update")
-                    .param("account", account.id()).param("id", targetId).query(UUID.class).optional();
-            if (found.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
+            lockTarget(account.id(), targetId);
             var name = db.sql("select name from target_summary where target_id = :id").param("id", targetId)
                     .query(String.class).optional().orElse(null);
             var c = new Candidate(kind, url, finalLat, finalLng, name, finalText, null, null);
-            var conflicts = db.sql("""
-                            select id, kind, url, lat, lng, place_name, address, region_text, origin, state
-                            from map_infos where target_id = :target and state = 'conflict'
-                            """)
+            var conflicts = db.sql(EXISTING + "where target_id = :target and state = 'conflict'")
                     .param("target", targetId).query(Existing.class).list().stream()
                     .filter(r -> sameSpot(r.candidate(), c) == Boolean.TRUE).map(Existing::id).toList();
             if (!conflicts.isEmpty()) {
@@ -312,9 +331,7 @@ public class MapInfos {
             throw new ApiException(HttpStatus.BAD_REQUEST, "map_invalid");
         }
         tx.executeWithoutResult(status -> {
-            var found = db.sql("select id from targets where account_id = :account and id = :id for update")
-                    .param("account", account.id()).param("id", targetId).query(UUID.class).optional();
-            if (found.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
+            lockTarget(account.id(), targetId);
             var conflict = db.sql("select id from map_infos where id = :id and target_id = :target and state = 'conflict'")
                     .param("id", mapId).param("target", targetId).query(UUID.class).optional();
             if (conflict.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "map_not_found");
@@ -324,30 +341,36 @@ public class MapInfos {
             }
             db.sql("update map_infos set state = :state where id = :id")
                     .param("state", decision.equals("apply") ? "current" : "dismissed").param("id", mapId).update();
-            event(account.id(), "map_conflict", targetId, "{\"decision\": \"" + decision + "\", \"map_info_id\": \""
-                    + mapId + "\"}");
+            event(account.id(), "map_conflict", targetId, Map.of("decision", decision, "map_info_id", mapId.toString()));
         });
         return read(account, targetId);
     }
 
-    /**
-     * 지도 열기·검색·복사 기록. 외부 이동의 시도일 뿐 위치를 확인한 것으로 기록하지 않는다.
-     */
+    /** 지도 열기·검색·복사 기록. 외부 이동의 시도일 뿐 위치를 확인한 것으로 기록하지 않는다. */
     public void record(CurrentAccount account, UUID targetId, String action, String kind) {
-        if (!EVENTS.contains(action)) throw new ApiException(HttpStatus.BAD_REQUEST, "map_invalid");
-        var found = db.sql("select id from targets where account_id = :account and id = :id")
-                .param("account", account.id()).param("id", targetId).query(UUID.class).optional();
-        if (found.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
-        var payload = kind == null ? "{}" : "{\"kind\": \"" + kind.replaceAll("[^a-z_]", "") + "\"}";
-        event(account.id(), "map_" + action, targetId, payload);
+        if (targetId == null || !EVENTS.contains(action) || (kind != null && !KINDS.contains(kind))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "map_invalid");
+        }
+        db.sql("select id from targets where account_id = :account and id = :id")
+                .param("account", account.id()).param("id", targetId).query(UUID.class).optional()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "target_not_found"));
+        event(account.id(), "map_" + action, targetId, kind == null ? Map.of() : Map.of("kind", kind));
     }
 
-    private void event(UUID accountId, String type, UUID targetId, String payload) {
+    private void event(UUID accountId, String type, UUID targetId, Map<String, String> payload) {
         db.sql("""
                         insert into activity_events (account_id, event_type, subject_id, payload, occurred_at)
                         values (:account, :type, :subject, cast(:payload as jsonb), :now)
                         """)
                 .param("account", accountId).param("type", type).param("subject", targetId.toString())
-                .param("payload", payload).param("now", Timestamp.from(clock.instant())).update();
+                .param("payload", json(payload)).param("now", Timestamp.from(clock.instant())).update();
+    }
+
+    private static String json(Object value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }
