@@ -34,6 +34,10 @@ function lines(preview: DeletePreview, total: number): Line[] {
   const clue = preview.impacts.filter((i) => i.kind === 'supplement_clue');
   const photo = preview.impacts.filter((i) => i.kind === 'supplement_photo');
   const supplementBody = '원래 자료와 보완 사진은 각각 남은 쪽 그대로예요.';
+  const shared = preview.impacts.filter((i) => i.kind === 'share');
+  const ended = preview.impacts.filter((i) => i.kind === 'share_end');
+  const sharedBody = '받는 사람 화면에서 바로 빠지고, 갱신해도 다시 넣을 수 없어요.';
+  const endedBody = '공개할 자료가 남지 않아 링크에는 ‘공유가 종료되었습니다’만 보여요.';
   const unsent: Line[] = preview.unsent
     ? [
         {
@@ -52,6 +56,8 @@ function lines(preview: DeletePreview, total: number): Line[] {
       ...bundleLine,
       ...(clue.length ? [{ title: `보완 단서에서 빠지는 항목 ${clue.length}개`, body: supplementBody }] : []),
       ...(photo.length ? [{ title: `별도 자료로 남는 보완 사진 ${photo.length}장`, body: supplementBody }] : []),
+      ...(shared.length ? [{ title: `자료가 빠지는 공유 페이지 ${shared.length}개`, body: sharedBody }] : []),
+      ...(ended.length ? [{ title: `종료되는 공유 페이지 ${ended.length}개`, body: endedBody }] : []),
       ...unsent,
     ];
   }
@@ -70,6 +76,8 @@ function lines(preview: DeletePreview, total: number): Line[] {
       title: i.name ? `보완 사진 ‘${i.name}’은 남아요` : '보완 사진은 남아요',
       body: '이 자료의 항목을 알아보는 데 쓴 사진은 별도 자료로 보관함에 남아요.',
     })),
+    ...shared.map((i) => ({ title: `${named(i.name)} 공유 페이지에 있는 자료예요`, body: sharedBody })),
+    ...ended.map((i) => ({ title: `${named(i.name)} 공유가 종료돼요`, body: endedBody })),
     ...unsent,
   ];
 }

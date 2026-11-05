@@ -78,9 +78,12 @@ function Section({ title, entries, category }: { title: string; entries: Entry[]
                 {t.deferred ? ' · 나중에 확인' : ''}
               </Text>
             ))}
-          <Text style={category === 'problem' ? styles.problemChip : styles.confirmChip}>
-            {category === 'problem' ? '정리 문제' : confirmChip(e.tasks.filter((t) => t.category === 'confirm'))}
-          </Text>
+          <View style={styles.chips}>
+            <Text style={category === 'problem' ? styles.problemChip : styles.confirmChip}>
+              {category === 'problem' ? '정리 문제' : confirmChip(e.tasks.filter((t) => t.category === 'confirm'))}
+            </Text>
+            {category === 'confirm' && e.shareHidden && <Text style={styles.neutralChip}>공유에서 숨김 중</Text>}
+          </View>
         </Pressable>
       ))}
     </>
@@ -131,6 +134,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '600', color: colors.text },
   line: { fontSize: 13, color: colors.muted },
   confirmChip: { ...chip, color: colors.text, backgroundColor: colors.notice },
+  chips: { flexDirection: 'row', gap: 6 },
+  neutralChip: { ...chip, color: colors.textSecondary, backgroundColor: colors.neutral },
   problemChip: { ...chip, color: colors.danger, backgroundColor: '#FDE7E7' },
   empty: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 40 },
 });

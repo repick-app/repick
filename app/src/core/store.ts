@@ -1409,6 +1409,24 @@ export function createStore({
       return { ...data, content: shareContent(data.content, session.token) };
     },
 
+    /**
+     * 갱신 미리보기의 지문으로 같은 링크에 새 버전을 올린다. 미리보기 뒤 내용이 바뀌었으면 아무것도 바꾸지 않고 `stale`이다.
+     * 그 밖의 실패는 오류를 던진다(받는 사람에게는 이전 버전이 그대로 보인다).
+     */
+    async refreshShare(targetId: string, selection: ShareSelection, fingerprint: string): Promise<SharePage | 'stale'> {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { data, error } = await api.PUT('/api/targets/{id}/share', {
+        params: { path: { id: targetId } },
+        headers: authHeader(session.token),
+        body: { ...selection, fingerprint },
+      });
+      if (error?.error === 'share_preview_stale') return 'stale';
+      if (!data) throw new Error('refresh failed');
+      notify();
+      return { ...data, content: shareContent(data.content, session.token) };
+    },
+
     /** 공유 종료. 활성 공유가 이미 없으면(404) 끝난 것으로 본다. 그 밖의 실패는 오류를 던진다(링크는 아직 열려 있다). */
     async endShare(targetId: string) {
       const session = await auth.current();

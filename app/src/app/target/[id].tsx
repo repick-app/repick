@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
-import type { TargetDetail, TargetMap } from '../../core/store';
+import type { SharePage, TargetDetail, TargetMap } from '../../core/store';
 import { LocationCard } from '../../location';
 import { MaterialCard, serverCard } from '../../materials';
 import { BASIS } from '../../organization';
@@ -62,11 +62,12 @@ export default function Target() {
   }, [id]);
 
   // 공유 진입: 활성 공유가 있으면 ‘공유 관리’, 없으면 ‘공유 페이지 만들기’. 공유 화면에서 돌아올 때 다시 읽는다.
-  const [sharing, setSharing] = useState<boolean | null>(null);
+  const [share, setShare] = useState<SharePage | false | null>(null);
+  const sharing = share === null ? null : share !== false;
   useFocusEffect(
     useCallback(() => {
       let current = true;
-      void store.shareStatus(id).then((s) => current && setSharing(s === 'unavailable' ? null : s.page != null));
+      void store.shareStatus(id).then((s) => current && setShare(s === 'unavailable' ? null : (s.page ?? false)));
       return () => {
         current = false;
       };
@@ -163,6 +164,7 @@ export default function Target() {
             {target.kinds.values.length > 0 && (
               <Text style={styles.subtitle}>{target.kinds.values.map((k) => k.value).join(' · ')}</Text>
             )}
+            {share && <ShareRow page={share} open={() => router.push({ pathname: '/target-share/[id]', params: { id } })} />}
             {map && <LocationCard key={map.current?.id ?? 'none'} targetId={id} targetName={target.name ?? null} map={map} onChange={setMap} />}
             {target.materials.length === 0 && (
               <View style={styles.emptyCard}>
@@ -232,14 +234,14 @@ export default function Target() {
           </>
         )}
       </ScrollView>
-      {target !== null && target !== 'unavailable' && (
+      {target !== null && target !== 'unavailable' && !share && (
         <View style={styles.footer}>
           <Pressable
             style={styles.shareButton}
             onPress={() => router.push({ pathname: '/target-share/[id]', params: { id } })}
             accessibilityRole="button"
           >
-            <Text style={styles.shareText}>{sharing ? '공유 관리' : '공유 페이지 만들기'}</Text>
+            <Text style={styles.shareText}>공유 페이지 만들기</Text>
           </Pressable>
         </View>
       )}
@@ -247,7 +249,33 @@ export default function Target() {
   );
 }
 
+/** 공유 줄 요약(Figma D7): ‘공유 중’과 바뀐 내용·공개 보류 수 */
+function ShareRow({ page, open }: { page: SharePage; open: () => void }) {
+  return (
+    <Pressable style={[styles.card, styles.shareRow]} onPress={open} accessibilityRole="button">
+      <View style={styles.infoValues}>
+        <Text style={styles.infoValue}>공유 중</Text>
+        {(page.changes.length > 0 || page.held.length > 0) && (
+          <View style={styles.badges}>
+            {page.changes.length > 0 && <Text style={styles.infoBadge}>바뀐 내용 {page.changes.length}</Text>}
+            {page.held.length > 0 && <Text style={styles.warnBadge}>공개 보류 {page.held.length}</Text>}
+          </View>
+        )}
+      </View>
+      <Text style={styles.manage}>공유 관리</Text>
+      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+    </Pressable>
+  );
+}
+
+const badge = { fontSize: 13, fontWeight: '500' as const, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' as const };
+
 const styles = StyleSheet.create({
+  shareRow: { flexDirection: 'row', alignItems: 'center' },
+  badges: { flexDirection: 'row', gap: 6 },
+  infoBadge: { ...badge, color: colors.primary, backgroundColor: colors.primarySoft },
+  warnBadge: { ...badge, color: colors.warnText, backgroundColor: colors.notice },
+  manage: { fontSize: 13, fontWeight: '500', color: colors.primary },
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 16, gap: 12, paddingBottom: 80 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

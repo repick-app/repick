@@ -220,8 +220,22 @@ function fakeServer() {
         const body = (await req.json()) as { fingerprint: string };
         shareRequests.push({ path: 'create', body });
         if (body.fingerprint !== `fp-${shareMemo}`) return json(409, { error: 'share_preview_stale' });
-        activeShare = { url: 'http://repick.test/s/tok', createdAt: '2026-11-05T00:00:00Z', content: content(shareMemo) };
+        activeShare = {
+          url: 'http://repick.test/s/tok',
+          createdAt: '2026-11-05T00:00:00Z',
+          updatedAt: '2026-11-05T00:00:00Z',
+          content: content(shareMemo),
+          held: [],
+          changes: [],
+        };
         return json(201, activeShare);
+      }
+      if (req.method === 'PUT') {
+        const body = (await req.json()) as { fingerprint: string };
+        shareRequests.push({ path: 'refresh', body });
+        if (body.fingerprint !== `fp-${shareMemo}`) return json(409, { error: 'share_preview_stale' });
+        activeShare = { ...(activeShare as object), updatedAt: '2026-11-06T00:00:00Z', content: content(shareMemo) };
+        return json(200, activeShare);
       }
       if (req.method === 'DELETE') {
         if (!activeShare) return json(404, { error: 'share_not_found' });
@@ -1502,6 +1516,33 @@ test('a share page is previewed, created with the preview fingerprint, re-previe
   await expect(store.createShare('t1', selection, 'x')).rejects.toThrow();
   await expect(store.endShare('t1')).rejects.toThrow();
   expect(await store.shareStatus('t1')).toBe('unavailable');
+});
+
+test('a refresh puts the previewed version on the same link, and a stale or failed refresh changes nothing', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const selection = { materialIds: ['m1'], includeAi: false, includeMemo: true };
+  const created = await store.createShare('t1', selection, (await store.previewShare('t1', selection)).fingerprint);
+  expect(created).toMatchObject({ content: { memo: '첫 메모' } });
+
+  server.setShareMemo('고친 메모');
+  // 갱신 미리보기 뒤에 또 바뀌면 갱신하지 않고 다시 미리보게 한다.
+  const preview = await store.previewShare('t1', selection);
+  server.setShareMemo('또 고친 메모');
+  expect(await store.refreshShare('t1', selection, preview.fingerprint)).toBe('stale');
+  expect(await store.shareStatus('t1')).toMatchObject({ page: { content: { memo: '첫 메모' } } });
+
+  const again = await store.previewShare('t1', selection);
+  const page = await store.refreshShare('t1', selection, again.fingerprint);
+  expect(page).toMatchObject({ url: 'http://repick.test/s/tok', updatedAt: '2026-11-06T00:00:00Z' });
+  expect(page !== 'stale' && page.content.entries[0].image?.uri).toBe('http://repick.test/api/materials/m1/original');
+  expect(server.shareRequests.filter((r) => r.path === 'refresh').map((r) => r.body)).toEqual([
+    { ...selection, fingerprint: 'fp-고친 메모' },
+    { ...selection, fingerprint: 'fp-또 고친 메모' },
+  ]);
+
+  server.setFailShare(true);
+  await expect(store.refreshShare('t1', selection, again.fingerprint)).rejects.toThrow();
 });
 
 test('deleting server and unsent materials previews both, then removes them everywhere', async () => {
