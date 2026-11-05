@@ -9,4 +9,11 @@ export const colors = {
   primarySoft: '#E8ECFC',
   danger: '#C62828',
   notice: '#FFF4D6',
+  // 공유 화면(공유 S1~S7)에서 쓰는 값
+  textSecondary: '#3C3C40',
+  card: '#F2F2F4',
+  wallpaper: '#E6E2DA',
+  neutral: '#ECEAE4',
+  warnText: '#7A4B00',
+  dangerSoft: '#FDE7E4',
 };

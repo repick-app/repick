@@ -85,6 +85,7 @@ function App() {
           <Stack.Screen name="review" />
           <Stack.Screen name="target/[id]" />
           <Stack.Screen name="link/[item]" />
+          <Stack.Screen name="target-share/[id]" />
           <Stack.Screen name="search" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="pending" />
