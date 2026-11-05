@@ -598,6 +598,140 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/targets/{id}/map:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getTargetMap
+      summary: >
+        대상의 지도 정보 — 지금 위치(지도 링크·좌표·검색 단서 중 하나)와 그와 다른 새 근거(위치 정보 충돌).
+        장소가 아닌 대상은 지도 정보가 없다(위치 카드를 보이지 않는다).
+      responses:
+        '200':
+          description: 지도 정보
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetMap'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 대상이다(`target_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: saveTargetMap
+      summary: >
+        지도 정보 직접 추가·수정. 네이버 지도 공유 링크나 주소 하나로 저장한다(둘 다 주면 주소를 덧붙인 링크).
+        주소 칸에 ‘위도, 경도’를 넣으면 좌표다. 사용자 값은 재분석이 덮어쓰지 않고, 같은 대상 연결은 바꾸지 않는다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MapInput'
+      responses:
+        '200':
+          description: 저장한 뒤의 지도 정보
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetMap'
+        '400':
+          description: 둘 다 비었거나, 링크가 https 네이버 지도(map.naver.com·naver.me)가 아니거나, 너무 길다(500자, `map_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 대상이다(`target_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/targets/{id}/map/conflicts/{mapId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: mapId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: decideMapConflict
+      summary: >
+        위치 정보 충돌 정하기: keep(지금 위치 유지 — 같은 값은 다시 묻지 않는다) / apply(새 위치로 바꾸기).
+        지도 정보만 바뀌고 자료 연결은 그대로다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MapDecision'
+      responses:
+        '200':
+          description: 정한 뒤의 지도 정보
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TargetMap'
+        '400':
+          description: 결정 값이 잘못됐다(`map_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 대상이 없거나(`target_not_found`) 이미 정한 충돌이다(`map_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/map/events:
+    post:
+      operationId: recordMapEvent
+      summary: >
+        지도 열기·검색·복사 기록(activity_events `map_<action>`). 외부 이동의 시도일 뿐 위치 확인 완료로 기록하지 않는다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MapEvent'
+      responses:
+        '204':
+          description: 남겼다.
+        '400':
+          description: 대상·동작이 없거나 잘못됐다(`map_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 대상이다(`target_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/targets/{id}/share:
     parameters:
       - name: id
@@ -1212,6 +1346,12 @@ components:
         needsConfirmation:
           type: boolean
           description: 연결된 항목에 반대 근거(다름·구분 단서 충돌)가 나와 연결을 유지한 채 확인을 기다린다.
+        mapKind:
+          description: 연결된 대상의 지금 지도 정보 종류(없으면 null). 있으면 항목 줄에 ‘지도’ 바로가기를 보인다.
+          anyOf:
+            - type: string
+              enum: [map_link, coordinate, search_clue]
+            - type: 'null'
     LinkCompared:
       type: object
       description: >
@@ -1402,6 +1542,110 @@ components:
                       format: uuid
                     basis:
                       $ref: '#/components/schemas/Basis'
+    MapInfo:
+      type: object
+      description: >
+        지도 정보 하나. kind: map_link 확인된 지도 링크(원본·사용자 제공) / coordinate 좌표(위치 표시만, 업체 상세가 아님) /
+        search_clue 정확한 지점 모름(이름·지역·주소로 검색). evidence는 자동 값의 근거(map_url 원본 지도 링크 /
+        address 원본 주소 / name 이름·지역만), 사용자 값은 null.
+      required: [id, kind, origin, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [map_link, coordinate, search_clue]
+        url:
+          anyOf:
+            - type: string
+            - type: 'null'
+        lat:
+          anyOf:
+            - type: number
+            - type: 'null'
+        lng:
+          anyOf:
+            - type: number
+            - type: 'null'
+        placeName:
+          anyOf:
+            - type: string
+            - type: 'null'
+        address:
+          anyOf:
+            - type: string
+            - type: 'null'
+        regionText:
+          anyOf:
+            - type: string
+            - type: 'null'
+        origin:
+          type: string
+          enum: [auto, user]
+        evidence:
+          anyOf:
+            - type: string
+              enum: [map_url, address, name]
+            - type: 'null'
+        sourceMaterialId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
+    TargetMap:
+      type: object
+      required: [targetType, conflicts]
+      properties:
+        targetType:
+          type: string
+          description: 장소(place)일 때만 위치 카드를 보인다.
+          enum: [place, product, content, general, other]
+        current:
+          anyOf:
+            - $ref: '#/components/schemas/MapInfo'
+            - type: 'null'
+        conflicts:
+          type: array
+          description: 지금 위치와 다른 새 근거. 정할 때까지 지금 위치를 쓴다.
+          items:
+            $ref: '#/components/schemas/MapInfo'
+    MapInput:
+      type: object
+      properties:
+        link:
+          anyOf:
+            - type: string
+            - type: 'null'
+        address:
+          anyOf:
+            - type: string
+            - type: 'null'
+    MapDecision:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [keep, apply]
+    MapEvent:
+      type: object
+      required: [targetId, action]
+      properties:
+        targetId:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [open_app, open_web, search, copy, open_failed]
+        kind:
+          anyOf:
+            - type: string
+              enum: [map_link, coordinate, search_clue]
+            - type: 'null'
     TargetDetail:
       type: object
       required: [id, targetType, names, kinds, attributes, materials]
@@ -1684,7 +1928,7 @@ components:
           enum: [confirm, problem]
         kind:
           type: string
-          enum: [value_proposal, processing_failed, link_candidates, link_held, link_needs_confirmation]
+          enum: [value_proposal, processing_failed, link_candidates, link_held, link_needs_confirmation, map_conflict]
         itemId:
           anyOf:
             - type: string
@@ -1699,6 +1943,12 @@ components:
         deferred:
           type: boolean
           description: 그 항목을 ‘나중에 확인’했고 그 뒤 새 근거가 없다(배지에서 빠진다)
+        targetId:
+          description: 위치 정보 충돌(map_conflict)의 대상. 대상 상세의 위치 카드에서 정한다.
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
     ReviewList:
       type: object
       required: [badge, materials]
@@ -1808,7 +2058,8 @@ components:
     DeletionImpact:
       type: object
       description: >
-        삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름),
+        삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름,
+        지울 자료에서 나온 자동 위치가 빠지면 ‘지도 정보’),
         last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다). 묶음·공유·보완 단서는 해당 티켓이 종류를 더한다.
       required: [kind, fields]
       properties:
@@ -2117,6 +2368,8 @@ components:
             - link_invalid
             - link_not_found
             - link_conflict
+            - map_invalid
+            - map_not_found
             - share_invalid
             - share_preview_stale
             - share_active
