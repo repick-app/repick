@@ -495,18 +495,28 @@ function Refresh(props: {
   };
   // 넣을 수 있는 새 자료: 연결됐지만 공유에 없는 자료, 확인이 끝난 보류 자료
   const pickable = page.changes.filter((c) => (c.kind === 'added' || c.kind === 'released') && option(c.materialId)?.selectable);
-  // 아직 연결 확인 중인 보류 자료는 고를 수 없어 이번 갱신에서 빠진다(확인한 뒤 새 자료로 다시 넣을 수 있다).
-  const stillHeld = page.content.entries.filter(
-    (e) => page.held.includes(e.materialId) && !pickable.some((c) => c.materialId === e.materialId),
-  );
-  const lines = [
+  // 보류 자료 중 이번에 넣지 않는 것(아직 확인 중이라 고를 수 없거나 고르지 않음)은 새 버전에서 빠진다.
+  // 확인이 끝나면 다음 갱신에서 새 자료로 다시 넣을 수 있다.
+  const dropped = page.content.entries.filter((e) => page.held.includes(e.materialId) && !selected.includes(e.materialId));
+  type Line = { tag: string; text: string; neutral?: boolean };
+  const lines: Line[] = [
     ...pickable
       .filter((c) => selected.includes(c.materialId!))
-      .map((c) => (c.kind === 'released' ? ['다시 공개', `${name(c.materialId)} · 연결을 확인했어요`] : ['추가', name(c.materialId)])),
-    ...page.changes.filter((c) => c.kind === 'updated').map((c) => ['바뀜', `${name(c.materialId)} · 저장한 내용이 바뀌었어요`]),
-    ...(page.changes.some((c) => c.kind === 'memo') ? [['바뀜', '대상 메모 수정']] : []),
-    ...(page.changes.some((c) => c.kind === 'target') ? [['바뀜', '대상 이름·종류 수정']] : []),
-    ...stillHeld.map((e) => ['넣지 않음', `${entryTitle(e, options)} · 연결 확인 중이라 이번 갱신에서 빠져요`]),
+      .map((c) =>
+        c.kind === 'released'
+          ? { tag: '다시 공개', text: `${name(c.materialId)} · 연결을 확인했어요` }
+          : { tag: '추가', text: name(c.materialId) },
+      ),
+    ...page.changes
+      .filter((c) => c.kind === 'updated')
+      .map((c) => ({ tag: '바뀜', text: `${name(c.materialId)} · 저장한 내용이 바뀌었어요` })),
+    ...(page.changes.some((c) => c.kind === 'memo') ? [{ tag: '바뀜', text: '대상 메모 수정' }] : []),
+    ...(page.changes.some((c) => c.kind === 'target') ? [{ tag: '바뀜', text: '대상 이름·종류 수정' }] : []),
+    ...dropped.map((e) => ({
+      tag: '넣지 않음',
+      text: `${entryTitle(e, options)} · ${pickable.some((c) => c.materialId === e.materialId) ? '고르지 않아' : '연결 확인 중이라'} 이번 갱신에서 빠져요`,
+      neutral: true,
+    })),
   ];
   return (
     <>
@@ -541,10 +551,10 @@ function Refresh(props: {
       <View style={styles.box}>
         <Text style={styles.label}>바뀌는 내용</Text>
         {lines.length === 0 && <Text style={styles.caption}>고른 변경이 없어요.</Text>}
-        {lines.map(([tag, text], i) => (
+        {lines.map((l, i) => (
           <View key={i} style={styles.row}>
-            <Text style={[styles.badge, tag === '넣지 않음' && styles.neutralBadge]}>{tag}</Text>
-            <Text style={[styles.body, styles.grow]}>{text}</Text>
+            <Text style={[styles.badge, l.neutral && styles.neutralBadge]}>{l.tag}</Text>
+            <Text style={[styles.body, styles.grow]}>{l.text}</Text>
           </View>
         ))}
       </View>
