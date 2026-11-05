@@ -75,13 +75,15 @@ public class SearchService {
                                                        ('link_body', left(m.link_body, 2000))) f (field, value)
                             where m.account_id = :account
                         ),
+                        normed as (
+                            select c.*, regexp_replace(lower(c.value), '\\s', '', 'g') as value_norm
+                            from cand c where c.value is not null
+                        ),
                         scored as (
-                            select c.*, regexp_replace(lower(c.value), '\\s', '', 'g') as value_norm,
-                                   strpos(regexp_replace(lower(c.value), '\\s', '', 'g'), q.norm) > 0 as contains,
-                                   -- 검색어가 값 안에 있거나(긴 값), 값이 검색어 안에 있으면(짧은 이름) 높다
+                            select c.*, strpos(c.value_norm, q.norm) > 0 as contains,
+                                   -- 검색어가 값 안에 있거나, 값이 검색어 안에 있으면(이름에 다른 단어를 덧붙인 검색어) 높다
                                    greatest(word_similarity(q.raw, c.value), word_similarity(c.value, q.raw)) as sim
-                            from cand c, q
-                            where c.value is not null
+                            from normed c, q
                         )
                         select distinct on (s.material_id) s.material_id, s.field, s.key,
                                (select n.value_text from info_values n
@@ -139,7 +141,8 @@ public class SearchService {
         var lower = value.toLowerCase(Locale.ROOT);
         var at = lower.indexOf(query.toLowerCase(Locale.ROOT));
         for (var word : query.toLowerCase(Locale.ROOT).split("\\s+")) {
-            if (at < 0 && word.length() >= 2) at = lower.indexOf(word);
+            if (at >= 0) break;
+            if (word.length() >= 2) at = lower.indexOf(word);
         }
         var start = Math.max(0, at - EXCERPT / 3);
         var end = Math.min(value.length(), start + EXCERPT);

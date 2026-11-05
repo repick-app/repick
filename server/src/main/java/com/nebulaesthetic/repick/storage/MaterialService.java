@@ -238,7 +238,7 @@ public class MaterialService {
     public List<Summary> summaries(CurrentAccount account, Collection<UUID> ids) {
         if (ids != null && ids.isEmpty()) return List.of();
         // 전체 목록만 최근 200개로 자른다(위 shortcut). 고른 자료(검색 결과)는 모두 돌려준다.
-        var filter = ids == null ? "limit 200" : "";
+        var limit = ids == null ? "limit 200" : "";
         var where = ids == null ? "" : "and m.id in (:ids)";
         var query = db.sql("""
                         select m.id, m.kind, m.saved_at, left(coalesce(m.text_body, m.url), :len) as preview,
@@ -250,7 +250,7 @@ public class MaterialService {
                              and t.field = 'descriptive_title' and t.state = 'current'
                         where m.account_id = :account %s
                         order by m.saved_at desc, m.id %s
-                        """.formatted(where, filter))
+                        """.formatted(where, limit))
                 .param("len", PREVIEW_LENGTH).param("account", account.id());
         if (ids != null) query = query.param("ids", ids);
         return query.query(Summary.class).list();
