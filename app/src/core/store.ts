@@ -145,6 +145,7 @@ export type ItemLink = components['schemas']['ItemLink'];
 export type LinkComparison = components['schemas']['LinkComparison'];
 export type LinkCompared = components['schemas']['LinkCompared'];
 export type LinkDecision = components['schemas']['LinkDecision'];
+export type LinkWork = { state: 'applying' | 'failed'; decision: LinkDecision };
 export type Processing = components['schemas']['Processing'];
 export type Problem = components['schemas']['Problem'];
 
@@ -231,6 +232,8 @@ export function createStore({
 }) {
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
+  // 항목별 반영 중·반영 실패인 연결 결정. 화면을 떠나도 자료 상세에서 보이고 다시 시도할 수 있다(앱 메모리에만 둔다).
+  const linkWork = new Map<string, LinkWork>();
   const resumeListeners = new Set<(count: number) => void>();
   const original = (id: string) => `${ORIGINALS}/${id}`;
 
@@ -969,17 +972,46 @@ export function createStore({
      * 실패하면 오류를 던진다(기존 연결은 그대로다).
      */
     async decideLink(itemId: string, decision: LinkDecision): Promise<'applied' | 'conflict'> {
-      const session = await auth.current();
-      if (!session) throw new Error('signed out');
-      const { response, error } = await api.POST('/api/items/{id}/link', {
-        params: { path: { id: itemId } },
-        headers: authHeader(session.token),
-        body: decision,
-      });
-      if (response.status === 409 && error?.error === 'link_conflict') return 'conflict';
-      if (!response.ok) throw new Error(`link decision failed: ${response.status}`);
+      linkWork.set(itemId, { state: 'applying', decision });
       notify();
-      return 'applied';
+      try {
+        const session = await auth.current();
+        if (!session) throw new Error('signed out');
+        const { response, error } = await api.POST('/api/items/{id}/link', {
+          params: { path: { id: itemId } },
+          headers: authHeader(session.token),
+          body: decision,
+        });
+        if (response.status === 409 && error?.error === 'link_conflict') {
+          linkWork.delete(itemId);
+          return 'conflict';
+        }
+        if (!response.ok) throw new Error(`link decision failed: ${response.status}`);
+        linkWork.delete(itemId);
+        return 'applied';
+      } catch (e) {
+        linkWork.set(itemId, { state: 'failed', decision });
+        throw e;
+      } finally {
+        notify();
+      }
+    },
+
+    /** 그 항목의 반영 중·반영 실패인 연결 결정(없으면 undefined) */
+    linkState(itemId: string): LinkWork | undefined {
+      return linkWork.get(itemId);
+    },
+
+    /** 반영하지 못한 결정을 다시 보낸다. */
+    retryLink(itemId: string) {
+      const work = linkWork.get(itemId);
+      if (!work) return Promise.resolve('applied' as const);
+      return this.decideLink(itemId, work.decision);
+    },
+
+    /** 반영하지 못한 선택을 버린다(기존 연결은 그대로다). */
+    cancelLink(itemId: string) {
+      if (linkWork.delete(itemId)) notify();
     },
 
     /** 홈 ‘확인할 내용’. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */

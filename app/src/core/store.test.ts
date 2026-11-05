@@ -1249,3 +1249,25 @@ test('a target is deleted, and a failed delete throws', async () => {
   server.setFailEdits(true);
   await expect(store.deleteTarget('t1')).rejects.toThrow();
 });
+
+test('a link decision in flight and a failed one are kept per item until retried or cancelled', async () => {
+  const { store, server } = setup();
+  await store.init();
+
+  const applying = store.decideLink('i1', { decision: 'unlink' });
+  expect(store.linkState('i1')).toEqual({ state: 'applying', decision: { decision: 'unlink' } });
+  await applying;
+  expect(store.linkState('i1')).toBeUndefined();
+
+  server.setFailEdits(true);
+  await expect(store.decideLink('i1', { decision: 'link', targetId: 't1' })).rejects.toThrow();
+  expect(store.linkState('i1')).toEqual({ state: 'failed', decision: { decision: 'link', targetId: 't1' } });
+  server.setFailEdits(false);
+  expect(await store.retryLink('i1')).toBe('applied');
+  expect(store.linkState('i1')).toBeUndefined();
+
+  server.setFailEdits(true);
+  await expect(store.decideLink('i1', { decision: 'defer' })).rejects.toThrow();
+  store.cancelLink('i1');
+  expect(store.linkState('i1')).toBeUndefined();
+});

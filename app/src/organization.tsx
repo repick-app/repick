@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Organization, Proposal } from './core/store';
+import type { LinkWork, Organization, Proposal } from './core/store';
 import { colors } from './ui';
 
 type Value = NonNullable<Organization['descriptiveTitle']>;
@@ -200,7 +200,8 @@ function Proposals({
  * 항목의 연결: 대상과 같은 대상의 자료 수·짧은 이유(확률 숫자 없음), 또는 확인·보류·미확인 상태.
  * onLink가 있으면 연결 비교(후보 확인·다른 대상에 연결·해제)로 간다.
  */
-function LinkLine({ link, onLink }: { link?: Item['link']; onLink?: () => void }) {
+function LinkLine({ link, onLink, work }: { link?: Item['link']; onLink?: () => void; work?: LinkWork['state'] }) {
+  if (work) return <Text style={work === 'applying' ? styles.applying : styles.applyFailed}>{work === 'applying' ? '반영 중' : '반영 실패'}</Text>;
   if (!link) return null;
   if (link.state === 'linked' && link.targetId) {
     const targetId = link.targetId;
@@ -266,11 +267,14 @@ export function OrganizationView({
   onEdit,
   onDecide,
   onLink,
+  linkWork,
   pending,
 }: {
   organization: Organization;
   onEdit?: (itemId: string | null) => void;
   onLink?: (itemId: string) => void;
+  /** 항목별 반영 중·반영 실패인 연결 결정. 그동안은 기존 연결 대신 그 상태를 보인다. */
+  linkWork?: (itemId: string) => LinkWork | undefined;
   onDecide?: Decide;
   pending?: { itemId: string | null; failed: boolean } | null;
 }) {
@@ -316,7 +320,8 @@ export function OrganizationView({
             </Text>
             <Text style={styles.status}>{STATUS[item.status]}</Text>
           </View>
-          <LinkLine link={item.link} onLink={onLink && (() => onLink(item.id))} />
+          {linkWork?.(item.id) && <LinkLine link={item.link} />}
+          <LinkLine link={item.link} onLink={onLink && (() => onLink(item.id))} work={linkWork?.(item.id)?.state} />
           {item.name && (
             <Text style={styles.basis}>
               이름 {BASIS[item.name.basis]}
@@ -397,6 +402,8 @@ const styles = StyleSheet.create({
   },
   chipMine: { borderColor: colors.primary, borderWidth: 1 },
   linkRow: { gap: 2 },
+  applying: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
+  applyFailed: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.danger, backgroundColor: '#FDE7E7', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
   linkText: { fontSize: 13, fontWeight: '600', color: colors.primary },
   confirm: {
     alignSelf: 'flex-start',

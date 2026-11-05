@@ -49,8 +49,7 @@ function TargetChoice({
  * 항목 연결 비교: 후보 확인(이 대상에 연결 / 해당 없음 / 나중에 확인 / 다른 대상 직접 찾기),
  * 연결 확인 필요(유지 / 해제 / 재연결 / 나중에), 연결된 항목의 해제·다른 대상에 연결.
  * 아무것도 고르지 않고 나가면 아무것도 바뀌지 않는다(무응답은 동의가 아니다).
- * shortcut: 반영 중·반영 실패는 이 화면에만 보인다. 반영 중에 화면을 나가면 실패를 알리지 않는다(기존 연결은 그대로).
- * 자료 상세에 반영 상태를 남기려면 store에 진행 중인 결정을 둔다.
+ * 반영 중에도 화면을 떠날 수 있다. 반영 중·반영 실패는 store에 남아 자료 상세에서도 보이고 다시 시도할 수 있다.
  */
 export default function LinkScreen() {
   const { item } = useLocalSearchParams<{ item: string }>();
@@ -60,8 +59,11 @@ export default function LinkScreen() {
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<TargetCard[] | null>(null);
-  const [applying, setApplying] = useState(false);
-  const [failed, setFailed] = useState<LinkDecision | null>(null);
+  const [, setTick] = useState(0);
+  useEffect(() => store.subscribe(() => setTick((n) => n + 1)), []);
+  const work = store.linkState(item);
+  const applying = work?.state === 'applying';
+  const failed = work?.state === 'failed' ? work.decision : null;
 
   useEffect(() => {
     let current = true;
@@ -72,8 +74,6 @@ export default function LinkScreen() {
   }, [item]);
 
   async function submit(decision: LinkDecision) {
-    setApplying(true);
-    setFailed(null);
     try {
       const result = await store.decideLink(item, decision);
       if (result === 'conflict') {
@@ -88,10 +88,7 @@ export default function LinkScreen() {
       }
       router.back();
     } catch {
-      // 아무것도 바뀌지 않았다. 고른 것은 그대로 두고 다시 시도할 수 있게 한다.
-      setFailed(decision);
-    } finally {
-      setApplying(false);
+      // 아무것도 바뀌지 않았다. 반영 실패는 store에 남아 고른 것 그대로 다시 시도할 수 있다.
     }
   }
 
@@ -141,7 +138,7 @@ export default function LinkScreen() {
               <Pressable
                 style={styles.cancelChoice}
                 onPress={() => {
-                  setFailed(null);
+                  store.cancelLink(item);
                   setSelected(null);
                 }}
                 accessibilityRole="button"

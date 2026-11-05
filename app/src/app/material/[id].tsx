@@ -142,6 +142,9 @@ export default function MaterialDetail() {
     }, []),
   );
 
+  // 연결 결정이 반영되거나(새 연결) 반영 중·실패로 바뀌면 다시 그린다.
+  useEffect(() => store.subscribe(() => setReload((n) => n + 1)), []);
+
   useEffect(() => {
     let current = true;
     store.detail(id).then(
@@ -245,6 +248,23 @@ export default function MaterialDetail() {
                 )}
               </View>
             )}
+            {editable &&
+              detail.snapshot.organization?.items
+                .filter((i) => store.linkState(i.id)?.state === 'failed')
+                .map((i) => (
+                  <View key={`link-failed:${i.id}`} style={styles.linkFailed} accessibilityLiveRegion="polite">
+                    <Text style={styles.linkFailedTitle}>ⓘ {i.name?.value || '이 대상'} 연결을 반영하지 못했어요</Text>
+                    <Text style={styles.linkFailedBody}>선택은 남아 있고, 기존 정보는 바뀌지 않았어요.</Text>
+                    <View style={styles.linkFailedActions}>
+                      <Pressable style={styles.retry} onPress={() => void store.retryLink(i.id).catch(() => {})} accessibilityRole="button">
+                        <Text style={styles.retryText}>다시 시도</Text>
+                      </Pressable>
+                      <Pressable style={styles.cancelChoice} onPress={() => store.cancelLink(i.id)} accessibilityRole="button">
+                        <Text style={styles.cancelChoiceText}>선택 취소</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ))}
             {detail.problem && (
               <View style={styles.problem} accessibilityLiveRegion="polite">
                 <Text style={styles.problemText}>
@@ -273,6 +293,7 @@ export default function MaterialDetail() {
                 }
                 onDecide={editable ? decide : undefined}
                 onLink={editable ? openLink : undefined}
+                linkWork={editable ? store.linkState : undefined}
               />
             )}
             {editable && !detail.snapshot.organization && (
@@ -368,6 +389,12 @@ const styles = StyleSheet.create({
   review: { backgroundColor: colors.notice, borderRadius: 12, padding: 14, gap: 6 },
   reviewTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
   reviewLine: { fontSize: 14, color: colors.text },
+  linkFailed: { backgroundColor: '#FDE7E7', borderRadius: 12, padding: 14, gap: 6 },
+  linkFailedTitle: { fontSize: 15, fontWeight: '600', color: colors.danger },
+  linkFailedBody: { fontSize: 12, color: colors.danger },
+  linkFailedActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  cancelChoice: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
+  cancelChoiceText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   problem: { backgroundColor: colors.notice, borderRadius: 12, padding: 14, gap: 6 },
   problemText: { fontSize: 15, fontWeight: '600', color: colors.text },
   problemHint: { fontSize: 13, color: colors.muted },
