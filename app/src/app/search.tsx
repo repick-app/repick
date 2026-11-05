@@ -65,8 +65,13 @@ export default function Search() {
   // 내용 조건 후보는 패널을 처음 열 때 한 번 받는다(undefined: 받는 중, null: 실패).
   const [candidates, setCandidates] = useState<ConditionCandidates | null | undefined>(undefined);
   useEffect(() => {
-    if (panelOpen && candidates === undefined) void store.conditions().then(setCandidates);
-  }, [panelOpen, candidates]);
+    if (panelOpen && online && candidates === undefined) void store.conditions().then(setCandidates);
+  }, [panelOpen, online, candidates]);
+  const togglePanel = () => {
+    // 받지 못했으면 다음에 열 때 다시 받는다.
+    if (panelOpen && candidates === null) setCandidates(undefined);
+    setPanelOpen((o) => !o);
+  };
   // 같은 검색어를 다시 보내도(다시 시도) 다시 찾도록 보낸 횟수를 함께 본다.
   const [attempt, setAttempt] = useState(0);
   const narrowing = hasFilters(filters);
@@ -134,7 +139,7 @@ export default function Search() {
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.top}>
-            <NarrowButton onPress={() => setPanelOpen((o) => !o)} expanded={panelOpen} />
+            <NarrowButton onPress={togglePanel} expanded={panelOpen} />
             {panelOpen && online && <NarrowPanel filters={filters} onChange={setFilters} candidates={candidates} />}
             <SelectedFilters filters={filters} onChange={setFilters} />
             {!active && <QuickTerms onPick={submit} />}

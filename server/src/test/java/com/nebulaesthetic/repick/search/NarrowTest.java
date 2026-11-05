@@ -3,11 +3,14 @@ package com.nebulaesthetic.repick.search;
 import com.nebulaesthetic.repick.S1Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.util.LinkedMultiValueMap;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -16,8 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class NarrowTest extends S1Test {
 
-    @org.springframework.beans.factory.annotation.Autowired
-    org.springframework.jdbc.core.simple.JdbcClient db;
+    @Autowired
+    JdbcClient db;
 
     String token;
 
@@ -120,7 +123,7 @@ class NarrowTest extends S1Test {
                  "classifications": [{"axis": "종류", "value": "카페", "basis": "추정"}], "reason": ""}
                 """));
 
-        var byName = new java.util.HashMap<Object, Map<String, Object>>();
+        var byName = new HashMap<Object, Map<String, Object>>();
         for (var c : classes()) byName.put(c.get("name"), c);
         assertThat(byName).doesNotContainKey("애월").doesNotContainKey("제주 애월");
         assertThat(byName.get("서귀포시")).containsEntry("parentId", byName.get("제주특별자치도").get("id"));
@@ -177,7 +180,7 @@ class NarrowTest extends S1Test {
         organizedText("고성", organized(mention(1, "바다 횟집", "식당", "고성")));
         organizedText("서울 중구", organized(mention(1, "골목 식당", "식당", "서울 중구")));
 
-        var byName = new java.util.HashMap<Object, Map<String, Object>>();
+        var byName = new HashMap<Object, Map<String, Object>>();
         for (var c : classes()) byName.put(c.get("name"), c);
         // 고성군은 강원·경남에 다 있어 시·도를 모르면 정하지 않는다.
         assertThat(byName).containsKey("고성").doesNotContainKey("고성군");
