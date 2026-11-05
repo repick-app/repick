@@ -156,6 +156,9 @@ export type ShareStatus = { page: SharePage | null };
 export type ShareOption = Omit<components['schemas']['ShareOption'], 'material'> & { material: ServerMaterial };
 export type ShareOptions = Omit<components['schemas']['ShareOptions'], 'materials'> & { materials: ShareOption[] };
 export type Processing = components['schemas']['Processing'];
+export type DeletionImpact = components['schemas']['DeletionImpact'];
+/** count: 서버에서 찾은 자료 수, unsent: 아직 보내지 못해 기기에만 있는 자료 수 */
+export type DeletePreview = { count: number; unsent: number; impacts: DeletionImpact[] };
 export type Problem = components['schemas']['Problem'];
 
 export type Detail =
@@ -244,6 +247,7 @@ export function createStore({
   // 항목별 반영 중·반영 실패인 연결 결정. 화면을 떠나도 자료 상세에서 보이고 다시 시도할 수 있다(앱 메모리에만 둔다).
   const linkWork = new Map<string, LinkWork>();
   const resumeListeners = new Set<(count: number) => void>();
+  const deletedListeners = new Set<(count: number) => void>();
   const original = (id: string) => `${ORIGINALS}/${id}`;
 
   let sending: Promise<void> | null = null;
@@ -511,6 +515,15 @@ export function createStore({
       : { kind: 'text', title: titleOf(content), text: content };
   }
 
+  /** 고른 자료 중 아직 서버 보관이 확인되지 않은(기기에만 있는) 행 */
+  async function unsentRows(session: Session, ids: string[]) {
+    const marks = ids.map(() => '?').join(', ');
+    return sql.getAllAsync<Row>(
+      `select * from materials where account_id = ? and transfer_state <> 'server_saved' and id in (${marks})`,
+      [session.accountId, ...ids],
+    );
+  }
+
   const store = {
     /** 앱 시작 시 한 번 부른다. 짝이 맞지 않는 파일과 행을 정리한다. */
     async init() {
@@ -700,6 +713,63 @@ export function createStore({
       await sql.runAsync(`delete from materials where id = ?`, [id]);
       await files.remove(row.original_path);
       notify();
+    },
+
+    /**
+     * 자료 삭제 미리보기. 서버 자료는 서버가 영향을 계산하고, 기기에만 있는 자료는 개수만 센다.
+     * 서버 자료가 있는데 서버를 못 읽으면 `unavailable`이다(서버 자료 삭제는 연결이 필요하다).
+     */
+    async deletePreview(ids: string[]): Promise<DeletePreview | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const local = new Set((await unsentRows(session, ids)).map((row) => row.id));
+      const remote = ids.filter((id) => !local.has(id));
+      if (!remote.length) return { count: 0, unsent: local.size, impacts: [] };
+      const { data } = await api
+        .POST('/api/materials/delete-preview', { body: { ids: remote }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      return data ? { ...data, unsent: local.size } : 'unavailable';
+    },
+
+    /**
+     * 자료 삭제(한 건·여러 건). 서버 자료를 먼저 지우고, 성공한 뒤에만 기기에만 있는 자료와 기기에 남긴 사본을 지운다.
+     * 실패하면 아무것도 지우지 않고 오류를 던진다. 보내는 중인 자료는 도착한 뒤에 지울 수 있다.
+     */
+    async deleteMaterials(ids: string[]) {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const local = await unsentRows(session, ids);
+      if (local.some((row) => row.transfer_state === 'sending')) throw new Error('material is being sent');
+      const localIds = new Set(local.map((row) => row.id));
+      const remote = ids.filter((id) => !localIds.has(id));
+      if (remote.length) {
+        const { response } = await api.POST('/api/materials/delete', {
+          body: { ids: remote },
+          headers: authHeader(session.token),
+        });
+        if (!response.ok) throw new Error(`delete failed: ${response.status}`);
+      }
+      for (const row of local) {
+        await sql.runAsync(`delete from materials where id = ?`, [row.id]);
+        await files.remove(row.original_path);
+      }
+      // 지운 서버 자료는 마지막 목록·최근 본 사본에서도 뺀다(오프라인에서 다시 보이지 않게).
+      const gone = new Set(remote);
+      await cachedServerList(session);
+      lastServerList.materials = lastServerList.materials.filter((m) => !gone.has(m.id));
+      await persistServerList();
+      for (const id of remote) {
+        const [view] = await sql.getAllAsync<{ snapshot: string }>(
+          `select snapshot from recent_views where material_id = ?`,
+          [id],
+        );
+        if (!view) continue;
+        await sql.runAsync(`delete from recent_views where material_id = ?`, [id]);
+        const old: Snapshot = JSON.parse(view.snapshot);
+        if (old.thumbnail) await files.remove(old.thumbnail);
+      }
+      notify();
+      deletedListeners.forEach((listener) => listener(ids.length));
     },
 
     /** 기기 로컬 설정 ‘모바일 데이터로도 원본 보내기’. 기본 켜짐. */
@@ -1164,6 +1234,12 @@ export function createStore({
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
+    },
+
+    /** 자료를 지운 뒤 불린다. 인자는 지운 자료 수다(‘자료 N개를 삭제했어요’). */
+    onDeleted(listener: (count: number) => void) {
+      deletedListeners.add(listener);
+      return () => void deletedListeners.delete(listener);
     },
 
     /** 기다리던 자료를 다시 보내기 시작할 때 한 번 불린다. 인자는 보낼 자료 수다. */
