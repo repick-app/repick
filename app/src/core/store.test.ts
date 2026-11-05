@@ -1517,7 +1517,7 @@ test('a share page is previewed, created with the preview fingerprint, re-previe
     'http://repick.test/api/materials/m1/thumbnail',
   );
 
-  const selection = { materialIds: ['m1'], includeAi: false, includeMemo: true };
+  const selection = { materialIds: ['m1'], includeAi: false, includeMemo: true, includeMap: false };
   const preview = await store.previewShare('t1', selection);
   expect(preview.content.entries[0].image).toEqual({
     uri: 'http://repick.test/api/materials/m1/original',
@@ -1552,7 +1552,7 @@ test('a share page is previewed, created with the preview fingerprint, re-previe
 test('a refresh puts the previewed version on the same link, and a stale or failed refresh changes nothing', async () => {
   const { store, server } = setup();
   await store.init();
-  const selection = { materialIds: ['m1'], includeAi: false, includeMemo: true };
+  const selection = { materialIds: ['m1'], includeAi: false, includeMemo: true, includeMap: false };
   const created = await store.createShare('t1', selection, (await store.previewShare('t1', selection)).fingerprint);
   expect(created).toMatchObject({ content: { memo: '첫 메모' } });
 
