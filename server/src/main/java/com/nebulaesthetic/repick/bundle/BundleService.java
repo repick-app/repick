@@ -32,12 +32,15 @@ public class BundleService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final MaterialService materials;
+    private final SuggestionRules suggestions;
 
-    BundleService(JdbcClient db, TransactionTemplate tx, Clock clock, MaterialService materials) {
+    BundleService(JdbcClient db, TransactionTemplate tx, Clock clock, MaterialService materials,
+                  SuggestionRules suggestions) {
         this.db = db;
         this.tx = tx;
         this.clock = clock;
         this.materials = materials;
+        this.suggestions = suggestions;
     }
 
     /** thumbnailMaterialIds: 썸네일이 있는 최근 담은 자료(최대 3개) */
@@ -66,7 +69,7 @@ public class BundleService {
     public record Added(int added) {
     }
 
-    private record Row(UUID id, String name, String origin) {
+    record Row(UUID id, String name, String origin) {
     }
 
     public record Ref(UUID id, String name) {
@@ -99,15 +102,21 @@ public class BundleService {
 
     /** 이름만으로 만든다. 고른 자료가 있으면 같은 트랜잭션에서 담는다(‘묶음에 담기’의 새 묶음). */
     public Created create(CurrentAccount account, String name, List<UUID> materialIds) {
+        return create(account, name, materialIds, "manual");
+    }
+
+    /** origin: manual(직접) · suggestion(목적 질문 검토). 자료의 추가 출처도 같다. */
+    Created create(CurrentAccount account, String name, List<UUID> materialIds, String origin) {
         var clean = name(name);
         var id = UUID.randomUUID();
         tx.executeWithoutResult(status -> {
             db.sql("""
                             insert into bundles (id, account_id, name, origin, created_at)
-                            values (:id, :account, :name, 'manual', :now)
+                            values (:id, :account, :name, :origin, :now)
                             """)
-                    .param("id", id).param("account", account.id()).param("name", clean).param("now", now()).update();
-            if (materialIds != null && !materialIds.isEmpty()) insert(account, id, ids(materialIds));
+                    .param("id", id).param("account", account.id()).param("name", clean).param("origin", origin)
+                    .param("now", now()).update();
+            if (materialIds != null && !materialIds.isEmpty()) insert(account, id, ids(materialIds), origin);
         });
         return new Created(id);
     }
@@ -138,10 +147,15 @@ public class BundleService {
 
     /** 고른 자료만 담는다. 이미 있는 자료·다른 계정의 자료·없는 자료는 건너뛴다. 담은 수를 돌려준다. */
     public Added add(CurrentAccount account, UUID id, List<UUID> materialIds) {
+        return add(account, id, materialIds, "manual");
+    }
+
+    /** via: manual(직접) · suggestion(추가 후보) */
+    Added add(CurrentAccount account, UUID id, List<UUID> materialIds, String via) {
         var request = ids(materialIds);
         return tx.execute(status -> {
             row(account, id);
-            return new Added(insert(account, id, request));
+            return new Added(insert(account, id, request, via));
         });
     }
 
@@ -153,22 +167,33 @@ public class BundleService {
         }
     }
 
-    /** 이 묶음에서만 뺀다. 자료·다른 묶음·대상 연결은 그대로다. 이미 빠진 자료는 건너뛴다. */
+    /**
+     * 이 묶음에서만 뺀다. 자료·다른 묶음·대상 연결은 그대로다. 이미 빠진 자료는 건너뛴다.
+     * 뺀 자료는 같은 근거로 이 묶음의 추가 후보에 다시 나오지 않는다(억제 기록).
+     */
     public void remove(CurrentAccount account, UUID id, List<UUID> materialIds) {
         var request = ids(materialIds);
         tx.executeWithoutResult(status -> {
             row(account, id);
-            db.sql("delete from bundle_materials where bundle_id = :id and material_id in (:ids)")
-                    .param("id", id).param("ids", request).update();
+            var removed = Set.copyOf(db.sql("""
+                            delete from bundle_materials where bundle_id = :id and material_id in (:ids) returning material_id
+                            """)
+                    .param("id", id).param("ids", request).query(UUID.class).list());
+            if (!removed.isEmpty()) suggestions.suppressRemoved(account.id(), id, removed);
         });
     }
 
-    /** 묶음만 지운다(담긴 관계는 외래키로 함께). 자료는 보관함에 남는다. */
+    /**
+     * 묶음만 지운다(담긴 관계는 외래키로 함께). 자료는 보관함에 남는다.
+     * 이 묶음의 단서로 묻는 목적 질문은 같은 근거로 다시 나오지 않는다(억제 기록).
+     */
     public void delete(CurrentAccount account, UUID id) {
-        if (db.sql("delete from bundles where account_id = :account and id = :id")
-                .param("account", account.id()).param("id", id).update() == 0) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "bundle_not_found");
-        }
+        tx.executeWithoutResult(status -> {
+            row(account, id);
+            suggestions.suppressDeleted(account.id(), id);
+            db.sql("delete from bundles where account_id = :account and id = :id")
+                    .param("account", account.id()).param("id", id).update();
+        });
     }
 
     /** 묶음 상세를 연 기록: 묶음 탭 마지막 열람순과 홈 ‘자주 여는 묶음’에 쓴다. */
@@ -192,15 +217,15 @@ public class BundleService {
                 .param("account", account.id()).param("ids", materialIds).query(Ref.class).list());
     }
 
-    private int insert(CurrentAccount account, UUID bundle, Set<UUID> materialIds) {
+    private int insert(CurrentAccount account, UUID bundle, Set<UUID> materialIds, String via) {
         return db.sql("""
                         insert into bundle_materials (account_id, bundle_id, material_id, added_via, added_at)
-                        select :account, :bundle, m.id, 'manual', :now from materials m
+                        select :account, :bundle, m.id, :via, :now from materials m
                         where m.account_id = :account and m.id in (:ids)
                         on conflict (bundle_id, material_id) do nothing
                         """)
                 .param("account", account.id()).param("bundle", bundle).param("ids", materialIds)
-                .param("now", now()).update();
+                .param("via", via).param("now", now()).update();
     }
 
     private Set<UUID> owned(CurrentAccount account, Set<UUID> ids) {
@@ -208,13 +233,13 @@ public class BundleService {
                 .param("account", account.id()).param("ids", ids).query(UUID.class).list());
     }
 
-    private Row row(CurrentAccount account, UUID id) {
+    Row row(CurrentAccount account, UUID id) {
         return db.sql("select id, name, origin from bundles where account_id = :account and id = :id")
                 .param("account", account.id()).param("id", id).query(Row.class).optional()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "bundle_not_found"));
     }
 
-    private static Set<UUID> ids(List<UUID> ids) {
+    static Set<UUID> ids(List<UUID> ids) {
         if (ids == null || ids.isEmpty() || ids.size() > MAX_IDS || ids.stream().anyMatch(Objects::isNull)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "bundle_invalid");
         }

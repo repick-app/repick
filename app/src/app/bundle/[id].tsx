@@ -5,7 +5,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NameForm, sheetStyles, toggled } from '../../bundles';
 import { store } from '../../core/expo';
-import type { BundleDetail } from '../../core/store';
+import type { BundleCandidate, BundleDetail } from '../../core/store';
 import { MaterialCard, serverCard } from '../../materials';
 import { colors } from '../../ui';
 
@@ -19,6 +19,7 @@ type Failure = { title: string; retry: () => void };
 export default function Bundle() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [bundle, setBundle] = useState<BundleDetail | 'unavailable' | null>(null);
+  const [candidates, setCandidates] = useState<BundleCandidate[]>([]);
   const [menu, setMenu] = useState<'menu' | 'delete' | null>(null);
   const [renaming, setRenaming] = useState(false);
   // null = 고르기 모드가 아님
@@ -30,7 +31,11 @@ export default function Bundle() {
   useFocusEffect(
     useCallback(() => {
       let current = true;
-      const load = () => void store.bundle(id).then((b) => current && setBundle(b));
+      const load = () => {
+        void store.bundle(id).then((b) => current && setBundle(b));
+        // 추가 후보를 못 읽으면 띠만 숨긴다.
+        void store.bundleCandidates(id).then((c) => current && setCandidates(c === 'unavailable' ? [] : c));
+      };
       load();
       const unsubscribe = store.subscribe(load);
       return () => {
@@ -136,6 +141,17 @@ export default function Bundle() {
             </Pressable>
           </View>
         )}
+        {!picked && candidates.length > 0 && (
+          // 추가 후보 띠(Figma M9 진입): 고른 자료만 넣는다.
+          <Pressable
+            style={styles.candidates}
+            onPress={() => router.push({ pathname: '/bundle-candidates/[id]', params: { id, name: bundle.name } })}
+            accessibilityRole="button"
+          >
+            <Text style={styles.candidatesText}>추가 후보 {candidates.length} · 이 묶음과 관련 있어 보이는 새 자료가 있어요</Text>
+            <Text style={styles.action}>보기</Text>
+          </Pressable>
+        )}
         {count === 0 ? (
           <Text style={styles.empty}>{'아직 담긴 자료가 없어요.\n‘＋ 자료 추가’로 보관함에서 골라 담아 보세요.'}</Text>
         ) : (
@@ -236,6 +252,16 @@ const styles = StyleSheet.create({
   more: { fontSize: 17, fontWeight: '700', color: colors.textSecondary },
   action: { fontSize: 13, fontWeight: '500', color: colors.primary },
   info: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  candidates: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.primarySoft,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  candidatesText: { flex: 1, fontSize: 13, fontWeight: '500', color: colors.primary },
   meta: { fontSize: 12, color: colors.muted },
   hint: { fontSize: 12, color: colors.muted, lineHeight: 17 },
   empty: { fontSize: 15, color: colors.muted, textAlign: 'center', lineHeight: 22, marginTop: 80 },

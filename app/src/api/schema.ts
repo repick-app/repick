@@ -748,6 +748,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 제안 모음·홈 한 줄. 목적 질문(새 제안·보류·검토 중)과 추가 후보가 있는 묶음, ‘아니에요’로 넘긴 질문 수. 제안은 규칙 기반(모델 호출 없음)으로 정리 결과 적용 뒤와 주기 점검 때 만들어진다. 저장 직후 팝업은 없다. */
+        get: operations["listSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suggestions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 목적 질문 — 공통 단서와 근거 자료(최근 저장순, 지운 자료는 빠진다) */
+        get: operations["getSuggestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suggestions/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 목적 질문 응답. review(맞아요 · 묶음 만들기 검토) → 목적을 기록하고 검토 데이터를 돌려준다(묶음은 아직 없다). confirm(맞아요 · 확인만) → 목적만 기록한다. reject(아니에요) → 같은 근거로 다시 묻지 않는다. later(나중에) → 보류. */
+        post: operations["answerSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/suggestions/{id}/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 검토한 이름과 고른 근거 자료로 묶음을 한 트랜잭션에서 만든다(검토 응답 뒤에만). 근거 자료가 아닌 ID는 건너뛴다. 실패하면 아무 묶음도 생기지 않고 제안은 그대로이며, 확인할 내용의 처리 문제에 나온다. */
+        post: operations["createSuggestedBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bundles/{id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 묶음 상세 ‘추가 후보’ — 묶음을 만든 뒤 저장한 자료 중 묶음 자료 과반과 공통 단서가 있는 자료 */
+        get: operations["bundleCandidates"];
+        put?: never;
+        /** 고른 후보만 넣는다. 고르지 않은 후보는 상태가 바뀌지 않는다. 실패하면 아무것도 넣지 않고 처리 문제에 나온다. */
+        post: operations["addBundleCandidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bundles/{id}/candidates/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** ‘이번 후보는 넣지 않기’ — 고른 후보를 넘긴다. 같은 근거로는 다시 제안하지 않는다. */
+        post: operations["dismissBundleCandidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/materials/{id}/bundles": {
         parameters: {
             query?: never;
@@ -1206,6 +1319,8 @@ export interface components {
             targetId?: string | null;
         };
         ReviewList: {
+            /** @description 묶음 제안 만들기·추가 실패 수(처리 문제). 자료 하나에 묶이지 않아 따로 센다. */
+            suggestionProblems: number;
             /** @description 미루지 않은 확인 필요가 있는 자료 수(처리 문제는 세지 않는다) */
             badge: number;
             materials: {
@@ -1306,6 +1421,65 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 name: string;
+            }[];
+        };
+        SuggestionClue: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            axis: "region" | "topic";
+            name: string;
+        };
+        SuggestionQuestion: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description `shown` 새 제안 / `deferred` 보류 / `accepted` 검토 중(아직 묶음 없음)
+             * @enum {string}
+             */
+            status: "shown" | "deferred" | "accepted";
+            clues: components["schemas"]["SuggestionClue"][];
+            /** @description 확인한 목적, 없으면 공통 단서 이름(모델로 추론하지 않는다) */
+            purpose: string;
+            materialCount: number;
+            /** @description 마지막 만들기가 실패했다(아무 묶음도 생기지 않았다). */
+            applyFailed: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SuggestionList: {
+            questions: components["schemas"]["SuggestionQuestion"][];
+            /** @description 추가 후보가 있는 묶음 */
+            additions: {
+                /** Format: uuid */
+                bundleId: string;
+                bundleName: string;
+                count: number;
+                applyFailed: boolean;
+            }[];
+            /** @description ‘아니에요’로 넘긴 목적 질문 수(같은 근거로는 다시 보이지 않는다) */
+            dismissed: number;
+        };
+        SuggestionDetail: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "shown" | "deferred" | "accepted" | "confirmed_only" | "rejected" | "suppressed";
+            clues: components["schemas"]["SuggestionClue"][];
+            purpose: string;
+            /** @description 검토 화면의 묶음 이름 기본값 */
+            suggestedName: string;
+            applyFailed: boolean;
+            /** @description 이 질문으로 만든 묶음 */
+            bundleId?: string | null;
+            materials: components["schemas"]["MaterialSummary"][];
+        };
+        BundleCandidates: {
+            candidates: {
+                material: components["schemas"]["MaterialSummary"];
+                /** @description 묶음 자료 과반과 같은 단서(근거) */
+                clues: components["schemas"]["SuggestionClue"][];
+                applyFailed: boolean;
             }[];
         };
         DeletionPreview: {
@@ -3259,6 +3433,317 @@ export interface operations {
         };
         responses: {
             /** @description 뺐다. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ID가 없거나 200개를 넘는다(`bundle_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 묶음이다(`bundle_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSuggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 제안 모음 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 목적 질문 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 질문이다(`suggestion_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    answerSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    answer: "review" | "confirm" | "reject" | "later";
+                };
+            };
+        };
+        responses: {
+            /** @description 응답한 뒤의 질문 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionDetail"];
+                };
+            };
+            /** @description 알 수 없는 응답이다(`suggestion_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 질문이다(`suggestion_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 이미 그 응답을 할 수 없는 상태다(`suggestion_answered`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createSuggestedBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 앞뒤 공백을 뺀 1~100자 */
+                    name: string;
+                    materialIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description 만들었다. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description 이름이 비었거나 고른 근거 자료가 없다(`bundle_invalid`·`suggestion_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 질문이다(`suggestion_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 검토하지 않았거나 이미 묶음을 만든 질문이다(`suggestion_answered`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 만들지 못했다(`suggestion_apply_failed`). 아무 묶음도 생기지 않았다. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bundleCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 추가 후보 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BundleCandidates"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 묶음이다(`bundle_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    addBundleCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialIds"];
+            };
+        };
+        responses: {
+            /** @description 새로 담은 수 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        added: number;
+                    };
+                };
+            };
+            /** @description ID가 없거나 200개를 넘는다(`bundle_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 묶음이다(`bundle_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 넣지 못했다(`suggestion_apply_failed`). 아무것도 담지 않았다. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    dismissBundleCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialIds"];
+            };
+        };
+        responses: {
+            /** @description 넘겼다. */
             204: {
                 headers: {
                     [name: string]: unknown;

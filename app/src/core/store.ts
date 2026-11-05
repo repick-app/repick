@@ -174,6 +174,11 @@ export type BundleDetail = Omit<components['schemas']['BundleDetail'], 'material
 /** unsent: 고른 자료 중 아직 서버에 없는(담을 수 없는) 수 */
 export type BundleChoices = components['schemas']['BundleChoices'] & { unsent: number };
 export type BundleRef = components['schemas']['BundleRefs']['bundles'][number];
+export type SuggestionList = components['schemas']['SuggestionList'];
+export type SuggestionDetail = Omit<components['schemas']['SuggestionDetail'], 'materials'> & { materials: ServerMaterial[] };
+export type BundleCandidate = Omit<components['schemas']['BundleCandidates']['candidates'][number], 'material'> & {
+  material: ServerMaterial;
+};
 /** count: 서버에서 찾은 자료 수, unsent: 아직 보내지 못해 기기에만 있는 자료 수 */
 export type DeletePreview = { count: number; unsent: number; impacts: DeletionImpact[] };
 export type Problem = components['schemas']['Problem'];
@@ -558,6 +563,12 @@ export function createStore({
     notify();
     return data;
   }
+
+  /** 서버 자료 요약에 썸네일 이미지를 붙인다(제안 근거 자료·추가 후보) */
+  const withThumbnail = (m: components['schemas']['MaterialSummary'], token: string): ServerMaterial => ({
+    ...m,
+    thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', token) : undefined,
+  });
 
   /** 고른 자료 중 아직 서버 보관이 확인되지 않은(기기에만 있는) 행 */
   async function unsentRows(session: Session, ids: string[]) {
@@ -1162,6 +1173,71 @@ export function createStore({
     /** 묶음만 지운다(자료는 남는다). 실패하면 오류를 던진다. */
     async deleteBundle(id: string) {
       await bundleCall('delete', (headers) => api.DELETE('/api/bundles/{id}', { params: { path: { id } }, headers }));
+    },
+
+    /** 제안 모음·홈 한 줄(목적 질문과 추가 후보가 있는 묶음). 못 읽으면 `unavailable`이다. */
+    async suggestions(): Promise<SuggestionList | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api.GET('/api/suggestions', { headers: authHeader(session.token) }).catch(() => ({ data: undefined }));
+      return data ?? 'unavailable';
+    },
+
+    /** 목적 질문과 근거 자료. 없거나 못 읽으면 `unavailable`이다. */
+    async suggestion(id: string): Promise<SuggestionDetail | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/suggestions/{id}', { params: { path: { id } }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      return data ? { ...data, materials: data.materials.map((m) => withThumbnail(m, session.token)) } : 'unavailable';
+    },
+
+    /** 목적 질문 응답(검토·확인만·아니에요·나중에). 응답한 뒤의 질문을 돌려준다. 실패하면 오류를 던진다. */
+    async answerSuggestion(id: string, answer: 'review' | 'confirm' | 'reject' | 'later'): Promise<SuggestionDetail> {
+      const session = await auth.current();
+      const data = await bundleCall('answer', (headers) =>
+        api.POST('/api/suggestions/{id}/answer', { params: { path: { id } }, body: { answer }, headers }),
+      );
+      if (!data || !session) throw new Error('answer suggestion failed: no body');
+      return { ...data, materials: data.materials.map((m) => withThumbnail(m, session.token)) };
+    },
+
+    /** 검토한 이름과 고른 근거 자료로 묶음을 만든다(한 트랜잭션). 새 묶음 ID를 돌려준다. 실패하면 오류를 던진다. */
+    async createSuggestedBundle(id: string, name: string, materialIds: string[]): Promise<string> {
+      const data = await bundleCall('create suggested', (headers) =>
+        api.POST('/api/suggestions/{id}/bundle', { params: { path: { id } }, body: { name, materialIds }, headers }),
+      );
+      if (!data) throw new Error('create suggested bundle failed: no body');
+      return data.id;
+    },
+
+    /** 묶음 상세 ‘추가 후보’. 못 읽으면 `unavailable`이다. */
+    async bundleCandidates(id: string): Promise<BundleCandidate[] | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/bundles/{id}/candidates', { params: { path: { id } }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      return data
+        ? data.candidates.map((c) => ({ ...c, material: withThumbnail(c.material, session.token) }))
+        : 'unavailable';
+    },
+
+    /** 고른 후보만 묶음에 넣는다. 넣은 수를 돌려준다. 실패하면 오류를 던진다(아무것도 넣지 않았다). */
+    async addCandidates(id: string, ids: string[]): Promise<number> {
+      const data = await bundleCall('add candidates to', (headers) =>
+        api.POST('/api/bundles/{id}/candidates', { params: { path: { id } }, body: { ids }, headers }),
+      );
+      if (!data) throw new Error('add candidates failed: no body');
+      return data.added;
+    },
+
+    /** ‘이번 후보는 넣지 않기’. 실패하면 오류를 던진다. */
+    async dismissCandidates(id: string, ids: string[]) {
+      await bundleCall('dismiss candidates of', (headers) =>
+        api.POST('/api/bundles/{id}/candidates/dismiss', { params: { path: { id } }, body: { ids }, headers }),
+      );
     },
 
     /** 범위의 변경 제안을 ‘지금 값 유지’(keep) 또는 ‘제안 적용’(apply)한다. 실패하면 오류를 던진다. */

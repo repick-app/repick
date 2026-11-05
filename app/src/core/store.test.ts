@@ -105,6 +105,37 @@ function fakeServer() {
     const json = (status: number, body: unknown) =>
       new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     const id = url.pathname.match(/^\/api\/materials\/(.+)$/)?.[1];
+    if (url.pathname.startsWith('/api/suggestions')) {
+      // 목적 질문 하나(근거 자료는 보낸 자료 전부). 규칙·상태 전이는 서버 S1이 지킨다.
+      if (failBundles) return json(500, { error: 'suggestion_apply_failed' });
+      const evidence = [...saved].filter(([, m]) => m.accountId === accountId).map(([mid]) => mid);
+      const question = { id: 's1', clues: [{ id: 'c1', axis: 'region', name: '제주시' }], purpose: '제주시', applyFailed: false };
+      if (url.pathname === '/api/suggestions') {
+        return json(200, {
+          questions: [{ ...question, status: 'shown', materialCount: evidence.length, createdAt: '2026-11-05T00:00:00Z' }],
+          additions: [],
+          dismissed: 0,
+        });
+      }
+      const body = req.method === 'POST' ? ((await req.json()) as Record<string, unknown>) : {};
+      if (url.pathname.endsWith('/bundle')) {
+        const bid = `b${bundles.size + 1}`;
+        bundles.set(bid, { name: String(body.name), materials: new Set(body.materialIds as string[]), opened: 0 });
+        return json(201, { id: bid });
+      }
+      return json(200, {
+        ...question,
+        status: body.answer === 'review' ? 'accepted' : 'shown',
+        suggestedName: '제주시',
+        materials: evidence.map((mid) => ({
+          id: mid,
+          kind: 'text',
+          savedAt: saved.get(mid)!.savedAt,
+          hasThumbnail: !!saved.get(mid)!.file,
+          processing: 'done',
+        })),
+      });
+    }
     if (url.pathname.startsWith('/api/bundles') || /^\/api\/materials\/[^/]+\/bundles$/.test(url.pathname)) {
       bundleRequests.push(`${req.method} ${url.pathname}`);
       if (failBundles) return json(500, {});
@@ -1686,4 +1717,28 @@ test('after editing a material that is in bundles, the bundles are offered once'
   server.setFailBundles(false);
   expect(await store.bundleNotice(a.id)).toEqual([{ id: trip, name: '제주 여행' }]);
   expect(await store.bundleNotice(a.id)).toEqual([]);
+});
+
+test('a reviewed suggestion becomes a bundle only when made, and a failed make throws so the review can retry', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const a = await store.save(text('제주 서점'));
+  const b = await store.save(text('제주 카페'));
+  await store.sendPending();
+
+  expect(await store.suggestions()).toMatchObject({ questions: [{ id: 's1', status: 'shown', materialCount: 2 }] });
+  const review = await store.answerSuggestion('s1', 'review');
+  expect(review).toMatchObject({ status: 'accepted', suggestedName: '제주시', materials: [{ id: a.id }, { id: b.id }] });
+  expect(server.bundles.size).toBe(0);
+
+  server.setFailBundles(true);
+  await expect(store.createSuggestedBundle('s1', '제주 책방', [a.id])).rejects.toThrow();
+  expect(server.bundles.size).toBe(0);
+  server.setFailBundles(false);
+  const made = await store.createSuggestedBundle('s1', '제주 책방', [a.id]);
+  expect(server.bundles.get(made)).toMatchObject({ name: '제주 책방', materials: new Set([a.id]) });
+
+  server.setOnline(false);
+  expect(await store.suggestions()).toBe('unavailable');
+  expect(await store.suggestion('s1')).toBe('unavailable');
 });
