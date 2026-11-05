@@ -78,7 +78,12 @@ export function useReview() {
   useFocusEffect(
     useCallback(() => {
       let current = true;
-      const load = () => void store.review().then((r) => current && setReview(r));
+      // 늦게 온 이전 응답이 새 응답을 덮지 않게 마지막 요청만 반영한다.
+      let latest = 0;
+      const load = () => {
+        const request = ++latest;
+        void store.review().then((r) => current && request === latest && setReview(r));
+      };
       load();
       const unsubscribe = store.subscribe(load);
       return () => {

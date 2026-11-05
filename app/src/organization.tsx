@@ -119,7 +119,8 @@ function Proposals({
   pending?: { itemId: string | null; failed: boolean } | null;
 }) {
   if (proposals.length === 0) return null;
-  const busy = pending?.itemId === itemId && !pending.failed;
+  // 한 번에 한 범위만 처리한다(다른 범위의 응답이 실패 표시를 덮지 않게).
+  const busy = !!pending && !pending.failed;
   return (
     <View style={styles.proposal} accessibilityLiveRegion="polite">
       {slots(proposals).map((group) => {

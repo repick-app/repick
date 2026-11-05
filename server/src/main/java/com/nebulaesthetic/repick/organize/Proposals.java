@@ -27,10 +27,8 @@ import java.util.UUID;
 class Proposals {
 
     private static final ObjectMapper JSON = new ObjectMapper();
-    /** 현재값이 하나뿐인 칸 */
-    private static final Set<String> SINGLE = Set.of(
-            "descriptive_title", "summary", "page_kind", "source_title", "source_author", "source_url",
-            "target_name", "identity_unit", "target_type");
+    /** 현재값이 여럿일 수 있는 칸. 나머지는 단일값 칸이다(ux_info_single_current와 같은 규칙). */
+    private static final Set<String> MULTI = Set.of("keyword", "classification", "attribute");
 
     private final JdbcClient db;
     private final TransactionTemplate tx;
@@ -91,7 +89,7 @@ class Proposals {
                                 .param("now", now).param("material", materialId).param("item", p.itemId())
                                 .param("field", p.field()).param("key", p.key()).update();
                     }
-                    var keep = promoted.add(SINGLE.contains(p.field()) ? slot : slot + "|" + p.valueNorm());
+                    var keep = promoted.add(MULTI.contains(p.field()) ? slot + "|" + p.valueNorm() : slot);
                     db.sql("update info_values set state = :state, decided_at = :now where id = :id")
                             .param("state", keep ? "current" : "superseded").param("now", now).param("id", p.id())
                             .update();

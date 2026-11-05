@@ -1,6 +1,6 @@
 import { saveToLibraryAsync, requestPermissionsAsync } from 'expo-media-library';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
@@ -40,8 +40,14 @@ export default function MaterialDetail() {
   // 처리 중인 제안 응답의 범위와 실패 여부
   const [decision, setDecision] = useState<{ itemId: string | null; failed: boolean } | null>(null);
 
-  // 정리 정보 수정에서 돌아오면 새 값을 다시 읽는다.
-  useFocusEffect(useCallback(() => setReload((n) => n + 1), []));
+  // 정리 정보 수정에서 돌아오면 새 값을 다시 읽는다(처음 열 때는 위 effect가 읽는다).
+  const focused = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (focused.current) setReload((n) => n + 1);
+      focused.current = true;
+    }, []),
+  );
 
   useEffect(() => {
     let current = true;

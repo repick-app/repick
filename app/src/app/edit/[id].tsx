@@ -177,6 +177,8 @@ export default function EditOrganization() {
         const initial = draftsOf(d.snapshot.organization);
         setSaved(initial);
         setDrafts(initial);
+        // 연 사이 재분석으로 그 항목이 없어졌으면 자료 전체 탭으로 연다.
+        setTab((t) => (initial[t] ? t : MATERIAL));
         setOrg(d.snapshot.organization ?? { keywords: [], classifications: [], items: [], proposals: [] });
       },
       () => current && setOrg('unavailable'),
