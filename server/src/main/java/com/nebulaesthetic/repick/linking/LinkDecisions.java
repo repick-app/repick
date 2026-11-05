@@ -88,6 +88,7 @@ class LinkDecisions {
         db.sql("select id from items where id = :id for update").param("id", itemId).query(UUID.class).single();
         var item = item(account, itemId);
         var now = Timestamp.from(clock.instant());
+        // decision은 decide()가 DECISIONS로 이미 검사했다.
         switch (d.decision()) {
             case "link" -> link(account, item, d, now);
             case "none" -> {
@@ -115,7 +116,6 @@ class LinkDecisions {
                 endLinked(item, "unlinked", now);
                 settle(item, "no_match");
             }
-            default -> throw new ApiException(HttpStatus.BAD_REQUEST, "link_invalid");
         }
     }
 
