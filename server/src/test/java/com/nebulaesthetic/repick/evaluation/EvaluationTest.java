@@ -1,5 +1,6 @@
 package com.nebulaesthetic.repick.evaluation;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nebulaesthetic.repick.evaluation.Evaluation.Condition;
 import com.nebulaesthetic.repick.linking.LinkFixture;
 import org.junit.jupiter.api.Test;
@@ -117,5 +118,104 @@ class EvaluationTest extends LinkFixture {
         assertThat((List<?>) get("/api/suggestions", token).getBody().get("questions")).isEmpty();
         assertThat(reviewTasks(held)).isEmpty();
         assertThat(badge()).isZero();
+    }
+
+    record Event(String type, Map<String, Object> payload, String evalCondition) {
+    }
+
+    List<Event> events(Object subject, String type) {
+        return db.sql("""
+                        select event_type, payload::text as payload, eval_condition from activity_events
+                        where subject_id = :subject and event_type = :type order by id
+                        """)
+                .param("subject", subject.toString()).param("type", type)
+                .query((rs, n) -> new Event(rs.getString(1), json(rs.getString(2)), rs.getString(3))).list();
+    }
+
+    static Map<String, Object> json(String text) {
+        try {
+            return new ObjectMapper().readValue(text, Map.class);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    Map<String, Object> decision(UUID material) {
+        return events(item(material).get("id"), "link_decision").getFirst().payload();
+    }
+
+    List<Map<String, Object>> judgments(UUID material) {
+        return (List<Map<String, Object>>) decision(material).get("judgments");
+    }
+
+    @Test
+    void everyLinkDecisionAndTheUserResponseAreRecordedWithTheirEvidenceAndCondition() {
+        evaluation.condition = Condition.WITH_LINKING;
+        var first = save(mention("나이키 에어 조던 1", "하이 OG", "식별"));
+        var target = (String) link(first).get("targetId");
+        claude.thenJudge(Map.of(target, "같음"), "다름", List.of("모델명"));
+        var auto = save(mention("나이키 에어 조던 1", "하이 OG", "식별"));
+        claude.thenJudge(Map.of(target, "같음"), "다름", List.of("모델명"));
+        var held = save(mention("나이키 에어 조던 1", "", "식별"));
+        claude.thenJudge(Map.of(target, "보류"), "다름", List.of());
+        var candidates = save(mention("나이키 에어 조던 1", "하이 OG", "식별"));
+        var separate = save(mention("나이키 에어 조던 1", "로우", "식별"));
+        var unknown = save(mention("이름 모를 물건", "", "후보"));
+        var heldItem = item(held).get("id");
+
+        assertThat(events(item(first).get("id"), "link_decision")).singleElement().satisfies(e -> {
+            assertThat(e.payload()).containsEntry("outcome", "new_target").containsEntry("judgments", List.of());
+            assertThat(e.evalCondition()).isEqualTo("with_linking");
+        });
+        assertThat(decision(auto)).containsEntry("outcome", "auto_linked").containsEntry("identityUnit", "하이 OG");
+        assertThat(judgments(auto)).singleElement().satisfies(j -> assertThat(j).containsEntry("targetId", target)
+                .containsEntry("judgment", "same").containsEntry("decidingClues", List.of("모델명")));
+        // 구분 단위가 빠진 ‘같음’은 보류다. 근거로 그 항목의 구분 단위(빈 값)가 함께 남는다.
+        assertThat(decision(held)).containsEntry("outcome", "held").containsEntry("identityUnit", "");
+        assertThat(judgments(held)).singleElement().satisfies(j -> assertThat(j).containsEntry("judgment", "same")
+                .containsEntry("decidingClues", List.of()));
+        assertThat(decision(candidates)).containsEntry("outcome", "candidates");
+        assertThat(judgments(candidates)).extracting(j -> j.get("judgment")).contains("hold");
+        assertThat(decision(separate)).containsEntry("outcome", "new_target");
+        assertThat(judgments(separate)).extracting(j -> j.get("judgment")).containsOnly("different");
+        assertThat(decision(unknown)).containsEntry("outcome", "no_match");
+
+        http.post().uri("/api/items/{id}/link", heldItem).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(Map.of("decision", "none")).retrieve().toBodilessEntity();
+        assertThat(events(heldItem, "link_response")).singleElement().satisfies(e -> {
+            assertThat(e.payload()).containsEntry("decision", "none")
+                    .containsEntry("inputFingerprint", decision(held).get("inputFingerprint"));
+            assertThat(e.evalCondition()).isEqualTo("with_linking");
+        });
+        assertThat(events(heldItem, "link_result")).singleElement().satisfies(e ->
+                assertThat(e.payload()).containsEntry("result", "applied"));
+    }
+
+    @Test
+    void aSuggestionIsRecordedWhenShownAgainWithNewEvidenceAndWhenAnswered() {
+        evaluation.condition = Condition.AI_ORGANIZE;
+        save(spot("책방 무사"));
+        save(spot("소리소문"));
+        save(spot("만춘서점"));
+        var id = (String) ((List<Map<String, Object>>) get("/api/suggestions", token).getBody().get("questions"))
+                .getFirst().get("id");
+
+        assertThat(events(id, "suggestion_shown")).singleElement().satisfies(e -> {
+            assertThat(e.payload()).containsEntry("kind", "purpose_question");
+            assertThat((List<?>) e.payload().get("materialIds")).hasSize(3);
+            assertThat((List<Map<String, Object>>) e.payload().get("clues")).extracting(c -> c.get("name"))
+                    .containsExactly("제주시");
+            assertThat(e.evalCondition()).isEqualTo("ai_organize");
+        });
+        http.post().uri("/api/suggestions/{id}/answer", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(Map.of("answer", "later")).retrieve().toBodilessEntity();
+        save(spot("새 책방"));
+
+        assertThat(events(id, "suggestion_shown")).hasSize(2)
+                .last().satisfies(e -> assertThat((List<?>) e.payload().get("materialIds")).hasSize(4));
+        assertThat(events(id, "suggestion_response")).singleElement().satisfies(e -> {
+            assertThat(e.payload()).containsEntry("answer", "later");
+            assertThat(e.evalCondition()).isEqualTo("ai_organize");
+        });
     }
 }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.evaluation.ActivityLog;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -49,12 +50,15 @@ public class MapInfos {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final ActivityLog activity;
 
-    MapInfos(JdbcClient db, TransactionTemplate tx, Clock clock, ApplicationEventPublisher events) {
+    MapInfos(JdbcClient db, TransactionTemplate tx, Clock clock, ApplicationEventPublisher events,
+             ActivityLog activity) {
         this.db = db;
         this.tx = tx;
         this.clock = clock;
         this.events = events;
+        this.activity = activity;
     }
 
     /**
@@ -385,12 +389,7 @@ public class MapInfos {
     }
 
     private void event(UUID accountId, String type, UUID targetId, Map<String, String> payload) {
-        db.sql("""
-                        insert into activity_events (account_id, event_type, subject_id, payload, occurred_at)
-                        values (:account, :type, :subject, cast(:payload as jsonb), :now)
-                        """)
-                .param("account", accountId).param("type", type).param("subject", targetId.toString())
-                .param("payload", json(payload)).param("now", Timestamp.from(clock.instant())).update();
+        activity.record(accountId, type, targetId, payload);
     }
 
     private static String json(Object value) {

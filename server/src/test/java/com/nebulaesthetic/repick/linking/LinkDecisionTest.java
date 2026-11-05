@@ -270,7 +270,7 @@ class LinkDecisionTest extends LinkFixture {
         // 응답과 처리 결과는 따로 남는다(한 번 더 확인이 필요했던 첫 시도는 그 이유로).
         assertThat(db.sql("""
                         select event_type || ':' || coalesce(payload->>'result', '') from activity_events
-                        where subject_id = :item order by id
+                        where subject_id = :item and event_type <> 'link_decision' order by id
                         """).param("item", itemId.toString()).query(String.class).list())
                 .containsExactly("link_response:", "link_result:link_conflict", "link_response:", "link_result:applied");
     }

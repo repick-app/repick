@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.nebulaesthetic.repick.evaluation.ActivityLog;
 import com.nebulaesthetic.repick.linking.LinkCandidates;
 import com.nebulaesthetic.repick.linking.LinkEvents;
 import org.springframework.context.ApplicationEventPublisher;
@@ -20,6 +21,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -32,6 +34,9 @@ import java.util.UUID;
  * 같음인데 구분 단서 없음 → 보류 / 모두 다름·후보 없음 → identified면 새 대상, 아니면 미확인 / not_needed → 판단 안 함.
  * 대상에 구분 단위가 있으면 새 항목의 구분 단위가 그중 하나와 같아야 같음으로 본다. 새 항목에 없으면 구분 단서 누락(보류),
  * 다르면 충돌(후보 확인)이다(이름만 같은 다른 지점·모델을 자동으로 잇지 않는다 — 판단 결과와 구분 단서 일치가 모두 필요하다).
+ *
+ * <p>항목마다 적용한 판단은 activity_events(link_decision)에 근거(후보별 판단·구분 단서·이유, 항목의 구분 단위·입력 지문)와
+ * 함께 남는다. item_links는 사용자 결정으로 바뀌므로 자동 판단 당시의 모습은 이 기록으로 본다.
  *
  * <p>이미 연결된 항목은 입력 지문이 바뀌었을 때(새 근거)만 지금 대상과 다시 견준다. 다름이나 구분 단위 충돌이 나오면
  * 연결을 유지한 채 확인 필요(needs_confirmation)로 둔다.
@@ -74,12 +79,14 @@ class LinkMaterial {
     private final LinkCandidates candidates;
     private final JobQueue queue;
     private final ApplicationEventPublisher events;
+    private final ActivityLog activity;
     private final String system = resource("analysis/prompt-link-v1.txt");
     private final String schema = resource("analysis/schema-link-v1.json");
 
     LinkMaterial(JdbcClient db, TransactionTemplate tx, Clock clock, ClaudeGateway gateway, AnalysisRuns runs,
                  AnalysisProperties props, LinkCandidates candidates, JobQueue queue,
-                 ApplicationEventPublisher events) {
+                 ApplicationEventPublisher events, ActivityLog activity) {
+        this.activity = activity;
         this.db = db;
         this.tx = tx;
         this.clock = clock;
@@ -103,7 +110,8 @@ class LinkMaterial {
     record Judged(UUID targetId, Judgment judgment, List<String> clues, String reason) {
     }
 
-    record Decision(UUID itemId, String fingerprint, String targetType, Kind kind, List<Judged> judged) {
+    record Decision(UUID itemId, String fingerprint, String targetType, String identityUnit, Kind kind,
+                    List<Judged> judged) {
     }
 
     /** 새 근거로 다시 본 기존 연결. contrary면 연결을 유지한 채 확인 필요가 된다. */
@@ -156,7 +164,7 @@ class LinkMaterial {
                     item.name(), item.unit(), item.fingerprint()));
             var judged = found.isEmpty() ? List.<Judged>of()
                     : judge(job, item, found.stream().map(LinkCandidates.Candidate::targetId).toList());
-            decisions.add(new Decision(item.id(), item.fingerprint(), item.targetType(),
+            decisions.add(new Decision(item.id(), item.fingerprint(), item.targetType(), item.unit(),
                     decide(item, judged), judged));
         }
         var rechecks = new ArrayList<Recheck>();
@@ -409,6 +417,7 @@ class LinkMaterial {
         };
         db.sql("update items set link_outcome = :outcome where id = :id")
                 .param("outcome", outcome).param("id", d.itemId()).update();
+        recordDecision(job, d, kind);
         switch (kind) {
             case NEW_TARGET -> {
                 var targetId = UUID.randomUUID();
@@ -435,6 +444,18 @@ class LinkMaterial {
             case NO_MATCH -> {
             }
         }
+    }
+
+    /** 평가 기록: 적용한 판단과 근거. outcome은 new_target(별개 — 새 대상) / auto_linked / candidates / held / no_match. */
+    private void recordDecision(JobQueue.Job job, Decision d, Kind kind) {
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("outcome", kind == Kind.AUTO ? "auto_linked" : kind.name().toLowerCase(Locale.ROOT));
+        payload.put("materialId", job.materialId());
+        payload.put("identityUnit", d.identityUnit());
+        payload.put("inputFingerprint", d.fingerprint());
+        payload.put("judgments", d.judged().stream().map(j -> Map.of("targetId", j.targetId(),
+                "judgment", j.judgment().db, "decidingClues", j.clues(), "reason", j.reason())).toList());
+        activity.record(job.accountId(), "link_decision", d.itemId(), payload);
     }
 
     /**

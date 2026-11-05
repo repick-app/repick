@@ -2,6 +2,7 @@ package com.nebulaesthetic.repick.storage;
 
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.evaluation.ActivityLog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -16,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -39,8 +41,11 @@ public class MaterialDeletion {
     private final Clock clock;
     private final ObjectProvider<MaterialDeletionHook> hooks;
 
+    private final ActivityLog activity;
+
     MaterialDeletion(JdbcClient db, TransactionTemplate tx, OriginalStore originals, Clock clock,
-                     ObjectProvider<MaterialDeletionHook> hooks) {
+                     ObjectProvider<MaterialDeletionHook> hooks, ActivityLog activity) {
+        this.activity = activity;
         this.db = db;
         this.tx = tx;
         this.originals = originals;
@@ -88,11 +93,7 @@ public class MaterialDeletion {
             var found = Set.copyOf(rows.stream().map(Keys::id).toList());
             hooks.orderedStream().forEach(h -> h.beforeDelete(account, found));
             db.sql("delete from materials where id in (:ids)").param("ids", found).update();
-            db.sql("""
-                            insert into activity_events (account_id, event_type, subject_id, payload, occurred_at)
-                            values (:account, 'material_delete', null, jsonb_build_object('count', :count), :now)
-                            """)
-                    .param("account", account.id()).param("count", found.size()).param("now", now).update();
+            activity.record(account.id(), "material_delete", null, Map.of("count", found.size()));
             return rows;
         });
         // 커밋 뒤에 원본을 지운다. 실패해도 자료는 이미 지워졌으니 남은 파일만 기록한다.

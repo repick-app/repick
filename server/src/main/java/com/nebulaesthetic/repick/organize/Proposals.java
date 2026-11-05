@@ -1,9 +1,8 @@
 package com.nebulaesthetic.repick.organize;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.evaluation.ActivityLog;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -26,7 +25,6 @@ import java.util.UUID;
 @Service
 class Proposals {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     /** 현재값이 여럿일 수 있는 칸. 나머지는 단일값 칸이다(ux_info_single_current와 같은 규칙). */
     private static final Set<String> MULTI = Set.of("keyword", "classification", "attribute");
 
@@ -34,10 +32,13 @@ class Proposals {
     private final TransactionTemplate tx;
     private final Clock clock;
 
-    Proposals(JdbcClient db, TransactionTemplate tx, Clock clock) {
+    private final ActivityLog activity;
+
+    Proposals(JdbcClient db, TransactionTemplate tx, Clock clock, ActivityLog activity) {
         this.db = db;
         this.tx = tx;
         this.clock = clock;
+        this.activity = activity;
     }
 
     record Decision(UUID itemId, String decision) {
@@ -116,16 +117,6 @@ class Proposals {
     }
 
     private void record(UUID accountId, String type, UUID materialId, Map<String, Object> payload) {
-        try {
-            db.sql("""
-                            insert into activity_events (account_id, event_type, subject_id, payload, occurred_at)
-                            values (:account, :type, :subject, cast(:payload as jsonb), :now)
-                            """)
-                    .param("account", accountId).param("type", type).param("subject", materialId.toString())
-                    .param("payload", JSON.writeValueAsString(payload))
-                    .param("now", Timestamp.from(clock.instant())).update();
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        activity.record(accountId, type, materialId, payload);
     }
 }
