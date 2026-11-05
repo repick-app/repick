@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from '../api/schema';
-import { type Files, type NewMaterial, type Sql, createStore } from './store';
+import { type Files, type NewMaterial, SendingError, type Sql, createStore } from './store';
 
 // S2 경계: 파일 시스템은 메모리 구현, SQLite는 Node 내장 SQLite(22.13 이상), API는 생성된 클라이언트에 가짜 서버를 꽂는다.
 
@@ -1443,7 +1443,7 @@ test('a material that is being sent cannot be deleted until it arrives', async (
   server.setOnline(true);
 
   expect(await store.deletePreview([id])).toBe('sending');
-  await expect(store.deleteMaterials([id])).rejects.toThrow();
+  await expect(store.deleteMaterials([id])).rejects.toBeInstanceOf(SendingError);
   expect((await store.pending()).map((m) => m.id)).toEqual([id]);
   expect(server.deleteRequests).toEqual([]);
 });

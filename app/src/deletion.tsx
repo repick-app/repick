@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { store } from './core/expo';
-import type { DeletePreview } from './core/store';
+import { type DeletePreview, SendingError } from './core/store';
 import { useOnline } from './materials';
 import { colors } from './ui';
 
@@ -68,8 +68,9 @@ export function useDeleteMaterials(onDeleted: () => void) {
     setSheet({ step: 'deleting', preview });
     try {
       await store.deleteMaterials(ids);
-    } catch {
-      setSheet({ step: 'failed', reason: 'error' });
+    } catch (e) {
+      // 미리본 뒤에 보내기가 시작됐을 수 있다. 그때는 연결 문제가 아니라고 알린다.
+      setSheet({ step: 'failed', reason: e instanceof SendingError ? 'sending' : 'error' });
       return;
     }
     setSheet(null);

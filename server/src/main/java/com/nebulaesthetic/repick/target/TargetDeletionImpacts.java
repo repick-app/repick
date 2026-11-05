@@ -26,8 +26,8 @@ class TargetDeletionImpacts implements MaterialDeletionHook {
         this.targets = targets;
     }
 
-    @Override
     // shortcut: 영향받는 대상마다 대상 상세를 다시 읽는다(최대 200개 자료의 대상). 느려지면 값을 한 번에 읽어 나눈다.
+    @Override
     public List<Impact> impacts(CurrentAccount account, Set<UUID> materialIds) {
         var ids = db.sql("""
                         select distinct l.target_id from item_links l join items i on i.id = l.item_id

@@ -87,6 +87,13 @@ export class SaveError extends Error {
   }
 }
 
+/** 보내는 중인 자료라 지금은 지울 수 없다(도착한 뒤에 지울 수 있다). */
+export class SendingError extends Error {
+  constructor() {
+    super('material is being sent');
+  }
+}
+
 export type LocalMaterial = {
   id: string;
   kind: Kind;
@@ -742,7 +749,7 @@ export function createStore({
       const session = await auth.current();
       if (!session) throw new Error('signed out');
       const local = await unsentRows(session, ids);
-      if (local.some((row) => row.transfer_state === 'sending')) throw new Error('material is being sent');
+      if (local.some((row) => row.transfer_state === 'sending')) throw new SendingError();
       const localIds = new Set(local.map((row) => row.id));
       const remote = ids.filter((id) => !localIds.has(id));
       if (remote.length) {
