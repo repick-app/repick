@@ -27,9 +27,11 @@ import java.util.UUID;
 class MaterialController {
 
     private final MaterialService materials;
+    private final MaterialDeletion deletion;
 
-    MaterialController(MaterialService materials) {
+    MaterialController(MaterialService materials, MaterialDeletion deletion) {
         this.materials = materials;
+        this.deletion = deletion;
     }
 
     record UploadResult(UUID id, String transferState) {
@@ -80,6 +82,22 @@ class MaterialController {
     MaterialService.Detail memo(CurrentAccount account, @PathVariable UUID id,
                                 @RequestBody Memo body) {
         return materials.saveMemo(account, id, body == null ? null : body.memo());
+    }
+
+    record Ids(List<UUID> ids) {
+    }
+
+    /** 삭제 미리보기: 찾은 자료 수와 영향(대표 정보가 빠지는 대상, 마지막 자료가 되는 대상) */
+    @PostMapping("/api/materials/delete-preview")
+    MaterialDeletion.Preview deletePreview(CurrentAccount account, @RequestBody Ids body) {
+        return deletion.preview(account, body == null ? null : body.ids());
+    }
+
+    /** 자료 삭제(한 건·여러 건). 전부 지우거나 아무것도 지우지 않는다. */
+    @PostMapping("/api/materials/delete")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void delete(CurrentAccount account, @RequestBody Ids body) {
+        deletion.delete(account, body == null ? null : body.ids());
     }
 
     @GetMapping("/api/materials/{id}/original")

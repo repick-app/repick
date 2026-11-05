@@ -149,6 +149,57 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/materials/delete-preview:
+    post:
+      operationId: previewMaterialDeletion
+      summary: >
+        자료 삭제 미리보기. 찾은 자료 수와 영향(대표 정보가 바뀌는 대상, 마지막 자료가 되는 대상)을 돌려준다.
+        다른 계정·이미 지운 자료는 세지 않는다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialIds'
+      responses:
+        '200':
+          description: 영향 요약. 영향이 없으면 `impacts`가 비어 있다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletionPreview'
+        '400':
+          description: ID가 없거나 200개를 넘는다(`material_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/materials/delete:
+    post:
+      operationId: deleteMaterials
+      summary: >
+        자료 삭제(한 건·여러 건). 한 트랜잭션에서 자료·항목·정보값·연결·후보를 지우고 대기 작업을 취소한다. 전부 지우거나
+        아무것도 지우지 않는다. 원본 파일은 커밋 뒤 지운다. 휴지통·되돌리기는 없다. 마지막 자료를 잃은 대상은
+        ‘연결된 자료 없음’으로 남는다. 다른 계정·이미 지운 자료는 건너뛴다(다시 보내도 성공한다).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialIds'
+      responses:
+        '204':
+          description: 지웠다.
+        '400':
+          description: ID가 없거나 200개를 넘는다(`material_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/materials/{id}/organize:
     parameters:
       - name: id
@@ -1743,6 +1794,49 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MaterialSummary'
+    MaterialIds:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: string
+            format: uuid
+    DeletionImpact:
+      type: object
+      description: >
+        삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름),
+        last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다). 묶음·공유·보완 단서는 해당 티켓이 종류를 더한다.
+      required: [kind, fields]
+      properties:
+        kind:
+          type: string
+          enum: [target_info, last_material]
+        id:
+          type: string
+          format: uuid
+        name:
+          anyOf:
+            - type: string
+            - type: 'null'
+        fields:
+          type: array
+          items:
+            type: string
+    DeletionPreview:
+      type: object
+      required: [count, impacts]
+      properties:
+        count:
+          type: integer
+          description: 이 계정에서 찾은 자료 수
+        impacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeletionImpact'
     SearchField:
       type: string
       description: 일치한 필드
