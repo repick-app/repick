@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BudgetBanner, MaterialCard, OfflineBanner, SearchBar, useMaterials } from '../../materials';
+import { BudgetBanner, MaterialCard, OfflineBanner, QuickTerms, SearchBar, useMaterials } from '../../materials';
 import { colors } from '../../ui';
 
 const JUST_SAVED = 5;
@@ -27,6 +27,7 @@ export default function Home() {
         <BudgetBanner cards={cards} />
         <Text style={styles.title}>무엇을 다시 찾을까요?</Text>
         <SearchBar />
+        <QuickTerms />
         {cards.length ? (
           <>
             <Text style={styles.section}>방금 저장</Text>

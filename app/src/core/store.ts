@@ -100,6 +100,12 @@ export type LocalMaterial = {
 
 export type ServerMaterial = components['schemas']['MaterialSummary'] & { thumbnail?: ImageRef };
 
+/** 다시 찾기 결과 하나: 서버 자료 카드와 어디서 일치했는지 */
+export type SearchHit = ServerMaterial & { match: components['schemas']['TermMatch'] };
+export type SearchField = components['schemas']['SearchField'];
+/** 검색 결과. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */
+export type SearchResult = { hits: SearchHit[]; scope: SearchField[] } | 'unavailable';
+
 /** 최근 본 사본: 온라인에서 연 상세의 스냅샷. 오프라인에서 읽기 전용으로 보여 준다. */
 export type Snapshot = {
   kind: Kind;
@@ -688,6 +694,33 @@ export function createStore({
       lastServerList = { accountId: session.accountId, materials: [...sentDuringFetch, ...fetched] };
       await persistServerList();
       return [...lastServerList.materials];
+    },
+
+    /** 기억나는 단어로 서버 보관함을 찾는다(최근 저장순, 자료마다 일치 근거). */
+    async search(query: string): Promise<SearchResult> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/search', { params: { query: { q: query } }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      if (!data) return 'unavailable';
+      return {
+        scope: data.scope,
+        hits: data.materials.map((m) => ({
+          ...m,
+          thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', session.token) : undefined,
+        })),
+      };
+    },
+
+    /** 빠른 검색어(보관함 빈도 상위). 못 받으면 비운다. */
+    async quickTerms(): Promise<string[]> {
+      const session = await auth.current();
+      if (!session) return [];
+      const { data } = await api
+        .GET('/api/search/quick-terms', { headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      return data?.terms ?? [];
     },
 
     /**

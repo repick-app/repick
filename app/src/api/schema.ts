@@ -167,6 +167,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 기억나는 단어(일반 검색어)로 자료를 찾는다.
+         * @description 항목 이름·구분 단위, 설명형 제목, 요약, 키워드, 메모, 텍스트 메모 본문, 출처(제목·작성자/채널·URL 도메인), 속성값, 분류값 이름, 확보한 링크 본문 앞부분에서 찾는다. 띄어쓰기·대소문자를 뺀 부분 일치와 pg_trgm 단어 유사도(오타)로 맞춘다. 결과 단위는 자료, 최근 저장순이며 자료마다 가장 잘 맞은 한 곳을 `match`로 붙인다.
+         */
+        get: operations["searchMaterials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/quick-terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 빠른 검색어(보관함에서 가장 많은 자료에 붙은 키워드, 최대 8개)를 돌려준다. */
+        get: operations["quickSearchTerms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -315,6 +352,33 @@ export interface components {
         };
         MaterialList: {
             materials: components["schemas"]["MaterialSummary"][];
+        };
+        /**
+         * @description 일치한 필드
+         * @enum {string}
+         */
+        SearchField: "target_name" | "identity_unit" | "descriptive_title" | "summary" | "keyword" | "memo" | "text" | "source_title" | "source_author" | "source_domain" | "attribute" | "classification" | "link_body";
+        /** @description 단어 일치 근거 */
+        TermMatch: {
+            field: components["schemas"]["SearchField"];
+            /** @description 속성이면 속성 이름, 분류면 분류 기준(kind·topic·region) */
+            key?: string;
+            /** @description 항목 값이면 그 항목의 이름(자료 전체 값이면 없다) */
+            item?: string;
+            /** @description 맞은 값(긴 값은 맞은 곳 근처만) */
+            value: string;
+        };
+        SearchHit: components["schemas"]["MaterialSummary"] & {
+            match: components["schemas"]["TermMatch"];
+        };
+        SearchResult: {
+            query: string;
+            materials: components["schemas"]["SearchHit"][];
+            /** @description 찾은 범위(필드) */
+            scope: components["schemas"]["SearchField"][];
+        };
+        QuickTerms: {
+            terms: string[];
         };
         MaterialDetail: {
             /** Format: uuid */
@@ -718,6 +782,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MaterialList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    searchMaterials: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 검색 결과 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    quickSearchTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 빠른 검색어 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickTerms"];
                 };
             };
             401: components["responses"]["Unauthorized"];
