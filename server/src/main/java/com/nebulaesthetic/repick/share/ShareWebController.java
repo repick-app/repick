@@ -47,11 +47,16 @@ class ShareWebController {
                 model.addAttribute("message", "공유가 종료되었습니다");
                 yield "share/closed";
             }
+            // 남은 자료가 모두 공개 보류면 내용 없이 확인 중이라고만 알린다.
+            case ShareService.Active a when a.content().entries().isEmpty() -> {
+                model.addAttribute("message", "공유 내용을 확인 중입니다");
+                yield "share/closed";
+            }
             case ShareService.Active a -> {
                 model.addAttribute("token", token);
                 model.addAttribute("version", a.version());
                 model.addAttribute("content", a.content());
-                model.addAttribute("day", DAY.format(a.createdAt().atZone(SEOUL)));
+                model.addAttribute("day", DAY.format(a.updatedAt().atZone(SEOUL)));
                 model.addAttribute("basis", BASIS);
                 yield "share/page";
             }

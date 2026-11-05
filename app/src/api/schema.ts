@@ -364,7 +364,8 @@ export interface paths {
         };
         /** ‘공유 관리’ — 대상의 활성 공유 페이지(없으면 page가 null) */
         get: operations["getShare"];
-        put?: never;
+        /** 갱신 — 갱신 미리보기로 확인한 선택을 같은 링크에 새 버전으로 올린다. 지금 내용의 지문이 미리보기 지문과 다르면 아무것도 바꾸지 않는다(이전 버전이 그대로 보인다). 제외한 자료는 넣을 수 없고, 공개 보류는 새 버전과 함께 비운다. */
+        put: operations["refreshShare"];
         /** 미리본 선택으로 링크를 만든다. 지금 내용의 지문이 미리보기 지문과 다르면 아무것도 공개하지 않는다. 만든 페이지는 미리보기와 같은 내용(공개 내용 버전)만 보여 준다. */
         post: operations["createShare"];
         /** 공유 종료. 링크에는 ‘공유가 종료되었습니다’만 보이고 다시 살아나지 않는다. */
@@ -404,7 +405,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 받는 사람 화면 미리보기 — 공개 내용과 그 지문, 다른 대상이 함께 보이는 원본 경고 */
+        /** 받는 사람 화면 미리보기(새 공유·갱신) — 공개 내용과 그 지문, 다른 대상이 함께 보이는 원본 경고. 활성 공유가 있으면 그 공유에서 제외한 자료는 고를 수 없다. */
         post: operations["previewShare"];
         delete?: never;
         options?: never;
@@ -1122,8 +1123,10 @@ export interface components {
         };
         ShareOption: {
             material: components["schemas"]["MaterialSummary"];
-            /** @description 이 대상인지 확인 중이면 false */
+            /** @description 이 대상인지 확인 중이거나 이 공유에서 제외한 자료면 false */
             selectable: boolean;
+            /** @description 연결 해제·재연결로 활성 공유에서 영구 제외한 자료(다시 넣을 수 없다) */
+            excluded: boolean;
             alsoShows: string[];
         };
         ShareOptions: {
@@ -1131,12 +1134,28 @@ export interface components {
             memo?: string | null;
             materials: components["schemas"]["ShareOption"][];
         };
+        /** @description 공유자에게 보이는 활성 페이지. content는 지금 버전에서 영구 제외(자료 삭제·연결 해제·재연결)한 항목을 뺀 것이고, 받는 사람에게는 그중 held(공개 보류)를 뺀 나머지가 보인다. */
         SharePage: {
             /** @description 받는 사람이 로그인 없이 여는 링크 */
             url: string;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * Format: date-time
+             * @description 지금 버전을 만든 시각(만들기·갱신)
+             */
+            updatedAt: string;
             content: components["schemas"]["ShareContent"];
+            /** @description 연결 확인이 필요해 받는 사람에게 숨긴 자료. 확인한 뒤 갱신으로 다시 넣어야 보인다. */
+            held: string[];
+            /** @description 공유한 뒤 바뀐 것(갱신해야 반영된다) */
+            changes: components["schemas"]["ShareChange"][];
+        };
+        /** @description added = 연결됐지만 공유에 없는 자료, released = 보류했지만 연결 확인이 끝난 자료, updated = 공유한 자료의 내용이 바뀜, memo = 넣은 대상 메모가 바뀜, target = 대상 이름·종류가 바뀜. materialId는 자료 단위 변경에만 있다. */
+        ShareChange: {
+            /** @enum {string} */
+            kind: "added" | "released" | "updated" | "memo" | "target";
+            materialId?: string | null;
         };
         ShareStatus: {
             page: components["schemas"]["SharePage"] | null;
@@ -1185,6 +1204,8 @@ export interface components {
             materials: {
                 material: components["schemas"]["MaterialSummary"];
                 tasks: components["schemas"]["ReviewTask"][];
+                /** @description 연결 확인이 필요해 활성 공유에서 공개 보류 중인 자료(‘공유에서 숨김 중’) */
+                shareHidden: boolean;
             }[];
         };
         /** @description 적용된 정리 내용. 설명형 제목은 확인된 대상 이름이 아니다. */
@@ -1228,10 +1249,10 @@ export interface components {
         MaterialIds: {
             ids: string[];
         };
-        /** @description 삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름, 지울 자료에서 나온 자동 위치가 빠지면 ‘지도 정보’), last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다), bundle = 지울 자료가 들어 있는 묶음(자료만 빠지고 묶음은 남는다), supplement_clue = 지울 보완 사진이 남는 자료의 항목 단서에서 빠진다(`id` 원래 자료, `name` 항목 이름), supplement_photo = 지울 자료의 항목을 보완한 사진은 별도 자료로 남는다(`id` 보완 사진, `name` 그 제목). 공유는 해당 티켓이 종류를 더한다. */
+        /** @description 삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름, 지울 자료에서 나온 자동 위치가 빠지면 ‘지도 정보’), last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다), bundle = 지울 자료가 들어 있는 묶음(자료만 빠지고 묶음은 남는다), supplement_clue = 지울 보완 사진이 남는 자료의 항목 단서에서 빠진다(`id` 원래 자료, `name` 항목 이름), supplement_photo = 지울 자료의 항목을 보완한 사진은 별도 자료로 남는다(`id` 보완 사진, `name` 그 제목), share = 그 자료가 바로 빠지는 공유 페이지(`id`·`name`은 대상), share_end = 공개할 자료가 남지 않아 끝나는 공유 페이지. */
         DeletionImpact: {
             /** @enum {string} */
-            kind: "target_info" | "last_material" | "bundle" | "supplement_clue" | "supplement_photo";
+            kind: "target_info" | "last_material" | "bundle" | "supplement_clue" | "supplement_photo" | "share" | "share_end";
             /** Format: uuid */
             id?: string;
             name?: string | null;
@@ -2374,6 +2395,60 @@ export interface operations {
             };
         };
     };
+    refreshShare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareSelection"];
+            };
+        };
+        responses: {
+            /** @description 갱신한 공유 페이지 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharePage"];
+                };
+            };
+            /** @description `share_invalid`: 고른 자료가 없거나, 이 대상에 연결되지 않았거나, 연결 확인 중이거나, 이 공유에서 제외한 자료다. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`), 활성 공유가 없다(`share_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `share_preview_stale`: 미리보기 뒤 내용이 바뀌었다(다시 미리본다). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     createShare: {
         parameters: {
             query?: never;
@@ -2514,7 +2589,7 @@ export interface operations {
                     "application/json": components["schemas"]["SharePreview"];
                 };
             };
-            /** @description `share_invalid`: 고른 자료가 없거나, 이 대상에 연결되지 않았거나, 연결 확인 중이다. */
+            /** @description `share_invalid`: 고른 자료가 없거나, 이 대상에 연결되지 않았거나, 연결 확인 중이거나, 이 공유에서 제외한 자료다. */
             400: {
                 headers: {
                     [name: string]: unknown;

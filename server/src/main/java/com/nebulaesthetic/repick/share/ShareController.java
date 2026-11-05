@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,6 +43,12 @@ class ShareController {
     @ResponseStatus(HttpStatus.CREATED)
     ShareService.Page create(CurrentAccount account, @PathVariable UUID id, @RequestBody ShareService.Selection body) {
         return shares.create(account, id, body, baseUrl());
+    }
+
+    /** 갱신: 같은 링크에 갱신 미리보기로 확인한 새 버전을 올린다. */
+    @PutMapping("/api/targets/{id}/share")
+    ShareService.Page refresh(CurrentAccount account, @PathVariable UUID id, @RequestBody ShareService.Selection body) {
+        return shares.refresh(account, id, body, baseUrl());
     }
 
     @DeleteMapping("/api/targets/{id}/share")

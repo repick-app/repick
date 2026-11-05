@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.nebulaesthetic.repick.linking.LinkCandidates;
+import com.nebulaesthetic.repick.linking.LinkEvents;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -71,11 +73,13 @@ class LinkMaterial {
     private final AnalysisProperties props;
     private final LinkCandidates candidates;
     private final JobQueue queue;
+    private final ApplicationEventPublisher events;
     private final String system = resource("analysis/prompt-link-v1.txt");
     private final String schema = resource("analysis/schema-link-v1.json");
 
     LinkMaterial(JdbcClient db, TransactionTemplate tx, Clock clock, ClaudeGateway gateway, AnalysisRuns runs,
-                 AnalysisProperties props, LinkCandidates candidates, JobQueue queue) {
+                 AnalysisProperties props, LinkCandidates candidates, JobQueue queue,
+                 ApplicationEventPublisher events) {
         this.db = db;
         this.tx = tx;
         this.clock = clock;
@@ -84,6 +88,7 @@ class LinkMaterial {
         this.props = props;
         this.candidates = candidates;
         this.queue = queue;
+        this.events = events;
     }
 
     static class Invalid extends Exception {
@@ -439,12 +444,16 @@ class LinkMaterial {
     private void recheck(Recheck r) {
         db.sql("select id from items where id = :item for update").param("item", r.itemId()).query(UUID.class)
                 .optional();
-        db.sql("""
-                        update item_links set needs_confirmation = :contrary, input_fingerprint = :fingerprint
-                        where id = :link and status = 'linked' and not needs_confirmation
+        var held = db.sql("""
+                        update item_links l set needs_confirmation = :contrary, input_fingerprint = :fingerprint
+                        from items i
+                        where l.id = :link and l.status = 'linked' and not l.needs_confirmation and i.id = l.item_id
+                        returning l.account_id, i.material_id, l.target_id
                         """)
                 .param("contrary", r.contrary()).param("fingerprint", r.fingerprint()).param("link", r.linkId())
-                .update();
+                .query(LinkEvents.NeedsConfirmation.class).optional();
+        // 확인 필요를 켜는 곳은 여기 하나다. 공유는 같은 트랜잭션에서 그 자료를 공개 보류한다.
+        if (r.contrary()) held.ifPresent(events::publishEvent);
     }
 
     private void link(JobQueue.Job job, Decision d, UUID targetId, String status, String judgment,
