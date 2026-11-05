@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -295,5 +296,31 @@ class SuggestionTest extends LinkFixture {
 
         save(spot("새 책방", "제주시", "서점"));
         assertThat(questions()).singleElement().satisfies(q -> assertThat(q).containsEntry("materialCount", 4));
+    }
+
+    /** 보완 사진(#59)으로 표시한다: 원래 항목을 다시 알아보는 데 쓰는 사진이라 제안 근거가 아니다. */
+    void markAsSupplementOf(UUID photo, UUID original) {
+        db.sql("update materials set supplement_for_item_id = cast(:item as uuid) where id = :id")
+                .param("item", item(original).get("id")).param("id", photo).update();
+    }
+
+    @Test
+    void supplementPhotosNeitherCountTowardAQuestionNorBecomeCandidates() {
+        var a = save(spot("책방 무사", "제주시", "서점"));
+        var b = save(spot("소리소문", "제주시", "서점"));
+        var photo = save(spot("만춘서점", "제주시", "서점"));
+        markAsSupplementOf(photo, a);
+        suggestions.refreshAll();
+        assertThat(questions()).isEmpty();
+
+        var bundle = (String) send("POST", "/api/bundles", Map.of("name", "제주 책방", "materialIds", List.of(a, b)))
+                .getBody().get("id");
+        clock.advance(java.time.Duration.ofMinutes(1));
+        var other = save(spot("서귀포 책방", "서귀포시", "서점"));
+        var supplement = save(spot("서귀포 서점", "서귀포시", "서점"));
+        markAsSupplementOf(supplement, a);
+        suggestions.refreshAll();
+
+        assertThat(candidateIds(candidates(bundle))).containsExactly(other.toString());
     }
 }

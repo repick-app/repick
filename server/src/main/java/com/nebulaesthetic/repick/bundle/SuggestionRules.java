@@ -73,13 +73,18 @@ class SuggestionRules {
 
     Snapshot load(UUID account) {
         var materials = new LinkedHashMap<UUID, MaterialRow>();
-        db.sql("select id, server_saved_at from materials where account_id = :account")
+        // 보완 사진(supplement_for_item_id)은 원래 항목을 다시 알아보는 입력이라 근거·후보로 쓰지 않는다.
+        db.sql("""
+                        select id, server_saved_at from materials
+                        where account_id = :account and supplement_for_item_id is null
+                        """)
                 .param("account", account).query(MaterialRow.class).list().forEach(m -> materials.put(m.id(), m));
         var clues = new HashMap<UUID, Set<Clue>>();
         db.sql("""
                         with own as (
                             select distinct v.material_id, c.id, c.axis, c.name, c.parent_id
                             from info_values v join class_values c on c.id = v.class_value_id
+                            join materials m on m.id = v.material_id and m.supplement_for_item_id is null
                             where v.account_id = :account and v.state = 'current' and v.field = 'classification'
                               and c.axis in ('topic', 'region'))
                         select material_id, id, axis, name, parent_id from own
