@@ -33,17 +33,16 @@ class LinkDecisions {
     private final Clock clock;
     private final LinkReview review;
     private final ApplicationEventPublisher events;
-
     private final ActivityLog activity;
 
     LinkDecisions(JdbcClient db, TransactionTemplate tx, Clock clock, LinkReview review,
                   ApplicationEventPublisher events, ActivityLog activity) {
-        this.activity = activity;
         this.db = db;
         this.tx = tx;
         this.clock = clock;
         this.review = review;
         this.events = events;
+        this.activity = activity;
     }
 
     /**

@@ -38,17 +38,16 @@ public class TargetService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final ApplicationEventPublisher events;
-
     private final ActivityLog activity;
 
     TargetService(JdbcClient db, MaterialService materials, TransactionTemplate tx, Clock clock,
                   ApplicationEventPublisher events, ActivityLog activity) {
-        this.activity = activity;
         this.db = db;
         this.materials = materials;
         this.tx = tx;
         this.clock = clock;
         this.events = events;
+        this.activity = activity;
     }
 
     /** badge: 카드 배지 하나(확인 필요 > 연결 자료 없음). match: 검색했을 때 어디서 맞았는지 */

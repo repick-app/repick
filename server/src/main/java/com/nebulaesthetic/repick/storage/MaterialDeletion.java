@@ -40,17 +40,16 @@ public class MaterialDeletion {
     private final OriginalStore originals;
     private final Clock clock;
     private final ObjectProvider<MaterialDeletionHook> hooks;
-
     private final ActivityLog activity;
 
     MaterialDeletion(JdbcClient db, TransactionTemplate tx, OriginalStore originals, Clock clock,
                      ObjectProvider<MaterialDeletionHook> hooks, ActivityLog activity) {
-        this.activity = activity;
         this.db = db;
         this.tx = tx;
         this.originals = originals;
         this.clock = clock;
         this.hooks = hooks;
+        this.activity = activity;
     }
 
     /** count: 이 계정에서 찾은 자료 수(다른 계정·이미 지운 자료는 세지 않는다) */

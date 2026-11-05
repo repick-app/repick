@@ -66,6 +66,7 @@ class Review {
     }
 
     Result list(CurrentAccount account) {
+        var hiddenKinds = hiddenKinds();
         var rows = db.sql("""
                         select r.material_id, r.category, r.kind, r.item_id, n.value_text as item_name,
                                count(*) as count, r.deferred, mi.target_id
@@ -79,17 +80,17 @@ class Review {
                                  mi.target_id
                         order by r.category, i.mention_no nulls first
                         """)
-                .param("account", account.id()).param("hidden", hiddenKinds()).query(Row.class).list();
+                .param("account", account.id()).param("hidden", hiddenKinds).query(Row.class).list();
         var badge = db.sql("""
                         select count(distinct material_id) from review_items
                         where account_id = :account and category = 'confirm' and not deferred and kind not in (:hidden)
                         """)
-                .param("account", account.id()).param("hidden", hiddenKinds()).query(Long.class).single();
+                .param("account", account.id()).param("hidden", hiddenKinds).query(Long.class).single();
         var suggestionProblems = db.sql("""
                         select count(*) from review_items
                         where account_id = :account and kind = 'suggestion_apply_failed' and kind not in (:hidden)
                         """)
-                .param("account", account.id()).param("hidden", hiddenKinds()).query(Long.class).single();
+                .param("account", account.id()).param("hidden", hiddenKinds).query(Long.class).single();
         var tasks = new LinkedHashMap<UUID, List<Task>>();
         for (var r : rows) {
             tasks.computeIfAbsent(r.materialId(), k -> new ArrayList<>())

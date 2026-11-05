@@ -31,7 +31,6 @@ class Proposals {
     private final JdbcClient db;
     private final TransactionTemplate tx;
     private final Clock clock;
-
     private final ActivityLog activity;
 
     Proposals(JdbcClient db, TransactionTemplate tx, Clock clock, ActivityLog activity) {
