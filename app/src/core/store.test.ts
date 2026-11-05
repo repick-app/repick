@@ -165,6 +165,28 @@ function fakeServer() {
       return json(200, { query: q, materials, scope: ['text', 'memo'] });
     }
     if (url.pathname === '/api/search/quick-terms') return json(200, { terms: ['제주', '카페'] });
+    if (url.pathname === '/api/search/conditions') {
+      return json(200, {
+        classes: [{ id: 'c1', axis: 'region', name: '제주특별자치도', parentId: null, materials: 2 }],
+        attributes: [{ name: '대표 메뉴', value: '한라봉 에이드', materials: 1 }],
+      });
+    }
+    if (url.pathname === '/api/search/narrow' && req.method === 'POST') {
+      const body = (await req.json()) as { conditions?: unknown[] };
+      const mine = [...saved.entries()].filter(([, m]) => m.accountId === accountId);
+      const card = ([mid, m]: (typeof mine)[number]) => ({
+        id: mid,
+        kind: m.kind,
+        savedAt: m.savedAt,
+        preview: m.text,
+        hasThumbnail: !!m.file,
+        processing: 'done',
+      });
+      return json(200, {
+        materials: mine.slice(0, 1).map((e) => ({ ...card(e), conditionMatch: { item: '카페', values: ['제주특별자치도'] } })),
+        excluded: body.conditions?.length ? mine.slice(1).map(card) : [],
+      });
+    }
     if (url.pathname === '/api/materials') {
       // 목록을 계산한 뒤 응답만 늦춘다(조회 도중 다른 일이 끝나는 경우).
       const gate = listGate;
@@ -998,4 +1020,23 @@ test('search returns matching server materials with where they matched, and is u
   server.setOnline(false);
   expect(await store.search('카페')).toBe('unavailable');
   expect(await store.quickTerms()).toEqual([]);
+});
+
+test('narrowing returns condition matches and set-aside materials, and candidates come from the library', async () => {
+  const { store, server } = setup();
+  await store.init();
+  await store.save(text('애월 카페'));
+  await store.save(text('여행 메모'));
+  await store.sendPending();
+
+  expect(await store.conditions()).toMatchObject({ classes: [{ name: '제주특별자치도', materials: 2 }] });
+  const result = await store.narrow({ conditions: [{ type: 'class', id: 'c1' }] });
+  expect(result).toMatchObject({
+    hits: [{ conditionMatch: { item: '카페', values: ['제주특별자치도'] } }],
+    excluded: [{ kind: 'text' }],
+  });
+
+  server.setOnline(false);
+  expect(await store.narrow({ conditions: [] })).toBe('unavailable');
+  expect(await store.conditions()).toBeNull();
 });

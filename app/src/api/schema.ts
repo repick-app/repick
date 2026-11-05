@@ -204,6 +204,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search/conditions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 좁혀 찾기 내용 조건 후보(보관함에 실제로 있는 분류값·속성값과 성격·자료 수)를 돌려준다. */
+        get: operations["narrowConditions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/narrow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 좁혀 찾기. 저장 정보 조건은 자료 단위, 내용 조건은 같은 항목 단위로 결합한다.
+         * @description 자료 전체 범위 값은 모든 항목에 적용된 것으로 본다. 지역 조건은 하위 지역 값도 포함한다. 조건이 서로 다른 항목에만 맞는 자료는 `excluded`(넣지 않은 자료)로 따로 돌려준다. `query`가 있으면 일반 검색어 결과 안에서 좁힌다.
+         */
+        post: operations["narrowMaterials"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -379,6 +416,68 @@ export interface components {
         };
         QuickTerms: {
             terms: string[];
+        };
+        ClassCandidate: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description 성격(분류 기준)
+             * @enum {string}
+             */
+            axis: "kind" | "topic" | "region";
+            name: string;
+            /** @description 상위 지역(지역만) */
+            parentId?: string | null;
+            /** @description 이 값(지역은 하위 지역 포함)이 붙은 자료 수 */
+            materials: number;
+        };
+        AttributeCandidate: {
+            /** @description 속성 이름(성격) */
+            name: string;
+            value: string;
+            materials: number;
+        };
+        ConditionCandidates: {
+            classes: components["schemas"]["ClassCandidate"][];
+            attributes: components["schemas"]["AttributeCandidate"][];
+        };
+        NarrowCondition: {
+            /** @enum {string} */
+            type: "class" | "attribute";
+            /**
+             * Format: uuid
+             * @description 분류값 ID(type=class)
+             */
+            id?: string;
+            /** @description 속성 이름(type=attribute) */
+            name?: string;
+            /** @description 속성값(type=attribute) */
+            value?: string;
+        };
+        NarrowQuery: {
+            /** @description 일반 검색어(비우면 쓰지 않는다) */
+            query?: string;
+            kinds?: ("image" | "link" | "text")[];
+            /** Format: date-time */
+            savedFrom?: string;
+            /** Format: date-time */
+            savedTo?: string;
+            conditions?: components["schemas"]["NarrowCondition"][];
+        };
+        /** @description 조건 일치 근거 */
+        ConditionMatch: {
+            /** @description 모든 조건을 만족한 항목의 이름(항목 없는 자료면 없다) */
+            item?: string;
+            values: string[];
+        };
+        NarrowHit: components["schemas"]["MaterialSummary"] & {
+            conditionMatch?: components["schemas"]["ConditionMatch"];
+            match?: components["schemas"]["TermMatch"];
+        };
+        NarrowResult: {
+            materials: components["schemas"]["NarrowHit"][];
+            /** @description 조건이 서로 다른 항목에만 맞아 넣지 않은 자료 */
+            excluded: components["schemas"]["MaterialSummary"][];
         };
         MaterialDetail: {
             /** Format: uuid */
@@ -826,6 +925,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuickTerms"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    narrowConditions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 조건 후보 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConditionCandidates"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    narrowMaterials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NarrowQuery"];
+            };
+        };
+        responses: {
+            /** @description 좁혀 찾기 결과 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NarrowResult"];
                 };
             };
             401: components["responses"]["Unauthorized"];
