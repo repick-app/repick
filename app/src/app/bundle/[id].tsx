@@ -122,6 +122,7 @@ export default function Bundle() {
             onSubmit={async (name) => {
               await store.renameBundle(id, name);
               setRenaming(false);
+              setFailure(null);
             }}
             onCancel={() => setRenaming(false)}
           />

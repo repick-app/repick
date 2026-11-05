@@ -225,9 +225,16 @@ export function MaterialCard({
   if (!selecting) return body;
   return (
     <View style={styles.selectRow}>
-      <View style={[styles.check, selected && styles.checked]} importantForAccessibility="no">
+      {/* 체크 표시를 눌러도 선택이 바뀐다. 읽기 도구에는 카드(체크박스 역할) 하나로 알린다. */}
+      <Pressable
+        style={[styles.check, selected && styles.checked]}
+        onPress={onPress}
+        hitSlop={10}
+        accessible={false}
+        importantForAccessibility="no"
+      >
         {selected && <Ionicons name="checkmark" size={16} color="#fff" />}
-      </View>
+      </Pressable>
       {body}
     </View>
   );
