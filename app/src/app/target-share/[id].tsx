@@ -44,14 +44,14 @@ const MAP_ACTION: Record<SharedMap['kind'], string> = {
 /** 미리보기 아래 안내: 넣은 것과 넣지 않은 것. 조사는 마지막 말에 맞춘다(받침이 있으면 을·은). */
 function includedCaption(ai: boolean, memo: boolean, map: boolean) {
   const all = [
-    { name: 'AI 설명', on: ai, final: true },
-    { name: '내 메모', on: memo, final: false },
-    { name: '지도 정보', on: map, final: false },
+    { name: 'AI 설명', on: ai, batchim: true },
+    { name: '내 메모', on: memo, batchim: false },
+    { name: '지도 정보', on: map, batchim: false },
   ];
-  const list = (on: boolean, withFinal: string, without: string) => {
+  const list = (on: boolean, withBatchim: string, without: string) => {
     const picked = all.filter((o) => o.on === on);
     if (picked.length === 0) return '';
-    return `${picked.map((o) => o.name).join('·')}${picked[picked.length - 1].final ? withFinal : without}`;
+    return `${picked.map((o) => o.name).join('·')}${picked[picked.length - 1].batchim ? withBatchim : without}`;
   };
   const yes = list(true, '을', '를');
   const no = list(false, '은', '는');

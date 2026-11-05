@@ -92,7 +92,7 @@ public class ShareService implements MaterialDeletionHook {
     public record Selection(List<UUID> materialIds, boolean includeAi, boolean includeMemo, Boolean includeMap,
                             String fingerprint) {
 
-        boolean map() {
+        boolean includesMap() {
             return Boolean.TRUE.equals(includeMap);
         }
     }
@@ -478,8 +478,9 @@ public class ShareService implements MaterialDeletionHook {
         }
         var unshown = new HashSet<>(checking);
         unshown.addAll(excluded);
-        return header(target, selection.includeAi(), selection.includeMemo(), selection.map(),
-                selection.map() ? currentMap(account, targetId) : null, unshown, hiddenMaps).withEntries(entries);
+        return header(target, selection.includeAi(), selection.includeMemo(), selection.includesMap(),
+                selection.includesMap() ? currentMap(account, targetId) : null, unshown, hiddenMaps)
+                .withEntries(entries);
     }
 
     /**
