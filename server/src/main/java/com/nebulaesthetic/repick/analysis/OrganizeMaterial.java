@@ -1,5 +1,6 @@
 package com.nebulaesthetic.repick.analysis;
 
+import com.nebulaesthetic.repick.map.MapInfos;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -15,7 +16,7 @@ import java.time.Instant;
 @Component
 class OrganizeMaterial {
 
-    static final String PROMPT_VERSION = "a-2026-11-04";
+    static final String PROMPT_VERSION = "a-2026-11-05";
     static final String STAGE = "A";
     private static final Logger log = LoggerFactory.getLogger(OrganizeMaterial.class);
 
@@ -27,6 +28,7 @@ class OrganizeMaterial {
     private final LinkFetchStep linkFetch;
     private final SearchSupplement search;
     private final LinkMaterial linker;
+    private final MapInfos maps;
     private final Clock clock;
     private final AnalysisProperties props;
     private final String system = resource("analysis/prompt-v1.txt");
@@ -34,7 +36,7 @@ class OrganizeMaterial {
 
     OrganizeMaterial(AnalysisInput input, ClaudeGateway gateway, ResultApplier applier, JobQueue queue,
                      AnalysisRuns runs, LinkFetchStep linkFetch, SearchSupplement search, LinkMaterial linker,
-                     Clock clock, AnalysisProperties props) {
+                     MapInfos maps, Clock clock, AnalysisProperties props) {
         this.input = input;
         this.gateway = gateway;
         this.applier = applier;
@@ -43,6 +45,7 @@ class OrganizeMaterial {
         this.linkFetch = linkFetch;
         this.search = search;
         this.linker = linker;
+        this.maps = maps;
         this.clock = clock;
         this.props = props;
     }
@@ -108,17 +111,29 @@ class OrganizeMaterial {
             return;
         }
         // 정리는 적용됐다. 연결 판단이 실패하면 처리 문제(단계 LINK)로 남기고 ‘후보 없음’으로 바꾸지 않는다.
+        ResultApplier.Outcome linked;
         try {
-            log.info("organize finished: {}", linker.run(job, owner));
+            linked = linker.run(job, owner);
+            log.info("organize finished: {}", linked);
         } catch (ClaudeGateway.GatewayException e) {
             fail(job, owner, LinkMaterial.STAGE, e.errorClass, e.getMessage());
+            return;
         } catch (LinkMaterial.Invalid e) {
             fail(job, owner, LinkMaterial.STAGE, ClaudeGateway.ErrorClass.SCHEMA_VIOLATION, e.getMessage());
+            return;
         } catch (RuntimeException e) {
             // 연결 단계의 저장·DB 오류도 그 단계로 알린다(정리 A 실패로 보이지 않게).
             log.error("link step failed unexpectedly", e);
             queue.fail(job, owner, LinkMaterial.STAGE, ClaudeGateway.ErrorClass.PERMANENT.code,
                     "unexpected: " + e.getMessage());
+            return;
+        }
+        if (linked != ResultApplier.Outcome.APPLIED) return;
+        // 저장·정리·연결은 끝났다. 지도 정보를 정하지 못해도 그 결과를 바꾸지 않는다(다음 정리 때 다시 정한다).
+        try {
+            maps.fromMaterial(job.accountId(), job.materialId());
+        } catch (RuntimeException e) {
+            log.warn("map info step failed", e);
         }
     }
 

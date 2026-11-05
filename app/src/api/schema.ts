@@ -296,6 +296,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/targets/{id}/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 대상의 지도 정보 — 지금 위치(지도 링크·좌표·검색 단서 중 하나)와 그와 다른 새 근거(위치 정보 충돌). 장소가 아닌 대상은 지도 정보가 없다(위치 카드를 보이지 않는다). */
+        get: operations["getTargetMap"];
+        /** 지도 정보 직접 추가·수정. 네이버 지도 공유 링크나 주소 하나로 저장한다(둘 다 주면 주소를 덧붙인 링크). 주소 칸에 ‘위도, 경도’를 넣으면 좌표다. 사용자 값은 재분석이 덮어쓰지 않고, 같은 대상 연결은 바꾸지 않는다. */
+        put: operations["saveTargetMap"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/targets/{id}/map/conflicts/{mapId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                mapId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 위치 정보 충돌 정하기: keep(지금 위치 유지 — 같은 값은 다시 묻지 않는다) / apply(새 위치로 바꾸기). 지도 정보만 바뀌고 자료 연결은 그대로다. */
+        post: operations["decideMapConflict"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/map/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 지도 열기·검색·복사 기록(activity_events `map_<action>`). 외부 이동의 시도일 뿐 위치 확인 완료로 기록하지 않는다. */
+        post: operations["recordMapEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/targets/{id}/share": {
         parameters: {
             query?: never;
@@ -664,6 +721,8 @@ export interface components {
             candidateCount: number;
             /** @description 연결된 항목에 반대 근거(다름·구분 단서 충돌)가 나와 연결을 유지한 채 확인을 기다린다. */
             needsConfirmation: boolean;
+            /** @description 연결된 대상의 지금 지도 정보 종류(없으면 null). 있으면 항목 줄에 ‘지도’ 바로가기를 보인다. */
+            mapKind?: ("map_link" | "coordinate" | "search_clue") | null;
         };
         /** @description 비교한 대상 하나. matches·differences는 그 항목의 이름·구분 단위·속성을 대상에 연결된 다른 항목의 값과 견준 것이다 (판단에서 온 구분 단서는 matches 앞에). conflict: 구분 단위가 서로 다르다(고르면 한 번 더 확인). */
         LinkCompared: {
@@ -747,6 +806,50 @@ export interface components {
                     basis: components["schemas"]["Basis"];
                 }[];
             }[];
+        };
+        /** @description 지도 정보 하나. kind: map_link 확인된 지도 링크(원본·사용자 제공) / coordinate 좌표(위치 표시만, 업체 상세가 아님) / search_clue 정확한 지점 모름(이름·지역·주소로 검색). evidence는 자동 값의 근거(map_url 원본 지도 링크 / address 원본 주소 / name 이름·지역만), 사용자 값은 null. */
+        MapInfo: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "map_link" | "coordinate" | "search_clue";
+            url?: string | null;
+            lat?: number | null;
+            lng?: number | null;
+            placeName?: string | null;
+            address?: string | null;
+            regionText?: string | null;
+            /** @enum {string} */
+            origin: "auto" | "user";
+            evidence?: ("map_url" | "address" | "name") | null;
+            sourceMaterialId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TargetMap: {
+            /**
+             * @description 장소(place)일 때만 위치 카드를 보인다.
+             * @enum {string}
+             */
+            targetType: "place" | "product" | "content" | "general" | "other";
+            current?: components["schemas"]["MapInfo"] | null;
+            /** @description 지금 위치와 다른 새 근거. 정할 때까지 지금 위치를 쓴다. */
+            conflicts: components["schemas"]["MapInfo"][];
+        };
+        MapInput: {
+            link?: string | null;
+            address?: string | null;
+        };
+        MapDecision: {
+            /** @enum {string} */
+            decision: "keep" | "apply";
+        };
+        MapEvent: {
+            /** Format: uuid */
+            targetId: string;
+            /** @enum {string} */
+            action: "open_app" | "open_web" | "search" | "copy" | "open_failed";
+            kind?: ("map_link" | "coordinate" | "search_clue") | null;
         };
         TargetDetail: {
             /** Format: uuid */
@@ -866,12 +969,14 @@ export interface components {
              */
             category: "confirm" | "problem";
             /** @enum {string} */
-            kind: "value_proposal" | "processing_failed" | "link_candidates" | "link_held" | "link_needs_confirmation";
+            kind: "value_proposal" | "processing_failed" | "link_candidates" | "link_held" | "link_needs_confirmation" | "map_conflict";
             itemId?: string | null;
             itemName?: string | null;
             count: number;
             /** @description 그 항목을 ‘나중에 확인’했고 그 뒤 새 근거가 없다(배지에서 빠진다) */
             deferred: boolean;
+            /** @description 위치 정보 충돌(map_conflict)의 대상. 대상 상세의 위치 카드에서 정한다. */
+            targetId?: string | null;
         };
         ReviewList: {
             /** @description 미루지 않은 확인 필요가 있는 자료 수(처리 문제는 세지 않는다) */
@@ -1063,7 +1168,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found" | "target_invalid" | "target_not_found" | "link_invalid" | "link_not_found" | "link_conflict" | "share_invalid" | "share_preview_stale" | "share_active" | "share_not_found";
+            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found" | "target_invalid" | "target_not_found" | "link_invalid" | "link_not_found" | "link_conflict" | "map_invalid" | "map_not_found" | "share_invalid" | "share_preview_stale" | "share_active" | "share_not_found";
             /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
             retryAfterSeconds?: number;
         };
@@ -1792,6 +1897,170 @@ export interface operations {
                 };
             };
             /** @description 메모가 너무 길다(2000자, `target_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTargetMap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 지도 정보 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetMap"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    saveTargetMap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapInput"];
+            };
+        };
+        responses: {
+            /** @description 저장한 뒤의 지도 정보 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetMap"];
+                };
+            };
+            /** @description 둘 다 비었거나, 링크가 https 네이버 지도(map.naver.com·naver.me)가 아니거나, 너무 길다(500자, `map_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    decideMapConflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                mapId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapDecision"];
+            };
+        };
+        responses: {
+            /** @description 정한 뒤의 지도 정보 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetMap"];
+                };
+            };
+            /** @description 결정 값이 잘못됐다(`map_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 대상이 없거나(`target_not_found`) 이미 정한 충돌이다(`map_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recordMapEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapEvent"];
+            };
+        };
+        responses: {
+            /** @description 남겼다. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 대상·동작이 없거나 잘못됐다(`map_invalid`). */
             400: {
                 headers: {
                     [name: string]: unknown;
