@@ -458,8 +458,10 @@ public class ShareService implements MaterialDeletionHook {
         if (c.includeMemo() && !Objects.equals(c.memo(), target.memo())) changes.add(new Change("memo", null));
         var unshown = new HashSet<>(checking);
         unshown.addAll(row.excluded());
+        // 받는 사람이 지금 보는 이름·종류와 견준다(제외·보류로 이미 숨은 값은 바뀐 내용이 아니다).
+        var shown = row.visible();
         var now = header(target, c.includeAi(), c.includeMemo(), unshown);
-        if (!Objects.equals(c.targetName(), now.targetName()) || !c.kinds().equals(now.kinds())) {
+        if (!Objects.equals(shown.targetName(), now.targetName()) || !shown.kinds().equals(now.kinds())) {
             changes.add(new Change("target", null));
         }
         return changes;

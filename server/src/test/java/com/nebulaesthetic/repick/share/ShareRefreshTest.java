@@ -335,6 +335,9 @@ class ShareRefreshTest extends LinkFixture {
         assertThat(heading(html)).startsWith("서점 무사 | 서점 · 브런치 · 공유한 자료 1");
         var owner = (Map<String, Object>) page(target).get("content");
         assertThat(owner).containsEntry("targetName", "서점 무사").containsEntry("kinds", List.of("서점", "브런치"));
+        // 직접 쓴 값은 남아 있지만 지금 대상에는 없으니, 갱신하면 바뀌는 내용이다.
+        assertThat((List<Map<String, Object>>) page(target).get("changes")).extracting(c -> c.get("kind"))
+                .contains("target");
     }
 
     @Test
@@ -352,6 +355,9 @@ class ShareRefreshTest extends LinkFixture {
         var html = open(url).getBody();
         assertThat(heading(html)).startsWith("이름 없는 대상 | 신발 · 공유한 자료 1");
         assertThat(html).doesNotContain("서점 무사");
+        // 받는 사람이 이미 보지 않는 이름은 ‘바뀐 내용’이 아니다.
+        assertThat((List<Map<String, Object>>) page(target).get("changes")).extracting(c -> c.get("kind"))
+                .doesNotContain("target");
 
         // 아직 확인 중인 자료만 근거인 이름은 갱신해도(보류 목록이 비어도) 새 버전에 들어가지 않는다.
         assertThat(refresh(target, selection(List.of(nameless), false, false)).getStatusCode().value()).isEqualTo(200);
