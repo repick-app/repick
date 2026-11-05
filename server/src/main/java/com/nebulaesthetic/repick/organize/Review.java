@@ -39,7 +39,8 @@ class Review {
     record Entry(MaterialService.Summary material, List<Task> tasks, boolean shareHidden) {
     }
 
-    record Result(long badge, List<Entry> materials) {
+    /** suggestionProblems: 묶음 제안 만들기·추가 실패(처리 문제). 자료 하나에 묶이지 않아 따로 센다. */
+    record Result(long badge, List<Entry> materials, long suggestionProblems) {
     }
 
     private record Row(UUID materialId, String category, String kind, UUID itemId, String itemName, long count,
@@ -55,7 +56,7 @@ class Review {
                         left join items i on i.id = r.item_id
                         left join info_values n on n.item_id = r.item_id and n.field = 'target_name'
                              and n.state = 'current'
-                        where r.account_id = :account
+                        where r.account_id = :account and r.material_id is not null
                         group by r.material_id, r.category, r.kind, r.item_id, n.value_text, i.mention_no, r.deferred,
                                  mi.target_id
                         order by r.category, i.mention_no nulls first
@@ -64,6 +65,11 @@ class Review {
         var badge = db.sql("""
                         select count(distinct material_id) from review_items
                         where account_id = :account and category = 'confirm' and not deferred
+                        """)
+                .param("account", account.id()).query(Long.class).single();
+        var suggestionProblems = db.sql("""
+                        select count(*) from review_items
+                        where account_id = :account and kind = 'suggestion_apply_failed'
                         """)
                 .param("account", account.id()).query(Long.class).single();
         var tasks = new LinkedHashMap<UUID, List<Task>>();
@@ -80,6 +86,6 @@ class Review {
         // 카드 요약은 보관함 목록과 같은 모양·순서(최근 저장순)다.
         var entries = materials.summaries(account, tasks.keySet()).stream()
                 .map(m -> new Entry(m, tasks.get(m.id()), hidden.contains(m.id()))).toList();
-        return new Result(badge, entries);
+        return new Result(badge, entries, suggestionProblems);
     }
 }

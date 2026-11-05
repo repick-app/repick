@@ -1474,6 +1474,268 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/suggestions:
+    get:
+      operationId: listSuggestions
+      summary: >
+        제안 모음·홈 한 줄. 목적 질문(새 제안·보류·검토 중)과 추가 후보가 있는 묶음, ‘아니에요’로 넘긴 질문 수.
+        제안은 규칙 기반(모델 호출 없음)으로 정리 결과 적용 뒤와 주기 점검 때 만들어진다. 저장 직후 팝업은 없다.
+      responses:
+        '200':
+          description: 제안 모음
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestionList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/suggestions/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getSuggestion
+      summary: 목적 질문 — 공통 단서와 근거 자료(최근 저장순, 지운 자료는 빠진다)
+      responses:
+        '200':
+          description: 목적 질문
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestionDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 질문이다(`suggestion_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/suggestions/{id}/answer:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: answerSuggestion
+      summary: >
+        목적 질문 응답. review(맞아요 · 묶음 만들기 검토) → 목적을 기록하고 검토 데이터를 돌려준다(묶음은 아직 없다).
+        confirm(맞아요 · 확인만) → 목적만 기록한다. reject(아니에요) → 같은 근거로 다시 묻지 않는다. later(나중에) → 보류.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answer]
+              properties:
+                answer:
+                  type: string
+                  enum: [review, confirm, reject, later]
+      responses:
+        '200':
+          description: 응답한 뒤의 질문
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuggestionDetail'
+        '400':
+          description: 알 수 없는 응답이다(`suggestion_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 질문이다(`suggestion_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 이미 그 응답을 할 수 없는 상태다(`suggestion_answered`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/suggestions/{id}/bundle:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: createSuggestedBundle
+      summary: >
+        검토한 이름과 고른 근거 자료로 묶음을 한 트랜잭션에서 만든다(검토 응답 뒤에만). 근거 자료가 아닌 ID는 건너뛴다.
+        실패하면 아무 묶음도 생기지 않고 제안은 그대로이며, 확인할 내용의 처리 문제에 나온다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, materialIds]
+              properties:
+                name:
+                  type: string
+                  description: 앞뒤 공백을 뺀 1~100자
+                materialIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '201':
+          description: 만들었다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          description: 이름이 비었거나 고른 근거 자료가 없다(`bundle_invalid`·`suggestion_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 질문이다(`suggestion_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: 검토하지 않았거나 이미 묶음을 만든 질문이다(`suggestion_answered`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 만들지 못했다(`suggestion_apply_failed`). 아무 묶음도 생기지 않았다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/bundles/{id}/candidates:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: bundleCandidates
+      summary: 묶음 상세 ‘추가 후보’ — 묶음을 만든 뒤 저장한 자료 중 묶음 자료 과반과 공통 단서가 있는 자료
+      responses:
+        '200':
+          description: 추가 후보
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BundleCandidates'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 묶음이다(`bundle_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: addBundleCandidates
+      summary: >
+        고른 후보만 넣는다. 고르지 않은 후보는 상태가 바뀌지 않는다. 실패하면 아무것도 넣지 않고 처리 문제에 나온다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialIds'
+      responses:
+        '200':
+          description: 새로 담은 수
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [added]
+                properties:
+                  added:
+                    type: integer
+        '400':
+          description: ID가 없거나 200개를 넘는다(`bundle_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 묶음이다(`bundle_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 넣지 못했다(`suggestion_apply_failed`). 아무것도 담지 않았다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/bundles/{id}/candidates/dismiss:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: dismissBundleCandidates
+      summary: ‘이번 후보는 넣지 않기’ — 고른 후보를 넘긴다. 같은 근거로는 다시 제안하지 않는다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialIds'
+      responses:
+        '204':
+          description: 넘겼다.
+        '400':
+          description: ID가 없거나 200개를 넘는다(`bundle_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 묶음이다(`bundle_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/materials/{id}/bundles:
     parameters:
       - name: id
@@ -2443,8 +2705,11 @@ components:
             - type: 'null'
     ReviewList:
       type: object
-      required: [badge, materials]
+      required: [badge, materials, suggestionProblems]
       properties:
+        suggestionProblems:
+          type: integer
+          description: 묶음 제안 만들기·추가 실패 수(처리 문제). 자료 하나에 묶이지 않아 따로 센다.
         badge:
           type: integer
           description: 미루지 않은 확인 필요가 있는 자료 수(처리 문제는 세지 않는다)
@@ -2668,6 +2933,121 @@ components:
                 format: uuid
               name:
                 type: string
+    SuggestionClue:
+      type: object
+      required: [id, axis, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        axis:
+          type: string
+          enum: [region, topic]
+        name:
+          type: string
+    SuggestionQuestion:
+      type: object
+      required: [id, status, clues, purpose, materialCount, applyFailed, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: '`shown` 새 제안 / `deferred` 보류 / `accepted` 검토 중(아직 묶음 없음)'
+          enum: [shown, deferred, accepted]
+        clues:
+          type: array
+          items:
+            $ref: '#/components/schemas/SuggestionClue'
+        purpose:
+          type: string
+          description: 확인한 목적, 없으면 공통 단서 이름(모델로 추론하지 않는다)
+        materialCount:
+          type: integer
+        applyFailed:
+          type: boolean
+          description: 마지막 만들기가 실패했다(아무 묶음도 생기지 않았다).
+        createdAt:
+          type: string
+          format: date-time
+    SuggestionList:
+      type: object
+      required: [questions, additions, dismissed]
+      properties:
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SuggestionQuestion'
+        additions:
+          type: array
+          description: 추가 후보가 있는 묶음
+          items:
+            type: object
+            required: [bundleId, bundleName, count, applyFailed]
+            properties:
+              bundleId:
+                type: string
+                format: uuid
+              bundleName:
+                type: string
+              count:
+                type: integer
+              applyFailed:
+                type: boolean
+        dismissed:
+          type: integer
+          description: ‘아니에요’로 넘긴 목적 질문 수(같은 근거로는 다시 보이지 않는다)
+    SuggestionDetail:
+      type: object
+      required: [id, status, clues, purpose, suggestedName, applyFailed, materials]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [shown, deferred, accepted, confirmed_only, rejected, suppressed]
+        clues:
+          type: array
+          items:
+            $ref: '#/components/schemas/SuggestionClue'
+        purpose:
+          type: string
+        suggestedName:
+          type: string
+          description: 검토 화면의 묶음 이름 기본값
+        applyFailed:
+          type: boolean
+        bundleId:
+          description: 이 질문으로 만든 묶음
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
+        materials:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaterialSummary'
+    BundleCandidates:
+      type: object
+      required: [candidates]
+      properties:
+        candidates:
+          type: array
+          items:
+            type: object
+            required: [material, clues, applyFailed]
+            properties:
+              material:
+                $ref: '#/components/schemas/MaterialSummary'
+              clues:
+                type: array
+                description: 묶음 자료 과반과 같은 단서(근거)
+                items:
+                  $ref: '#/components/schemas/SuggestionClue'
+              applyFailed:
+                type: boolean
     DeletionPreview:
       type: object
       required: [count, impacts]

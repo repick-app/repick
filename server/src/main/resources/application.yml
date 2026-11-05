@@ -64,6 +64,14 @@ repick:
     # 동일 대상 연결 후보: 상위 N개와 pg_trgm 유사도 하한(이름 + 구분 단위)
     candidates: 10
     min-similarity: 0.3
+  suggestions:
+    # 묶음 제안(규칙 기반). 같은 지역·주제를 공유하는 서로 다른 대상(또는 대상 없는 자료)이
+    # period 안에 min-sources개 이상이면 목적을 묻는다. 추가 후보는 자료 min-bundle-materials개 이상인 묶음에서
+    # 과반이 공유하는 단서를 가진 새 자료다. 정리 결과 적용 뒤와 check-interval마다 다시 계산한다.
+    min-sources: 3
+    period: 30d
+    min-bundle-materials: 2
+    check-interval: 1h
   link:
     # 링크 내용 확보 상한. 넘으면 시간초과·크기 초과로 남기고 URL만으로 정리한다.
     timeout: 10s

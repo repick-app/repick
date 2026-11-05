@@ -68,6 +68,8 @@ public abstract class S1Test {
         registry.add("repick.storage.max-original-size", () -> MAX_ORIGINAL_BYTES + "B");
         // 작업 스레드를 띄우지 않고 테스트가 runAllPendingJobs()로 직접 돌린다.
         registry.add("repick.analysis.threads", () -> "0");
+        // 묶음 제안 주기 점검도 띄우지 않고 테스트가 직접 부른다.
+        registry.add("repick.suggestions.check-interval", () -> "0s");
         // S1 링크 스텁은 이 컴퓨터(루프백)에서 뜬다. 운영 기본값은 사설·루프백 주소를 막는다.
         registry.add("repick.link.allow-private-addresses", () -> "true");
         registry.add("repick.link.timeout", () -> "1s");

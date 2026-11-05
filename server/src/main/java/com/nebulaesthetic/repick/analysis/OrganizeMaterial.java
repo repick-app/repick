@@ -1,5 +1,6 @@
 package com.nebulaesthetic.repick.analysis;
 
+import com.nebulaesthetic.repick.bundle.BundleSuggestions;
 import com.nebulaesthetic.repick.map.MapInfos;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,7 +13,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 
-/** `organize_material` 작업: 입력 준비 → 분석 A → 실행 기록 → 결과 적용. 실패해도 원본과 이전 결과는 남는다. */
+/**
+ * `organize_material` 작업: 입력 준비 → 분석 A → 실행 기록 → 결과 적용 → 연결 → 지도 정보 → 묶음 제안.
+ * 실패해도 원본과 이전 결과는 남는다.
+ */
 @Component
 class OrganizeMaterial {
 
@@ -29,6 +33,7 @@ class OrganizeMaterial {
     private final SearchSupplement search;
     private final LinkMaterial linker;
     private final MapInfos maps;
+    private final BundleSuggestions suggestions;
     private final Clock clock;
     private final AnalysisProperties props;
     private final String system = resource("analysis/prompt-v1.txt");
@@ -36,7 +41,7 @@ class OrganizeMaterial {
 
     OrganizeMaterial(AnalysisInput input, ClaudeGateway gateway, ResultApplier applier, JobQueue queue,
                      AnalysisRuns runs, LinkFetchStep linkFetch, SearchSupplement search, LinkMaterial linker,
-                     MapInfos maps, Clock clock, AnalysisProperties props) {
+                     MapInfos maps, BundleSuggestions suggestions, Clock clock, AnalysisProperties props) {
         this.input = input;
         this.gateway = gateway;
         this.applier = applier;
@@ -46,6 +51,7 @@ class OrganizeMaterial {
         this.search = search;
         this.linker = linker;
         this.maps = maps;
+        this.suggestions = suggestions;
         this.clock = clock;
         this.props = props;
     }
@@ -133,6 +139,12 @@ class OrganizeMaterial {
             maps.fromMaterial(job.accountId(), job.materialId());
         } catch (RuntimeException e) {
             log.warn("map info step failed", e);
+        }
+        // 묶음 제안(규칙 기반, 모델 호출 없음)도 정리 결과를 바꾸지 않는다. 실패하면 주기 점검이 다시 계산한다.
+        try {
+            suggestions.refresh(job.accountId());
+        } catch (RuntimeException e) {
+            log.warn("bundle suggestion step failed", e);
         }
     }
 
