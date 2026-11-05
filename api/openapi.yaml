@@ -153,7 +153,7 @@ paths:
     post:
       operationId: previewMaterialDeletion
       summary: >
-        자료 삭제 미리보기. 찾은 자료 수와 영향(대표 정보가 바뀌는 대상, 마지막 자료가 되는 대상)을 돌려준다.
+        자료 삭제 미리보기. 찾은 자료 수와 영향(대표 정보가 바뀌는 대상, 마지막 자료가 되는 대상, 포함 묶음)을 돌려준다.
         다른 계정·이미 지운 자료는 세지 않는다.
       requestBody:
         required: true
@@ -1075,6 +1075,283 @@ paths:
                 $ref: '#/components/schemas/NarrowResult'
         '400':
           description: '`narrow_invalid`: 알 수 없는 조건 종류이거나 분류값 ID·속성 이름/값이 없다'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/bundles:
+    get:
+      operationId: listBundles
+      summary: 묶음 탭. 빈 묶음을 포함해 마지막 열람순(열지 않은 묶음은 만든 시각)으로 준다.
+      responses:
+        '200':
+          description: 묶음 목록
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BundleList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createBundle
+      summary: >
+        이름만으로 묶음을 만든다. materialIds가 있으면 같은 트랜잭션에서 담는다(‘묶음에 담기’의 새 묶음).
+        다른 계정·없는 자료는 건너뛴다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: 앞뒤 공백을 뺀 1~100자
+                materialIds:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '201':
+          description: 만들었다.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+        '400':
+          description: 이름이 비었거나 100자를 넘는다, 자료 ID가 200개를 넘는다(`bundle_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/bundles/choices:
+    post:
+      operationId: bundleChoices
+      summary: ‘묶음에 담기’에서 고를 묶음. 묶음마다 고른 자료 중 이미 있는 수를 준다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialIds'
+      responses:
+        '200':
+          description: 고를 묶음
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BundleChoices'
+        '400':
+          description: ID가 없거나 200개를 넘는다(`bundle_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/bundles/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getBundle
+      summary: 묶음 상세 — 이름과 담긴 자료(최근 저장순)
+      responses:
+        '200':
+          description: 묶음 상세
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BundleDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 묶음이다(`bundle_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: deleteBundle
+      summary: 묶음만 지운다. 자료는 보관함에 남고 다른 묶음·대상 연결은 그대로다.
+      responses:
+        '204':
+          description: 지웠다.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 묶음이다(`bundle_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/bundles/{id}/name:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: renameBundle
+      summary: 묶음 이름 바꾸기
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        '204':
+          description: 바꿨다.
+        '400':
+          description: 이름이 비었거나 100자를 넘는다(`bundle_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 묶음이다(`bundle_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/bundles/{id}/opened:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: bundleOpened
+      summary: 묶음 상세를 연 기록(묶음 탭 열람순, 홈 ‘자주 여는 묶음’)
+      responses:
+        '204':
+          description: 기록했다.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 묶음이다(`bundle_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/bundles/{id}/materials:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: addToBundle
+      summary: >
+        고른 자료만 담는다(같은 대상의 다른 자료는 따라 들어오지 않는다). 이미 있는 자료·다른 계정·없는 자료는 건너뛴다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialIds'
+      responses:
+        '200':
+          description: 새로 담은 수
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [added]
+                properties:
+                  added:
+                    type: integer
+        '400':
+          description: ID가 없거나 200개를 넘는다(`bundle_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 묶음이다(`bundle_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/bundles/{id}/materials/remove:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: removeFromBundle
+      summary: 이 묶음에서만 뺀다. 자료·다른 묶음·대상 연결은 그대로다. 이미 빠진 자료는 건너뛴다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaterialIds'
+      responses:
+        '204':
+          description: 뺐다.
+        '400':
+          description: ID가 없거나 200개를 넘는다(`bundle_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 묶음이다(`bundle_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/materials/{id}/bundles:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: materialBundles
+      summary: 이 자료가 들어 있는 묶음(이름순). 없는 자료면 빈 목록이다.
+      responses:
+        '200':
+          description: 포함 묶음
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BundleRefs'
         '401':
           $ref: '#/components/responses/Unauthorized'
 components:
@@ -2060,12 +2337,13 @@ components:
       description: >
         삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름,
         지울 자료에서 나온 자동 위치가 빠지면 ‘지도 정보’),
-        last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다). 묶음·공유·보완 단서는 해당 티켓이 종류를 더한다.
+        last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다), bundle = 지울 자료가 들어 있는 묶음(자료만 빠지고 묶음은 남는다).
+        공유·보완 단서는 해당 티켓이 종류를 더한다.
       required: [kind, fields]
       properties:
         kind:
           type: string
-          enum: [target_info, last_material]
+          enum: [target_info, last_material, bundle]
         id:
           type: string
           format: uuid
@@ -2077,6 +2355,99 @@ components:
           type: array
           items:
             type: string
+    BundleCard:
+      type: object
+      required: [id, name, materialCount, openCount, thumbnailMaterialIds]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        materialCount:
+          type: integer
+        openCount:
+          type: integer
+          description: 상세를 연 횟수(홈 ‘자주 여는 묶음’)
+        lastOpenedAt:
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        lastAddedAt:
+          description: 마지막으로 자료를 담은 시각
+          anyOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        thumbnailMaterialIds:
+          type: array
+          description: 썸네일이 있는 최근 담은 자료(최대 3개)
+          items:
+            type: string
+            format: uuid
+    BundleList:
+      type: object
+      required: [bundles]
+      properties:
+        bundles:
+          type: array
+          items:
+            $ref: '#/components/schemas/BundleCard'
+    BundleDetail:
+      type: object
+      required: [id, name, origin, materials]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        origin:
+          type: string
+          enum: [manual, suggestion]
+        materials:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaterialSummary'
+    BundleChoices:
+      type: object
+      required: [count, bundles]
+      properties:
+        count:
+          type: integer
+          description: 고른 자료 중 이 계정에서 찾은 수
+        bundles:
+          type: array
+          items:
+            type: object
+            required: [id, name, materialCount, alreadyIn]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              materialCount:
+                type: integer
+              alreadyIn:
+                type: integer
+                description: 고른 자료 중 이미 이 묶음에 있는 수
+    BundleRefs:
+      type: object
+      required: [bundles]
+      properties:
+        bundles:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
     DeletionPreview:
       type: object
       required: [count, impacts]

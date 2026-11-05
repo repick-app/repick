@@ -85,7 +85,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 자료 삭제 미리보기. 찾은 자료 수와 영향(대표 정보가 바뀌는 대상, 마지막 자료가 되는 대상)을 돌려준다. 다른 계정·이미 지운 자료는 세지 않는다. */
+        /** 자료 삭제 미리보기. 찾은 자료 수와 영향(대표 정보가 바뀌는 대상, 마지막 자료가 되는 대상, 포함 묶음)을 돌려준다. 다른 계정·이미 지운 자료는 세지 않는다. */
         post: operations["previewMaterialDeletion"];
         delete?: never;
         options?: never;
@@ -577,6 +577,156 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bundles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 묶음 탭. 빈 묶음을 포함해 마지막 열람순(열지 않은 묶음은 만든 시각)으로 준다. */
+        get: operations["listBundles"];
+        put?: never;
+        /** 이름만으로 묶음을 만든다. materialIds가 있으면 같은 트랜잭션에서 담는다(‘묶음에 담기’의 새 묶음). 다른 계정·없는 자료는 건너뛴다. */
+        post: operations["createBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bundles/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** ‘묶음에 담기’에서 고를 묶음. 묶음마다 고른 자료 중 이미 있는 수를 준다. */
+        post: operations["bundleChoices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bundles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 묶음 상세 — 이름과 담긴 자료(최근 저장순) */
+        get: operations["getBundle"];
+        put?: never;
+        post?: never;
+        /** 묶음만 지운다. 자료는 보관함에 남고 다른 묶음·대상 연결은 그대로다. */
+        delete: operations["deleteBundle"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bundles/{id}/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 묶음 이름 바꾸기 */
+        put: operations["renameBundle"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bundles/{id}/opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 묶음 상세를 연 기록(묶음 탭 열람순, 홈 ‘자주 여는 묶음’) */
+        post: operations["bundleOpened"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bundles/{id}/materials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 고른 자료만 담는다(같은 대상의 다른 자료는 따라 들어오지 않는다). 이미 있는 자료·다른 계정·없는 자료는 건너뛴다. */
+        post: operations["addToBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bundles/{id}/materials/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 이 묶음에서만 뺀다. 자료·다른 묶음·대상 연결은 그대로다. 이미 빠진 자료는 건너뛴다. */
+        post: operations["removeFromBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/{id}/bundles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** 이 자료가 들어 있는 묶음(이름순). 없는 자료면 빈 목록이다. */
+        get: operations["materialBundles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1027,14 +1177,57 @@ export interface components {
         MaterialIds: {
             ids: string[];
         };
-        /** @description 삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름, 지울 자료에서 나온 자동 위치가 빠지면 ‘지도 정보’), last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다). 묶음·공유·보완 단서는 해당 티켓이 종류를 더한다. */
+        /** @description 삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름, 지울 자료에서 나온 자동 위치가 빠지면 ‘지도 정보’), last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다), bundle = 지울 자료가 들어 있는 묶음(자료만 빠지고 묶음은 남는다). 공유·보완 단서는 해당 티켓이 종류를 더한다. */
         DeletionImpact: {
             /** @enum {string} */
-            kind: "target_info" | "last_material";
+            kind: "target_info" | "last_material" | "bundle";
             /** Format: uuid */
             id?: string;
             name?: string | null;
             fields: string[];
+        };
+        BundleCard: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            materialCount: number;
+            /** @description 상세를 연 횟수(홈 ‘자주 여는 묶음’) */
+            openCount: number;
+            lastOpenedAt?: string | null;
+            /** @description 마지막으로 자료를 담은 시각 */
+            lastAddedAt?: string | null;
+            /** @description 썸네일이 있는 최근 담은 자료(최대 3개) */
+            thumbnailMaterialIds: string[];
+        };
+        BundleList: {
+            bundles: components["schemas"]["BundleCard"][];
+        };
+        BundleDetail: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            origin: "manual" | "suggestion";
+            materials: components["schemas"]["MaterialSummary"][];
+        };
+        BundleChoices: {
+            /** @description 고른 자료 중 이 계정에서 찾은 수 */
+            count: number;
+            bundles: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                materialCount: number;
+                /** @description 고른 자료 중 이미 이 묶음에 있는 수 */
+                alreadyIn: number;
+            }[];
+        };
+        BundleRefs: {
+            bundles: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
         };
         DeletionPreview: {
             /** @description 이 계정에서 찾은 자료 수 */
@@ -2521,6 +2714,352 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    listBundles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 묶음 목록 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BundleList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    createBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 앞뒤 공백을 뺀 1~100자 */
+                    name: string;
+                    materialIds?: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description 만들었다. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description 이름이 비었거나 100자를 넘는다, 자료 ID가 200개를 넘는다(`bundle_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    bundleChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialIds"];
+            };
+        };
+        responses: {
+            /** @description 고를 묶음 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BundleChoices"];
+                };
+            };
+            /** @description ID가 없거나 200개를 넘는다(`bundle_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 묶음 상세 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BundleDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 묶음이다(`bundle_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 지웠다. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 묶음이다(`bundle_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    renameBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 바꿨다. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 이름이 비었거나 100자를 넘는다(`bundle_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 묶음이다(`bundle_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    bundleOpened: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 기록했다. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 묶음이다(`bundle_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    addToBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialIds"];
+            };
+        };
+        responses: {
+            /** @description 새로 담은 수 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        added: number;
+                    };
+                };
+            };
+            /** @description ID가 없거나 200개를 넘는다(`bundle_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 묶음이다(`bundle_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeFromBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaterialIds"];
+            };
+        };
+        responses: {
+            /** @description 뺐다. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ID가 없거나 200개를 넘는다(`bundle_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 묶음이다(`bundle_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    materialBundles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 포함 묶음 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BundleRefs"];
+                };
             };
             401: components["responses"]["Unauthorized"];
         };

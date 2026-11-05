@@ -92,6 +92,7 @@ function App() {
           <Stack.Screen name="review" />
           <Stack.Screen name="target/[id]" />
           <Stack.Screen name="map/[id]" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="bundle/[id]" />
           <Stack.Screen name="link/[item]" />
           <Stack.Screen name="target-share/[id]" />
           <Stack.Screen name="search" />

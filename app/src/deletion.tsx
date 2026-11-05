@@ -18,6 +18,19 @@ const named = (name?: string | null) => `‘${name ?? '이름 없는 대상'}’
 function lines(preview: DeletePreview, total: number): Line[] {
   const info = preview.impacts.filter((i) => i.kind === 'target_info');
   const last = preview.impacts.filter((i) => i.kind === 'last_material');
+  const bundles = preview.impacts.filter((i) => i.kind === 'bundle');
+  // 묶음은 남고 자료만 빠진다. 여러 묶음이어도 한 줄로 줄인다.
+  const bundleLine: Line[] = bundles.length
+    ? [
+        {
+          title:
+            total > 1 || bundles.length > 1
+              ? `포함된 묶음 ${bundles.length}개`
+              : `묶음 ‘${bundles[0].name ?? ''}’에 들어 있어요`,
+          body: `${total === 1 ? '이' : '지우는'} 자료는 모든 묶음에서 빠져요. 묶음과 다른 자료는 그대로예요.`,
+        },
+      ]
+    : [];
   const unsent: Line[] = preview.unsent
     ? [
         {
@@ -33,6 +46,7 @@ function lines(preview: DeletePreview, total: number): Line[] {
         ? [{ title: `대표 정보가 바뀌는 대상 ${info.length}개`, body: '지우는 자료에서만 나온 정보가 대상 정보에서 빠져요.' }]
         : []),
       ...(last.length ? [{ title: `마지막 자료가 되는 대상 ${last.length}개`, body: lastBody }] : []),
+      ...bundleLine,
       ...unsent,
     ];
   }
@@ -42,6 +56,7 @@ function lines(preview: DeletePreview, total: number): Line[] {
       body: `이 자료에서만 나온 ‘${i.fields.join('·')}’ 정보가 대상 정보에서 빠져요. 다른 자료의 정보는 남아요.`,
     })),
     ...last.map((i) => ({ title: `${named(i.name)}의 마지막 자료예요`, body: lastBody })),
+    ...bundleLine,
     ...unsent,
   ];
 }

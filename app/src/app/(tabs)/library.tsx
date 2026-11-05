@@ -1,40 +1,97 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { toggled, useAddToBundle } from '../../bundles';
+import { store } from '../../core/expo';
 import { useDeleteMaterials } from '../../deletion';
-import { BudgetBanner, MaterialCard, OfflineBanner, QuickTerms, SearchBar, useMaterials } from '../../materials';
+import {
+  BudgetBanner,
+  type Card,
+  MaterialCard,
+  OfflineBanner,
+  QuickTerms,
+  SearchBar,
+  serverCard,
+  useMaterials,
+} from '../../materials';
 import { NarrowButton } from '../../narrow';
 import { colors } from '../../ui';
 import { useHideSave } from './_layout';
 
 export default function Library() {
+  // pick: 묶음 상세 ‘＋ 자료 추가’에서 왔다(선택 모드로 열고 그 묶음을 미리 고른다).
+  const { pick } = useLocalSearchParams<{ pick?: string }>();
   const cards = useMaterials();
-  // null = 선택 모드가 아님(Figma C5)
+  // null = 선택 모드가 아님(Figma C5·M5)
   const [selected, setSelected] = useState<Set<string> | null>(null);
-  const deletion = useDeleteMaterials(() => setSelected(null));
+  // 선택 모드 안에서 찾기. 결과가 있으면 그 결과가 ‘현재 결과’다.
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<Card[] | 'unavailable' | null>(null);
+  // 선택 모드 동안 찾기 결과로 나온 자료(보관함 목록 200개 밖일 수 있다)
+  const found = useRef(new Set<string>());
+  // 늦게 온 이전 찾기 응답이 새 결과를 덮지 않게 마지막 요청만 반영한다.
+  const searches = useRef(0);
+  const end = () => {
+    setSelected(null);
+    setQuery('');
+    setHits(null);
+    found.current.clear();
+    searches.current++;
+    // 묶음에서 왔어도 취소하거나 떠나면 다음에 보관함을 열 때 선택 모드로 열지 않는다.
+    if (pick) router.setParams({ pick: undefined });
+  };
+  const deletion = useDeleteMaterials(end);
+  const bundling = useAddToBundle((bundleId) => {
+    end();
+    // 묶음 상세에서 왔으면 그 묶음으로 돌아간다(이미 열려 있으면 새로 쌓지 않는다).
+    if (pick) router.navigate({ pathname: '/bundle/[id]', params: { id: bundleId } });
+  });
   const hideSave = useHideSave();
   const selecting = selected !== null;
   useEffect(() => {
     hideSave(selecting);
     return () => hideSave(false);
   }, [hideSave, selecting]);
-  // 다른 탭으로 가면 선택 모드를 끝낸다(‘+ 저장’도 돌아온다).
-  useFocusEffect(useCallback(() => () => setSelected(null), []));
-  const toggle = (id: string) =>
+  // 다른 탭으로 가면 선택 모드를 끝낸다(‘+ 저장’도 돌아온다). 묶음에서 자료를 더하러 왔으면 선택 모드로 연다.
+  useFocusEffect(
+    useCallback(() => {
+      if (pick) setSelected((s) => s ?? new Set());
+      return end;
+    }, [pick]),
+  );
+
+  async function find() {
+    const request = ++searches.current;
+    const q = query.trim();
+    if (!q) return setHits(null);
+    const result = await store.search(q);
+    if (request !== searches.current) return;
+    const next = result === 'unavailable' ? 'unavailable' : result.hits.map(serverCard);
+    if (next !== 'unavailable') next.forEach((c) => found.current.add(c.id));
+    setHits(next);
+  }
+
+  const visible = hits && hits !== 'unavailable' ? hits : cards;
+  // 지워졌거나 목록에서 빠진 자료는 선택에서도 뺀다.
+  const present = new Set(cards.map((c) => c.id));
+  const chosen = selected ? [...selected].filter((id) => present.has(id) || found.current.has(id)) : [];
+  const shownChosen = visible.filter((c) => selected?.has(c.id)).length;
+  const hidden = chosen.length - shownChosen;
+  const toggle = (id: string) => setSelected((s) => toggled(s, id));
+  const selectAll = (on: boolean) =>
     setSelected((s) => {
       const next = new Set(s);
-      if (!next.delete(id)) next.add(id);
+      visible.forEach((c) => (on ? next.add(c.id) : next.delete(c.id)));
       return next;
     });
-  // 지워졌거나 목록에서 빠진 자료는 선택에서도 뺀다.
-  const chosen = selected ? cards.filter((c) => selected.has(c.id)).map((c) => c.id) : [];
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <FlatList
-        data={cards}
+        data={selected && hits === 'unavailable' ? [] : visible}
         keyExtractor={(card) => card.id}
+        keyboardShouldPersistTaps="handled"
         renderItem={({ item }) =>
           selected ? (
             <MaterialCard card={item} selected={selected.has(item.id)} onPress={() => toggle(item.id)} />
@@ -44,11 +101,48 @@ export default function Library() {
         }
         ListHeaderComponent={
           selected ? (
-            <View style={styles.header}>
-              <Text style={styles.selectTitle}>{chosen.length}개 선택됨</Text>
-              <Pressable onPress={() => setSelected(null)} accessibilityRole="button" hitSlop={8}>
-                <Text style={styles.action}>취소</Text>
-              </Pressable>
+            <View style={styles.selectHead}>
+              <View style={styles.header}>
+                <Text style={styles.selectTitle}>{chosen.length}개 선택</Text>
+                <Pressable onPress={end} accessibilityRole="button" hitSlop={8}>
+                  <Text style={styles.action}>취소</Text>
+                </Pressable>
+              </View>
+              <TextInput
+                style={styles.search}
+                value={query}
+                onChangeText={(text) => {
+                  setQuery(text);
+                  if (!text.trim()) {
+                    searches.current++;
+                    setHits(null);
+                  }
+                }}
+                onSubmitEditing={() => void find()}
+                returnKeyType="search"
+                placeholder="기억나는 단어로 좁히기"
+                accessibilityLabel="선택할 자료 찾기"
+              />
+              {hits === 'unavailable' && <Text style={styles.note}>연결되면 찾을 수 있어요.</Text>}
+              <View style={styles.scope}>
+                <Text style={styles.scopeText}>
+                  {hits ? '현재 검색 결과' : '보관함'} {hits === 'unavailable' ? 0 : visible.length}개 중 {shownChosen}개
+                </Text>
+                <Pressable onPress={() => selectAll(true)} accessibilityRole="button" hitSlop={6}>
+                  <Text style={styles.action}>전체 선택</Text>
+                </Pressable>
+                <Pressable onPress={() => selectAll(false)} accessibilityRole="button" hitSlop={6}>
+                  <Text style={styles.action}>전체 해제</Text>
+                </Pressable>
+              </View>
+              {hidden > 0 && (
+                <View style={styles.hidden}>
+                  <Text style={styles.hiddenText}>
+                    {hits ? '이 검색 결과' : '지금 목록'} 밖에서 선택한 자료 {hidden}개가 더 있어요. 전체 해제는 지금 보이는
+                    결과에만 적용돼요.
+                  </Text>
+                </View>
+              )}
             </View>
           ) : (
             <>
@@ -68,11 +162,22 @@ export default function Library() {
             </>
           )
         }
-        ListEmptyComponent={<Text style={styles.empty}>저장한 자료가 여기에 모여요.</Text>}
+        ListEmptyComponent={
+          <Text style={styles.empty}>{selected && hits ? '찾은 자료가 없어요.' : '저장한 자료가 여기에 모여요.'}</Text>
+        }
         contentContainerStyle={styles.content}
       />
       {selected && (
         <View style={styles.bar}>
+          <Pressable
+            style={[styles.primary, !chosen.length && styles.disabled]}
+            disabled={!chosen.length}
+            onPress={() => void bundling.start(chosen, pick)}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !chosen.length }}
+          >
+            <Text style={styles.buttonText}>묶음에 담기 · {chosen.length}개</Text>
+          </Pressable>
           <Pressable
             style={[styles.delete, !chosen.length && styles.disabled]}
             disabled={!chosen.length}
@@ -80,11 +185,12 @@ export default function Library() {
             accessibilityRole="button"
             accessibilityState={{ disabled: !chosen.length }}
           >
-            <Text style={styles.deleteText}>삭제</Text>
+            <Text style={styles.buttonText}>삭제</Text>
           </Pressable>
         </View>
       )}
       {deletion.element}
+      {bundling.element}
     </SafeAreaView>
   );
 }
@@ -94,11 +200,28 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingBottom: 160, gap: 10 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, marginBottom: 6 },
   title: { fontSize: 22, fontWeight: '700', color: colors.text },
+  selectHead: { gap: 12 },
   selectTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-  action: { fontSize: 15, fontWeight: '500', color: colors.primary },
+  action: { fontSize: 13, fontWeight: '500', color: colors.primary },
+  search: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: colors.text,
+  },
+  note: { fontSize: 12, color: colors.muted },
+  scope: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  scopeText: { flex: 1, fontSize: 13, fontWeight: '500', color: colors.textSecondary },
+  hidden: { backgroundColor: colors.neutral, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
+  hiddenText: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
   empty: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 120 },
   bar: { position: 'absolute', left: 16, right: 16, bottom: 12, flexDirection: 'row', gap: 10 },
+  primary: { flex: 3, height: 48, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   delete: { flex: 1, height: 48, borderRadius: 12, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.4 },
-  deleteText: { color: '#fff', fontSize: 15, fontWeight: '500' },
+  buttonText: { color: '#fff', fontSize: 15, fontWeight: '500' },
 });

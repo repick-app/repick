@@ -167,6 +167,11 @@ export type ShareOption = Omit<components['schemas']['ShareOption'], 'material'>
 export type ShareOptions = Omit<components['schemas']['ShareOptions'], 'materials'> & { materials: ShareOption[] };
 export type Processing = components['schemas']['Processing'];
 export type DeletionImpact = components['schemas']['DeletionImpact'];
+export type BundleCard = components['schemas']['BundleCard'] & { images: ImageRef[] };
+export type BundleDetail = Omit<components['schemas']['BundleDetail'], 'materials'> & { materials: ServerMaterial[] };
+/** unsent: 고른 자료 중 아직 서버에 없는(담을 수 없는) 수 */
+export type BundleChoices = components['schemas']['BundleChoices'] & { unsent: number };
+export type BundleRef = components['schemas']['BundleRefs']['bundles'][number];
 /** count: 서버에서 찾은 자료 수, unsent: 아직 보내지 못해 기기에만 있는 자료 수 */
 export type DeletePreview = { count: number; unsent: number; impacts: DeletionImpact[] };
 export type Problem = components['schemas']['Problem'];
@@ -256,6 +261,8 @@ export function createStore({
   const notify = () => listeners.forEach((listener) => listener());
   // 항목별 반영 중·반영 실패인 연결 결정. 화면을 떠나도 자료 상세에서 보이고 다시 시도할 수 있다(앱 메모리에만 둔다).
   const linkWork = new Map<string, LinkWork>();
+  // 정리 정보를 고친 자료. 자료 상세가 ‘묶음에 그대로 있어요’를 한 번 보여 주고 지운다(앱 메모리에만 둔다).
+  const edited = new Set<string>();
   const resumeListeners = new Set<(count: number) => void>();
   const deletedListeners = new Set<(count: number) => void>();
   const original = (id: string) => `${ORIGINALS}/${id}`;
@@ -523,6 +530,19 @@ export function createStore({
     return row.kind === 'link'
       ? { kind: 'link', title: content, url: content, memo: row.memo ?? undefined }
       : { kind: 'text', title: titleOf(content), text: content };
+  }
+
+  /** 묶음 쓰기 요청: 실패하면 오류를 던지고, 성공하면 화면에 알리고 응답 본문을 돌려준다. */
+  async function bundleCall<T>(
+    what: string,
+    call: (headers: Record<string, string>) => Promise<{ data?: T; response: Response }>,
+  ): Promise<T | undefined> {
+    const session = await auth.current();
+    if (!session) throw new Error('signed out');
+    const { data, response } = await call(authHeader(session.token));
+    if (!response.ok) throw new Error(`${what} bundle failed: ${response.status}`);
+    notify();
+    return data;
   }
 
   /** 고른 자료 중 아직 서버 보관이 확인되지 않은(기기에만 있는) 행 */
@@ -981,7 +1001,105 @@ export function createStore({
         body: edit,
       });
       if (!response.ok) throw new Error(`edit failed: ${response.status}`);
+      edited.add(id);
       notify();
+    },
+
+    /**
+     * 정리 정보를 고친 뒤 처음 한 번만, 그 자료가 들어 있는 묶음을 돌려준다(‘그대로 두기 / 묶음에서 빼기’).
+     * 고치지 않았거나 이미 보여 줬으면 빈 목록이다. 못 읽으면 빈 목록이고, 다음에 다시 묻는다.
+     */
+    async bundleNotice(materialId: string): Promise<BundleRef[]> {
+      const session = await auth.current();
+      if (!session || !edited.delete(materialId)) return [];
+      const { data } = await api
+        .GET('/api/materials/{id}/bundles', { params: { path: { id: materialId } }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      if (!data) edited.add(materialId);
+      return data?.bundles ?? [];
+    },
+
+    /** 묶음 탭 목록(마지막 열람순). 못 읽으면 `unavailable`이다. */
+    async bundles(): Promise<BundleCard[] | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api.GET('/api/bundles', { headers: authHeader(session.token) }).catch(() => ({ data: undefined }));
+      if (!data) return 'unavailable';
+      return data.bundles.map((b) => ({
+        ...b,
+        images: b.thumbnailMaterialIds.map((mid) => serverImage(mid, 'thumbnail', session.token)),
+      }));
+    },
+
+    /** 묶음 상세. 없거나 못 읽으면 `unavailable`이다. */
+    async bundle(id: string): Promise<BundleDetail | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/bundles/{id}', { params: { path: { id } }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      if (!data) return 'unavailable';
+      return {
+        ...data,
+        materials: data.materials.map((m) => ({
+          ...m,
+          thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', session.token) : undefined,
+        })),
+      };
+    },
+
+    /** 묶음 상세를 연 기록(열람순·자주 여는 묶음). 실패해도 화면에는 영향이 없다. */
+    async bundleOpened(id: string) {
+      const session = await auth.current();
+      if (!session) return;
+      await api
+        .POST('/api/bundles/{id}/opened', { params: { path: { id } }, headers: authHeader(session.token) })
+        .catch(() => {});
+    },
+
+    /** ‘묶음에 담기’의 묶음 목록. 기기에만 있는 자료는 담을 수 없어 따로 센다. 못 읽으면 `unavailable`이다. */
+    async bundleChoices(ids: string[]): Promise<BundleChoices | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const unsent = (await unsentRows(session, ids)).length;
+      const { data } = await api
+        .POST('/api/bundles/choices', { body: { ids }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      return data ? { ...data, unsent } : 'unavailable';
+    },
+
+    /** 이름만으로 묶음을 만든다(고른 자료가 있으면 함께 담는다). 새 묶음 ID를 돌려준다. 실패하면 오류를 던진다. */
+    async createBundle(name: string, materialIds: string[] = []): Promise<string> {
+      const data = await bundleCall('create', (headers) => api.POST('/api/bundles', { body: { name, materialIds }, headers }));
+      if (!data) throw new Error('create bundle failed: no body');
+      return data.id;
+    },
+
+    /** 고른 자료를 담는다(이미 있는 자료는 건너뛴다). 새로 담은 수를 돌려준다. 실패하면 오류를 던진다. */
+    async addToBundle(id: string, ids: string[]): Promise<number> {
+      const data = await bundleCall('add to', (headers) =>
+        api.POST('/api/bundles/{id}/materials', { params: { path: { id } }, body: { ids }, headers }),
+      );
+      if (!data) throw new Error('add to bundle failed: no body');
+      return data.added;
+    },
+
+    /** 이 묶음에서만 뺀다. 실패하면 오류를 던진다. */
+    async removeFromBundle(id: string, ids: string[]) {
+      await bundleCall('remove', (headers) =>
+        api.POST('/api/bundles/{id}/materials/remove', { params: { path: { id } }, body: { ids }, headers }),
+      );
+    },
+
+    async renameBundle(id: string, name: string) {
+      await bundleCall('rename', (headers) =>
+        api.PUT('/api/bundles/{id}/name', { params: { path: { id } }, body: { name }, headers }),
+      );
+    },
+
+    /** 묶음만 지운다(자료는 남는다). 실패하면 오류를 던진다. */
+    async deleteBundle(id: string) {
+      await bundleCall('delete', (headers) => api.DELETE('/api/bundles/{id}', { params: { path: { id } }, headers }));
     },
 
     /** 범위의 변경 제안을 ‘지금 값 유지’(keep) 또는 ‘제안 적용’(apply)한다. 실패하면 오류를 던진다. */
