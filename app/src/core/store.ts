@@ -103,6 +103,13 @@ export type ServerMaterial = components['schemas']['MaterialSummary'] & { thumbn
 /** 다시 찾기 결과 하나: 서버 자료 카드와 어디서 일치했는지 */
 export type SearchHit = ServerMaterial & { match: components['schemas']['TermMatch'] };
 export type SearchField = components['schemas']['SearchField'];
+export type NarrowQuery = components['schemas']['NarrowQuery'];
+export type NarrowCondition = components['schemas']['NarrowCondition'];
+export type ConditionCandidates = components['schemas']['ConditionCandidates'];
+/** 좁혀 찾기 결과 하나: 조건 일치 근거(와 검색어가 있으면 단어 일치 근거) */
+export type NarrowHit = ServerMaterial & Pick<components['schemas']['NarrowHit'], 'conditionMatch' | 'match'>;
+/** 좁혀 찾기 결과. excluded는 조건이 서로 다른 항목에만 맞아 넣지 않은 자료다. */
+export type NarrowResult = { hits: NarrowHit[]; excluded: ServerMaterial[] } | 'unavailable';
 /** 검색 결과. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */
 export type SearchResult = { hits: SearchHit[]; scope: SearchField[] } | 'unavailable';
 
@@ -711,6 +718,31 @@ export function createStore({
           thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', session.token) : undefined,
         })),
       };
+    },
+
+    /** 좁혀 찾기(저장 정보는 자료 단위, 내용 조건은 같은 항목 단위) */
+    async narrow(query: NarrowQuery): Promise<NarrowResult> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .POST('/api/search/narrow', { body: query, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      if (!data) return 'unavailable';
+      const withThumbnail = <T extends { id: string; hasThumbnail: boolean }>(m: T) => ({
+        ...m,
+        thumbnail: m.hasThumbnail ? serverImage(m.id, 'thumbnail', session.token) : undefined,
+      });
+      return { hits: data.materials.map(withThumbnail), excluded: data.excluded.map(withThumbnail) };
+    },
+
+    /** 좁혀 찾기 조건 후보(보관함에 실제로 있는 값). 못 받으면 null이다. */
+    async conditions(): Promise<ConditionCandidates | null> {
+      const session = await auth.current();
+      if (!session) return null;
+      const { data } = await api
+        .GET('/api/search/conditions', { headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      return data ?? null;
     },
 
     /** 빠른 검색어(보관함 빈도 상위). 못 받으면 비운다. */

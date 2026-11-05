@@ -1,6 +1,8 @@
+import { router } from 'expo-router';
 import { FlatList, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BudgetBanner, MaterialCard, OfflineBanner, QuickTerms, SearchBar, useMaterials } from '../../materials';
+import { NarrowButton } from '../../narrow';
 import { colors } from '../../ui';
 
 export default function Library() {
@@ -17,6 +19,7 @@ export default function Library() {
             <OfflineBanner />
             <BudgetBanner cards={cards} />
             <SearchBar />
+            <NarrowButton onPress={() => router.push({ pathname: '/search', params: { narrow: '1' } })} />
             <QuickTerms />
           </>
         }
