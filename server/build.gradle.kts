@@ -23,6 +23,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.springframework.boot:spring-boot-starter-mail")
     implementation("org.springframework.boot:spring-boot-starter-validation")
+    // 링크를 받은 사람이 여는 공유 웹(설치·가입 없이 읽는 작은 화면)
+    implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
     implementation("org.flywaydb:flyway-database-postgresql")
     // Claude 모델 게이트웨이(공식 Anthropic Java SDK)
     implementation("com.anthropic:anthropic-java:3.4.0")
