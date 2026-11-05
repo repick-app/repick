@@ -5,6 +5,7 @@ import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInp
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { Detail } from '../../core/store';
+import { WaitingBudgetBand } from '../../materials';
 import { OrganizationView, reviewSummaries } from '../../organization';
 import { colors } from '../../ui';
 
@@ -26,7 +27,16 @@ async function saveToPhotos(id: string) {
  * 자료 메모(자료 자체에 붙인다). onSave가 없으면(최근 본 사본) 읽기만 한다.
  * 저장에 실패하면 입력을 그대로 두고 다시 저장할 수 있다.
  */
-function MemoSection({ memo, onSave }: { memo?: string; onSave?: (memo: string) => Promise<void> }) {
+function MemoSection({
+  memo,
+  onSave,
+  bare,
+}: {
+  memo?: string;
+  onSave?: (memo: string) => Promise<void>;
+  /** 다른 카드 안에 넣을 때(정리 전 ‘알아낸 내용’ 카드) */
+  bare?: boolean;
+}) {
   const [editing, setEditing] = useState(false);
   const [input, setInput] = useState('');
   const [saving, setSaving] = useState(false);
@@ -47,9 +57,9 @@ function MemoSection({ memo, onSave }: { memo?: string; onSave?: (memo: string) 
   }
 
   return (
-    <View style={styles.memo}>
-      <View style={styles.pendingHead}>
-        <Text style={styles.pendingLabel}>메모</Text>
+    <View style={bare ? styles.memoBare : styles.memo}>
+      <View style={styles.cardHead}>
+        <Text style={styles.cardLabel}>메모</Text>
         {onSave && memo && !editing && (
           <Pressable
             onPress={() => {
@@ -75,8 +85,8 @@ function MemoSection({ memo, onSave }: { memo?: string; onSave?: (memo: string) 
             accessibilityLabel="자료 메모"
           />
           <View style={styles.memoActions}>
-            <Pressable onPress={() => setEditing(false)} accessibilityRole="button" hitSlop={8}>
-              <Text style={styles.memoCancel}>취소</Text>
+            <Pressable onPress={() => setEditing(false)} disabled={saving} accessibilityRole="button" hitSlop={8}>
+              <Text style={[styles.memoCancel, saving && styles.memoDisabled]}>취소</Text>
             </Pressable>
             <Pressable onPress={save} disabled={saving} accessibilityRole="button" hitSlop={8}>
               <Text style={styles.addLink}>저장</Text>
@@ -185,6 +195,7 @@ export default function MaterialDetail() {
   }
 
   const editable = detail?.source === 'server';
+  const saveMemo = (memo: string) => store.saveMaterialMemo(id, memo).then(() => setReload((n) => n + 1));
   const review = detail && detail.source !== 'unavailable' && detail.snapshot.organization
     ? reviewSummaries(detail.snapshot.organization)
     : [];
@@ -240,17 +251,11 @@ export default function MaterialDetail() {
               </View>
             )}
             {detail.processing === 'processing' && <Text style={styles.notice}>저장됨 · 정리 중</Text>}
-            {detail.processing === 'waiting_budget' && (
-              <View style={styles.waiting} accessibilityLiveRegion="polite">
-                <Text style={styles.waitingTitle}>정리를 잠시 기다리고 있어요</Text>
-                <Text style={styles.waitingBody}>
-                  원본은 보관함에 저장됐어요. 정리할 수 있게 되면 순서대로 이어서 정리해요. 따로 할 일은 없어요.
-                </Text>
-              </View>
-            )}
+
             {detail.image && (
               <Image source={detail.image} style={styles.image} resizeMode="contain" accessibilityLabel="저장한 사진" />
             )}
+            {detail.processing === 'waiting_budget' && <WaitingBudgetBand />}
             {detail.snapshot.organization && (
               <OrganizationView
                 organization={detail.snapshot.organization}
@@ -266,13 +271,14 @@ export default function MaterialDetail() {
             {editable && !detail.snapshot.organization && (
               // 정리 전(정리 중·정리 대기)에도 메모(아래)와 분류를 직접 더할 수 있다.
               <View style={styles.pending}>
-                <View style={styles.pendingHead}>
-                  <Text style={styles.pendingLabel}>알아낸 내용</Text>
+                <View style={styles.cardHead}>
+                  <Text style={styles.cardLabel}>알아낸 내용</Text>
                   <Text style={styles.pendingBadge}>
                     {detail.processing === 'waiting_budget' ? '정리 대기' : detail.processing === 'problem' ? '정리 문제' : '정리 중'}
                   </Text>
                 </View>
                 <Text style={styles.pendingBody}>아직 정리 전이에요. 직접 메모나 분류를 더할 수 있어요.</Text>
+                <MemoSection memo={detail.snapshot.memo} onSave={saveMemo} bare />
                 <Pressable
                   onPress={() => router.push({ pathname: '/edit/[id]', params: { id } })}
                   accessibilityRole="button"
@@ -282,11 +288,8 @@ export default function MaterialDetail() {
                 </Pressable>
               </View>
             )}
-            {(editable || detail.snapshot.memo) && (
-              <MemoSection
-                memo={detail.snapshot.memo}
-                onSave={editable ? (memo) => store.saveMaterialMemo(id, memo).then(() => setReload((n) => n + 1)) : undefined}
-              />
+            {(detail.snapshot.organization || !editable) && (editable || detail.snapshot.memo) && (
+              <MemoSection memo={detail.snapshot.memo} onSave={editable ? saveMemo : undefined} />
             )}
             {detail.snapshot.kind !== 'image' && <Text style={styles.title}>{detail.snapshot.title}</Text>}
             {detail.snapshot.kind === 'text' && (
@@ -322,12 +325,9 @@ export default function MaterialDetail() {
 const card = { backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 6 };
 
 const styles = StyleSheet.create({
-  waiting: { backgroundColor: colors.border, borderRadius: 12, padding: 14, gap: 4 },
-  waitingTitle: { fontSize: 15, fontWeight: '700', color: colors.text },
-  waitingBody: { fontSize: 13, color: colors.text, lineHeight: 19 },
   pending: card,
-  pendingHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  pendingLabel: { fontSize: 13, color: colors.muted },
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  cardLabel: { fontSize: 13, color: colors.muted },
   pendingBadge: {
     fontSize: 12,
     fontWeight: '600',
@@ -342,6 +342,8 @@ const styles = StyleSheet.create({
   pendingBody: { fontSize: 13, color: colors.text },
   addLink: { fontSize: 14, fontWeight: '600', color: colors.primary },
   memo: card,
+  memoBare: { gap: 6, borderTopColor: colors.border, borderTopWidth: 1, paddingTop: 8 },
+  memoDisabled: { color: colors.muted },
   memoText: { fontSize: 15, color: colors.text, lineHeight: 22 },
   memoInput: {
     borderColor: colors.border,

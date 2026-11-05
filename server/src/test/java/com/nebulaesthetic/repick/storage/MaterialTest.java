@@ -132,6 +132,27 @@ class MaterialTest extends S1Test {
         assertThat(get("/api/materials/" + id, owner).getBody()).containsEntry("text", "내 메모");
     }
 
+    ResponseEntity<Map> saveMemo(String token, UUID id, String memo) {
+        return http.put().uri("/api/materials/{id}/memo", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(Map.of("memo", memo)).retrieve().toEntity(Map.class);
+    }
+
+    @Test
+    void aMaterialMemoIsLimitedClearedWhenBlankAndOnlyForTheOwner() {
+        var owner = login();
+        var id = UUID.randomUUID();
+        upload(owner, id, "2026-11-03T01:00:00Z", "메모 시험");
+
+        assertThat(saveMemo(owner, id, "선물 후보").getBody()).containsEntry("memo", "선물 후보");
+        assertThat(saveMemo(owner, id, "가".repeat(2001)).getBody()).containsEntry("error", "material_invalid");
+        assertThat(saveMemo(owner, id, "  ").getBody()).containsEntry("memo", null);
+        assertThat(saveMemo(login(), id, "x").getStatusCode().value()).isEqualTo(404);
+        // 저장할 때 붙인 메모(링크)도 같은 길이 상한이다.
+        var link = uploadForm(owner, UUID.randomUUID(), Map.of("kind", "link", "inputPath", "link_input",
+                "savedAt", "2026-11-03T01:00:00Z", "url", "https://example.com", "memo", "가".repeat(2001)));
+        assertThat(link.getBody()).containsEntry("error", "material_invalid");
+    }
+
     @Test
     void listIsMostRecentlySavedFirstAndScopedToAccount() {
         var token = login();

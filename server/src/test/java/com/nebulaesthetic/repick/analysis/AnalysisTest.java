@@ -297,24 +297,6 @@ class AnalysisTest extends S1Test {
     }
 
     @Test
-    void aMaterialMemoIsLimitedClearedWhenBlankAndOnlyForTheOwner() {
-        var id = uploadText("메모 시험");
-        runAllPendingJobs();
-
-        assertThat(putJson("/api/materials/" + id + "/memo", Map.of("memo", "가".repeat(2001)), token)
-                .getBody()).containsEntry("error", "material_invalid");
-        assertThat(putJson("/api/materials/" + id + "/memo", Map.of("memo", "  "), token).getBody())
-                .containsEntry("memo", null);
-        var email = "other-" + UUID.randomUUID() + "@example.com";
-        post("/api/auth/email/code", Map.of("email", email));
-        var other = (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-2"))
-                .getBody().get("token");
-        assertThat(putJson("/api/materials/" + id + "/memo", Map.of("memo", "x"), other).getStatusCode().value())
-                .isEqualTo(404);
-    }
-
-    @Test
     void thePeriodicCheckResumesWaitingJobsInTheOrderTheyWereSaved() {
         claude.thenFail(ClaudeGateway.ErrorClass.BUDGET_EXHAUSTED);
         var first = uploadText("첫 번째");

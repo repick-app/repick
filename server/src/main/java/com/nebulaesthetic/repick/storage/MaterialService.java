@@ -192,6 +192,8 @@ public class MaterialService {
         if (Boolean.TRUE.equals(in.locationEnabled()) && (in.captureLat() == null || in.captureLng() == null)) {
             throw invalid;
         }
+        // 저장할 때 붙인 메모도 메모 수정과 같은 길이 상한이다.
+        if (in.memo() != null && in.memo().strip().length() > MAX_MEMO) throw invalid;
         return switch (in.kind()) {
             case "text" -> {
                 if (in.text() == null || in.text().isBlank()) throw invalid;
