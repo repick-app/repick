@@ -1,5 +1,7 @@
 package com.nebulaesthetic.repick.storage;
 
+import com.nebulaesthetic.repick.auth.CurrentAccount;
+
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -17,11 +19,11 @@ public interface MaterialDeletionHook {
     record Impact(String kind, UUID id, String name, List<String> fields) {
     }
 
-    default List<Impact> impacts(UUID accountId, Set<UUID> materialIds) {
+    default List<Impact> impacts(CurrentAccount account, Set<UUID> materialIds) {
         return List.of();
     }
 
     /** 자료 삭제 트랜잭션 안에서, 자료 행을 지우기 직전에 부른다. 예외를 던지면 아무것도 지우지 않는다. */
-    default void beforeDelete(UUID accountId, Set<UUID> materialIds) {
+    default void beforeDelete(CurrentAccount account, Set<UUID> materialIds) {
     }
 }

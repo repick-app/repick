@@ -275,7 +275,8 @@ public abstract class S1Test {
         public volatile boolean fail;
 
         @Override
-        public void beforeDelete(java.util.UUID accountId, java.util.Set<java.util.UUID> materialIds) {
+        public void beforeDelete(com.nebulaesthetic.repick.auth.CurrentAccount account,
+                                 java.util.Set<java.util.UUID> materialIds) {
             if (fail) throw new IllegalStateException("scripted deletion failure");
         }
     }

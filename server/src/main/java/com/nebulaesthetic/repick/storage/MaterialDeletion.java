@@ -58,7 +58,7 @@ public class MaterialDeletion {
     public Preview preview(CurrentAccount account, Collection<UUID> ids) {
         var found = owned(account, ids);
         var impacts = new ArrayList<MaterialDeletionHook.Impact>();
-        if (!found.isEmpty()) hooks.orderedStream().forEach(h -> impacts.addAll(h.impacts(account.id(), found)));
+        if (!found.isEmpty()) hooks.orderedStream().forEach(h -> impacts.addAll(h.impacts(account, found)));
         return new Preview(found.size(), impacts);
     }
 
@@ -69,11 +69,14 @@ public class MaterialDeletion {
             var now = Timestamp.from(clock.instant());
             // 정리 결과 적용(작업 → 자료 순으로 잠금)과 같은 순서로 작업을 먼저 취소한다. 실행 중이던 작업은 임대를 잃어
             // 결과를 적용하지 못한다. 그 뒤 새로 등록된 작업은 자료가 없어 실행될 때 스스로 취소된다.
+            // 겹치는 여러 건 삭제끼리 교착하지 않게 작업도 ID 순서로 잠근다.
             db.sql("""
                             update jobs set status = 'cancelled', finished_at = :now, lease_owner = null,
                                             lease_expires_at = null
-                            where account_id = :account and material_id in (:ids)
-                              and status in ('queued', 'retry_wait', 'running', 'waiting_budget')
+                            where id in (select id from jobs
+                                         where account_id = :account and material_id in (:ids)
+                                           and status in ('queued', 'retry_wait', 'running', 'waiting_budget')
+                                         order by id for update)
                             """)
                     .param("now", now).param("account", account.id()).param("ids", request).update();
             var rows = db.sql("""
@@ -83,7 +86,7 @@ public class MaterialDeletion {
                     .param("account", account.id()).param("ids", request).query(Keys.class).list();
             if (rows.isEmpty()) return rows;
             var found = Set.copyOf(rows.stream().map(Keys::id).toList());
-            hooks.orderedStream().forEach(h -> h.beforeDelete(account.id(), found));
+            hooks.orderedStream().forEach(h -> h.beforeDelete(account, found));
             db.sql("delete from materials where id in (:ids)").param("ids", found).update();
             db.sql("""
                             insert into activity_events (account_id, event_type, subject_id, payload, occurred_at)
