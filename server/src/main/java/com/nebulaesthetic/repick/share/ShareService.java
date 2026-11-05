@@ -108,8 +108,8 @@ public class ShareService {
     public Options options(CurrentAccount account, UUID targetId) {
         var target = targets.detail(account, targetId);
         var checking = checking(account, targetId);
-        var list = target.materials().stream().map(m -> new Option(m, !checking.contains(m.id()),
-                alsoShows(materials.get(account, m.id()).organization(), targetId))).toList();
+        var list = target.materials().stream()
+                .map(m -> new Option(m, !checking.contains(m.id()), alsoShows(account, m.id(), targetId))).toList();
         return new Options(target.name(), target.memo(), list);
     }
 
@@ -117,7 +117,7 @@ public class ShareService {
         var content = content(account, targetId, selection);
         var warnings = new ArrayList<Warning>();
         for (var e : content.entries()) {
-            var others = alsoShows(materials.get(account, e.materialId()).organization(), targetId);
+            var others = alsoShows(account, e.materialId(), targetId);
             if (!others.isEmpty()) warnings.add(new Warning(e.materialId(), others));
         }
         return new Preview(content, fingerprint(content), warnings);
@@ -168,7 +168,10 @@ public class ShareService {
     }
 
     /**
-     * 대상의 활성 공유를 끝낸다(대상 삭제 등). 끝낸 페이지 수를 돌려준다. 대상을 지우는 트랜잭션 안에서 부르면 함께 커밋된다.
+     * 대상의 활성 공유를 끝낸다(대상 삭제 등). 끝낸 페이지 수를 돌려준다.
+     * 대상 삭제는 같은 트랜잭션에서 이것을 먼저 불러야 한다: 활성 페이지가 남은 채 대상을 지우면 target_id가 null이 되어
+     * share_pages의 check(활성이면 대상 있음)에 걸려 삭제가 실패한다.
+     * shortcut: 대상 삭제가 아직 없어 호출하는 곳이 없다. #58(대상 삭제)이 병합되면 거기서 TARGET_DELETED로 부른다.
      */
     public int endForTarget(UUID accountId, UUID targetId, EndReason reason) {
         return db.sql("""
@@ -293,7 +296,8 @@ public class ShareService {
     }
 
     /** 원본 안에서 이 대상 말고 보이는 대상 이름(이름이 없으면 ‘다른 대상’) */
-    private static List<String> alsoShows(AnalysisReader.Organization org, UUID targetId) {
+    private List<String> alsoShows(CurrentAccount account, UUID materialId, UUID targetId) {
+        var org = materials.get(account, materialId).organization();
         if (org == null) return List.of();
         return org.items().stream()
                 .filter(i -> i.link() == null || !targetId.equals(i.link().targetId()))

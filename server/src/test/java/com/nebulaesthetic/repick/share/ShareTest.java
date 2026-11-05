@@ -148,6 +148,28 @@ class ShareTest extends S1Test {
         return http.get().uri(path).retrieve().toEntity(byte[].class);
     }
 
+    /** 미리본 공개 내용의 보이는 값(글·링크·출처·AI 설명·근거·근거 종류)이 모두 받는 사람 HTML에 있다. */
+    static void assertShowsEverything(String html, Map<String, Object> content) {
+        var shown = new ArrayList<String>();
+        shown.add((String) content.get("targetName"));
+        shown.add((String) content.get("memo"));
+        shown.addAll((List<String>) content.get("kinds"));
+        for (var e : (List<Map<String, Object>>) content.get("entries")) {
+            shown.addAll(java.util.Arrays.asList((String) e.get("text"), (String) e.get("url"), (String) e.get("linkTitle")));
+            var lines = new ArrayList<Map<String, Object>>();
+            if (e.get("source") != null) lines.add((Map<String, Object>) e.get("source"));
+            if (e.get("ai") != null) lines.addAll((List<Map<String, Object>>) e.get("ai"));
+            for (var l : lines) {
+                shown.addAll(List.of((String) l.get("label"), (String) l.get("value"),
+                        ShareWebController.BASIS.get((String) l.get("basis"))));
+                for (var ev : (List<Map<String, Object>>) l.get("evidence")) shown.add((String) ev.get("url"));
+            }
+        }
+        shown.stream().filter(java.util.Objects::nonNull)
+                .forEach(v -> assertThat(html).as("shows %s", v).contains(v.replace("&", "&amp;").replace("<", "&lt;")
+                        .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")));
+    }
+
     @Test
     void theRecipientSeesExactlyThePreviewedContentWithoutAnAccount() {
         var text = saveText("나이키 매장에서 본 조던 1 메모", "나이키 에어 조던 1");
@@ -180,6 +202,7 @@ class ShareTest extends S1Test {
         assertThat(page.getHeaders().getFirst("Referrer-Policy")).isEqualTo("no-referrer");
         assertThat(page.getBody()).contains("나이키 에어 조던 1", "나이키 매장에서 본 조던 1 메모",
                 "다음 달 세일 때 다시 보기", "흰·빨강 배색 요약", "시카고", "AI 추정");
+        assertShowsEverything(page.getBody(), content);
         // 공유자 계정 정보는 없다.
         assertThat(page.getBody()).doesNotContain(email);
     }
@@ -302,7 +325,9 @@ class ShareTest extends S1Test {
         var link = upload(mentions("나이키 에어 조던 1"), Map.of("kind", "link", "inputPath", "link_input",
                 "url", "http://127.0.0.1:9/shoes"));
         var target = targetNamed("나이키 에어 조던 1");
-        var html = open((String) share(target, selection(List.of(link), false, false)).get("url")).getBody();
+        var page = share(target, selection(List.of(link), true, false));
+        var html = open((String) page.get("url")).getBody();
+        assertShowsEverything(html, (Map<String, Object>) page.get("content"));
 
         assertThat(html).contains("href=\"http://127.0.0.1:9/shoes\"", "원문 사이트가 지금 열리지 않아요");
     }

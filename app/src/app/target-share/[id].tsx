@@ -447,12 +447,21 @@ function Done({ page, manage }: { page: SharePage; manage: () => void }) {
   );
 }
 
+/** 근거 링크(출처·AI 설명 줄 뒤) */
+function Evidence({ links }: { links: NonNullable<ShareEntry['source']>['evidence'] }) {
+  return links.map((ev) => (
+    <Text key={ev.url} style={styles.link} onPress={() => void Linking.openURL(ev.url)}>
+      {' '}근거: {ev.title ?? ev.url}
+    </Text>
+  ));
+}
+
 /** 받는 사람 페이지와 같은 내용·문구(server templates/share/page.html) */
 function PageView({ content, day: when }: { content: ShareContent; day: string }) {
   const kinds = content.kinds.length > 0 ? `${content.kinds.join(' · ')} · ` : '';
   return (
     <View style={styles.page}>
-      <Text style={styles.caption}>repick으로 공유된 페이지</Text>
+      <Text style={styles.caption}>repick으로 공유된 페이지 · 계정 없이 볼 수 있어요</Text>
       <Text style={styles.heading}>{content.targetName ?? '이름 없는 대상'}</Text>
       <Text style={styles.caption}>
         {kinds}공유한 자료 {content.entries.length} · {when} 기준
@@ -485,6 +494,7 @@ function EntryView({ entry: e }: { entry: ShareEntry }) {
       {e.source != null && (
         <Text style={styles.caption}>
           출처 · {e.source.value} · {BASIS[e.source.basis]}
+          <Evidence links={e.source.evidence} />
         </Text>
       )}
       {e.source == null && e.url == null && (
@@ -497,11 +507,7 @@ function EntryView({ entry: e }: { entry: ShareEntry }) {
             <Text key={i} style={styles.body}>
               <Text style={styles.mutedInline}>{l.label} </Text>
               {l.value} <Text style={styles.mutedInline}>{BASIS[l.basis]}</Text>
-              {l.evidence.map((ev) => (
-                <Text key={ev.url} style={styles.action} onPress={() => void Linking.openURL(ev.url)}>
-                  {' '}근거: {ev.title ?? ev.url}
-                </Text>
-              ))}
+              <Evidence links={l.evidence} />
             </Text>
           ))}
         </View>
@@ -526,6 +532,7 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '500', color: colors.muted },
   caption: { fontSize: 12, lineHeight: 17, color: colors.textSecondary },
   action: { fontSize: 15, fontWeight: '500', color: colors.primary },
+  link: { color: colors.primary },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
