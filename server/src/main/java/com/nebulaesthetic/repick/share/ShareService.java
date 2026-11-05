@@ -178,7 +178,8 @@ public class ShareService implements MaterialDeletionHook {
         var target = targets.detail(account, targetId);
         var checking = checking(account, targetId);
         var excluded = excluded(account.id(), targetId);
-        var list = target.materials().stream()
+        var supplements = supplements(account);
+        var list = target.materials().stream().filter(m -> !supplements.contains(m.id()))
                 .map(m -> new Option(m, !checking.contains(m.id()) && !excluded.contains(m.id()),
                         excluded.contains(m.id()), alsoShows(account, m.id(), targetId))).toList();
         return new Options(target.name(), target.memo(), list);
@@ -396,14 +397,16 @@ public class ShareService implements MaterialDeletionHook {
 
     private static final Set<String> BROWSER_IMAGES = Set.of("image/jpeg", "image/png", "image/webp", "image/gif");
 
-    /** 고른 자료로 공개 내용을 만든다. 연결되지 않았거나, 확인이 필요하거나, 이 공유에서 제외한 자료는 고를 수 없다. */
+    /** 고른 자료로 공개 내용을 만든다. 연결되지 않았거나, 확인이 필요하거나, 이 공유에서 제외한 자료·보완 사진은 고를 수 없다. */
     private Content content(CurrentAccount account, UUID targetId, Selection selection, Set<UUID> excluded) {
         var target = targets.detail(account, targetId);
         var ids = selection.materialIds() == null ? List.<UUID>of() : selection.materialIds();
         var linked = target.materials().stream().map(MaterialService.Summary::id).toList();
         var checking = checking(account, targetId);
+        var supplements = supplements(account);
         if (ids.isEmpty() || new HashSet<>(ids).size() != ids.size() || !linked.containsAll(ids)
-                || ids.stream().anyMatch(id -> checking.contains(id) || excluded.contains(id))) {
+                || ids.stream().anyMatch(id -> checking.contains(id) || excluded.contains(id)
+                || supplements.contains(id))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "share_invalid");
         }
         // 고른 순서와 상관없이 대상 상세의 자료 순서(최근 저장순)로 둔다. 같은 선택이면 같은 지문이 나온다.
@@ -445,8 +448,9 @@ public class ShareService implements MaterialDeletionHook {
         var checking = checking(account, targetId);
         var c = row.content();
         var changes = new ArrayList<Change>();
+        var supplements = supplements(account);
         for (var m : target.materials()) {
-            if (row.excluded().contains(m.id()) || checking.contains(m.id())) continue;
+            if (row.excluded().contains(m.id()) || checking.contains(m.id()) || supplements.contains(m.id())) continue;
             var shared = c.entries().stream().filter(e -> e.materialId().equals(m.id())).findFirst();
             if (shared.isEmpty()) changes.add(new Change("added", m.id()));
             else if (row.held().contains(m.id())) changes.add(new Change("released", m.id()));
@@ -579,6 +583,14 @@ public class ShareService implements MaterialDeletionHook {
                 .filter(i -> i.link() == null || !targetId.equals(i.link().targetId()))
                 .map(i -> i.name() != null && i.name().value() != null ? i.name().value() : "다른 대상")
                 .distinct().toList();
+    }
+
+    /** 보완 사진(#59): 다른 자료의 항목을 알아보려고 찍은 사진이라 공유에 넣지 않는다(고를 수 없고 바뀐 내용도 아니다). */
+    private Set<UUID> supplements(CurrentAccount account) {
+        return new HashSet<>(db.sql("""
+                        select id from materials where account_id = :account and supplement_for_item_id is not null
+                        """)
+                .param("account", account.id()).query(UUID.class).list());
     }
 
     /** 이 대상과의 연결을 확인해야 하는 자료 */

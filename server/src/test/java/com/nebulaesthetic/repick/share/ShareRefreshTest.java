@@ -368,4 +368,97 @@ class ShareRefreshTest extends LinkFixture {
         assertThat((List<Map<String, Object>>) page(target).get("changes")).extracting(c -> c.get("kind"))
                 .doesNotContain("target");
     }
+
+    // --- #59(단서 보완·보완 사진)과 함께 ---
+
+    static byte[] png() {
+        try {
+            return ShareTest.png();
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    UUID uploadSupplementPhoto(Object itemId) {
+        var id = UUID.randomUUID();
+        var form = new org.springframework.util.LinkedMultiValueMap<String, Object>();
+        form.add("kind", "image");
+        form.add("inputPath", "camera");
+        form.add("savedAt", "2026-11-05T01:00:00Z");
+        form.add("supplementForItemId", itemId);
+        form.add("file", new org.springframework.core.io.ByteArrayResource(png()) {
+            @Override
+            public String getFilename() {
+                return "photo.png";
+            }
+        });
+        assertThat(http.put().uri("/api/materials/{id}", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.MULTIPART_FORM_DATA).body(form).retrieve().toBodilessEntity()
+                .getStatusCode().value()).isEqualTo(200);
+        return id;
+    }
+
+    @Test
+    void anEnrichedClueThatContradictsTheLinkHoldsTheSharedMaterial() {
+        var json = mention("카페 봄날", "애월점", "식별");
+        var first = save(json);
+        var target = targetOf(first);
+        claude.thenJudge(Map.of(target, "같음"), "다름", List.of("지점명"));
+        var second = save(json);
+        var url = share(target, selection(List.of(first, second), false, false));
+
+        // 단서 보완(#59)이 지금 연결과 다른 근거를 냈다: 같은 확인 필요 경로로 공개 보류된다.
+        send("POST", "/api/materials/" + second + "/items/" + item(second).get("id") + "/clues",
+                Map.of("text", "성수점이었어요"));
+        claude.thenRespond(json);
+        claude.thenJudge(Map.of(target, "다름"), "다름", List.of());
+        runAllPendingJobs();
+
+        assertThat(link(second)).containsEntry("needsConfirmation", true);
+        assertThat(open(url).getBody()).doesNotContain(text(second)).contains(text(first));
+        assertThat((List<Map<String, Object>>) page(target).get("held")).extracting(e -> e.get("materialId"))
+                .containsExactly(second.toString());
+    }
+
+    @Test
+    void aSupplementPhotoIsNeverOfferedOrIncludedInAShare() {
+        var json = mention("카페 봄날", "애월점", "식별");
+        var original = save(json);
+        var target = targetOf(original);
+        var url = share(target, selection(List.of(original), false, false));
+
+        // 보완 사진은 별도 자료로 정리되며 같은 대상에 연결될 수 있다.
+        var photo = uploadSupplementPhoto(item(original).get("id"));
+        claude.thenRespond(json);
+        claude.thenJudge(Map.of(target, "같음"), "다름", List.of("지점명"));
+        claude.thenRespond(json);
+        runAllPendingJobs();
+        assertThat((List<Map<String, Object>>) get("/api/targets/" + target, token).getBody().get("materials"))
+                .extracting(m -> m.get("id")).contains(photo.toString());
+
+        // 고를 수 없고, 바뀐 내용·갱신·새 공유에도 들어가지 않는다.
+        var options = (List<Map<String, Object>>) send("GET", "/api/targets/" + target + "/share/options", null)
+                .getBody().get("materials");
+        assertThat(options).extracting(o -> ((Map<String, Object>) o.get("material")).get("id"))
+                .doesNotContain(photo.toString());
+        assertThat((List<Map<String, Object>>) page(target).get("changes")).extracting(c -> c.get("materialId"))
+                .doesNotContain(photo.toString());
+        assertThat(send("POST", "/api/targets/" + target + "/share/preview",
+                selection(List.of(original, photo), false, false)).getStatusCode().value()).isEqualTo(400);
+        assertThat(open(url).getBody()).doesNotContain("/files/");
+    }
+
+    @Test
+    void deletingASharedMaterialWithASupplementPhotoShowsBothImpacts() {
+        var json = mention("카페 봄날", "애월점", "식별");
+        var original = save(json);
+        var target = targetOf(original);
+        share(target, selection(List.of(original), false, false));
+        uploadSupplementPhoto(item(original).get("id"));
+        runAllPendingJobs();
+
+        var preview = send("POST", "/api/materials/delete-preview", Map.of("ids", List.of(original))).getBody();
+        assertThat((List<Map<String, Object>>) preview.get("impacts")).extracting(i -> i.get("kind"))
+                .contains("supplement_photo", "share_end");
+    }
 }

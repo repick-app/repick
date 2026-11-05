@@ -863,7 +863,9 @@ paths:
           format: uuid
     get:
       operationId: getShareOptions
-      summary: 공유할 자료 고르기 — 대상에 연결된 자료와 고를 수 있는지, 원본에 함께 보이는 다른 대상
+      summary: >
+        공유할 자료 고르기 — 대상에 연결된 자료와 고를 수 있는지, 원본에 함께 보이는 다른 대상.
+        보완 사진(다른 자료의 항목을 알아보려고 찍은 사진)은 목록에 없고 공유에 넣을 수 없다.
       responses:
         '200':
           description: 고를 자료
