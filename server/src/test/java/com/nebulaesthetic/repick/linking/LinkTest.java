@@ -123,10 +123,10 @@ class LinkTest extends S1Test {
                 .findFirst().map(m -> (List<Map<String, Object>>) m.get("tasks")).orElse(List.of());
     }
 
-    /** 이름이 비슷한 대상 둘을 만든다(서로 다른 판). */
+    /** 이름·구분 단위가 같은 대상 둘을 만든다(두 번째는 기본 판단 ‘다름’으로 새 대상이 된다). */
     List<String> twoTargets() {
         save(mention("나이키 에어 조던 1", "하이 OG", "식별"));
-        save(mention("나이키 에어 조던 1", "로우", "식별"));
+        save(mention("나이키 에어 조던 1", "하이 OG", "식별"));
         return targets().stream().map(t -> (String) t.get("id")).toList();
     }
 
@@ -136,7 +136,7 @@ class LinkTest extends S1Test {
         assertThat(ids).hasSize(2);
 
         claude.thenJudge(Map.of(ids.get(0), "같음", ids.get(1), "같음"), "다름", List.of("모델명"));
-        var twoSame = save(mention("나이키 에어 조던 1", "", "식별"));
+        var twoSame = save(mention("나이키 에어 조던 1", "하이 OG", "식별"));
         claude.thenJudge(Map.of(ids.get(0), "보류"), "다름", List.of());
         var held = save(mention("나이키 에어 조던 1", "", "후보"));
 
@@ -167,11 +167,11 @@ class LinkTest extends S1Test {
         save(mention("카페 봄날", "애월점", "식별"));
         var target = (String) targets().get(0).get("id");
 
-        // 새 항목에 지점이 없으면 모델이 같다고 해도 구분 단서가 일치한 것이 아니다.
+        // 새 항목에 지점이 없으면 모델이 같다고 해도 구분 단서가 빠진 것이다(보류).
         claude.thenJudge(Map.of(target, "같음"), "다름", List.of("상호명"));
         var noUnit = save(mention("카페 봄날", "", "식별"));
 
-        assertThat(link(noUnit)).containsEntry("state", "candidates");
+        assertThat(link(noUnit)).containsEntry("state", "held").containsEntry("candidateCount", 1);
         assertThat(targets()).singleElement().satisfies(t -> assertThat(t).containsEntry("materialCount", 1));
     }
 

@@ -28,8 +28,8 @@ import java.util.UUID;
  *
  * <p>정책: 한 후보만 같음(구분 단서 있음)·나머지 다름 → 자동 연결 / 같음 둘 이상·보류 → 후보 확인 할 일 /
  * 같음인데 구분 단서 없음 → 보류 / 모두 다름·후보 없음 → identified면 새 대상, 아니면 미확인 / not_needed → 판단 안 함.
- * 대상에 구분 단위가 있으면 새 항목의 구분 단위가 그중 하나와 같아야 같음으로 본다. 아니면(없거나 다르면) 보류다
- * (이름만 같은 다른 지점·모델을 자동으로 잇지 않는다 — 판단 결과와 구분 단서 일치가 모두 필요하다).
+ * 대상에 구분 단위가 있으면 새 항목의 구분 단위가 그중 하나와 같아야 같음으로 본다. 새 항목에 없으면 구분 단서 누락(보류),
+ * 다르면 충돌(후보 확인)이다(이름만 같은 다른 지점·모델을 자동으로 잇지 않는다 — 판단 결과와 구분 단서 일치가 모두 필요하다).
  */
 @Component
 class LinkMaterial {
@@ -214,21 +214,36 @@ class LinkMaterial {
             var judgment = Judgment.of(j.judgment());
             var clues = j.decidingClues() == null ? List.<String>of()
                     : j.decidingClues().stream().filter(c -> c != null && !c.isBlank()).toList();
-            if (judgment == Judgment.SAME && !unitMatches(unit, targetId)) judgment = Judgment.HOLD;
+            if (judgment == Judgment.SAME) {
+                switch (unitCheck(unit, targetId)) {
+                    // 새 항목에 구분 단위가 없다: 구분 단서 누락 → 보류(판단 불가)
+                    case MISSING -> clues = List.of();
+                    // 구분 단위가 다르다: 충돌 → 후보 확인
+                    case DIFFERENT -> judgment = Judgment.HOLD;
+                    case MATCH -> {
+                    }
+                }
+            }
             judged.add(new Judged(targetId, judgment, clues, j.reason() == null ? "" : j.reason()));
         }
         return judged;
     }
 
-    /** 대상에 구분 단위가 없거나, 새 항목의 구분 단위가 대상의 구분 단위 중 하나와 같으면 일치다. */
-    private boolean unitMatches(String unit, UUID targetId) {
+    enum UnitCheck { MATCH, MISSING, DIFFERENT }
+
+    /**
+     * 대상에 구분 단위가 없거나 새 항목의 구분 단위가 그중 하나와 같으면 MATCH, 대상에는 있는데 새 항목에 없으면 MISSING,
+     * 서로 다르면 DIFFERENT다.
+     */
+    private UnitCheck unitCheck(String unit, UUID targetId) {
         var units = Set.copyOf(db.sql("""
                         select v.value_norm from item_links l
                         join info_values v on v.item_id = l.item_id and v.field = 'identity_unit' and v.state = 'current'
                         where l.target_id = :target and l.status = 'linked'
                         """)
                 .param("target", targetId).query(String.class).list());
-        return units.isEmpty() || units.contains(unit);
+        if (units.isEmpty() || units.contains(unit)) return UnitCheck.MATCH;
+        return unit.isEmpty() ? UnitCheck.MISSING : UnitCheck.DIFFERENT;
     }
 
     /** 판단에 보여 줄 대상의 연결 항목(최근 3개) */
@@ -314,7 +329,9 @@ class LinkMaterial {
     }
 
     private void write(JobQueue.Job job, Decision d, Timestamp now) {
-        // 판단하는 사이 연결·후보가 생겼으면(사용자 연결 등) 이 판단은 버린다.
+        // 판단하는 사이 연결·후보가 생겼으면(사용자 연결 등) 이 판단은 버린다. 항목 행을 잠가 확인과 쓰기 사이를 막는다.
+        db.sql("select id from items where id = :item for update").param("item", d.itemId()).query(UUID.class)
+                .optional();
         var decided = db.sql("""
                         select count(*) from item_links where item_id = :item and status in ('linked', 'candidate')
                         """)

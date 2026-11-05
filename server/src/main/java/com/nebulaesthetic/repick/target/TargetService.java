@@ -222,7 +222,8 @@ public class TargetService {
 
     /** 띄어쓰기만 다른 값은 같은 값이다(target_summary의 이름 규칙 regexp_replace(…, '\\s+', '', 'g')와 같다). */
     static String sameValue(String norm) {
-        return norm.replaceAll("\\s+", "");
+        // (?U): PostgreSQL처럼 전각 공백 같은 유니코드 공백도 뺀다.
+        return norm.replaceAll("(?U)\\s+", "");
     }
 
     public Detail saveMemo(CurrentAccount account, UUID id, String memo) {
