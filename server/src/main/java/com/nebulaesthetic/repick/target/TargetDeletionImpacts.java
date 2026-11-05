@@ -7,10 +7,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * 자료 삭제 미리보기의 대상 영향: 지울 자료에서만 나온 값이 있는 대표 정보 칸, 마지막 자료가 되는 대상.
@@ -55,10 +57,16 @@ class TargetDeletionImpacts implements MaterialDeletionHook {
             var lost = fields.stream()
                     .filter(e -> e.getValue().values().stream().anyMatch(v -> v.sources().stream()
                             .allMatch(s -> materialIds.contains(s.materialId()))))
-                    .map(Map.Entry::getKey).distinct().collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+                    .map(Map.Entry::getKey).distinct().collect(Collectors.toCollection(ArrayList::new));
             // 지울 자료에서 나온 자동 위치는 빠진다(MapDeletion).
             if (locations.contains(id)) lost.add("지도 정보");
             if (!lost.isEmpty()) impacts.add(new Impact("target_info", id, t.name(), lost));
+        }
+        // 연결은 풀렸지만 지울 자료에서 나온 위치를 쓰는 대상
+        var unlinked = new LinkedHashSet<>(locations);
+        ids.forEach(unlinked::remove);
+        for (var id : unlinked) {
+            impacts.add(new Impact("target_info", id, targets.detail(account, id).name(), List.of("지도 정보")));
         }
         return impacts;
     }

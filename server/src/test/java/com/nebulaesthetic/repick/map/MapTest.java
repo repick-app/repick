@@ -329,4 +329,22 @@ class MapTest extends S1Test {
 
         assertThat(current(target)).containsEntry("origin", "user");
     }
+
+    @Test
+    void deletingTheCurrentSourceLetsTheRemainingConflictBecomeTheLocation() {
+        save(place("오름결 카페", null), "오름결 카페 " + LINK);
+        var target = onlyTarget();
+        var other = "https://map.naver.com/p/entry/place/7654321";
+        var second = saveSame(target, place("오름결 카페", null), "다른 지도 " + other);
+        var first = UUID.fromString((String) current(target).get("sourceMaterialId"));
+
+        http.post().uri("/api/materials/delete").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(Map.of("ids", List.of(first))).retrieve().toBodilessEntity();
+
+        // 견줄 지금 위치가 없으면 충돌이 아니다: 남은 근거가 지금 위치가 되고 할 일은 사라진다.
+        assertThat(current(target)).containsEntry("url", other)
+                .containsEntry("sourceMaterialId", second.toString());
+        assertThat(conflicts(target)).isEmpty();
+        assertThat(reviewTasks(second)).isEmpty();
+    }
 }
