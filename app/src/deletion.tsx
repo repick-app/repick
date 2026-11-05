@@ -25,7 +25,7 @@ function lines(preview: DeletePreview, total: number): Line[] {
         },
       ]
     : [];
-  const lastBody = '대상과 직접 적은 메모는 ‘연결된 자료 없음’으로 남아요. 이 자료에서 나온 정보는 빠져요.';
+  const lastBody = `대상과 직접 적은 메모는 ‘연결된 자료 없음’으로 남아요. ${total === 1 ? '이' : '지우는'} 자료에서 나온 정보는 빠져요.`;
   if (total > 1) {
     return [
       ...(info.length

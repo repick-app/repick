@@ -1,17 +1,26 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDeleteMaterials } from '../../deletion';
 import { BudgetBanner, MaterialCard, OfflineBanner, QuickTerms, SearchBar, useMaterials } from '../../materials';
 import { NarrowButton } from '../../narrow';
 import { colors } from '../../ui';
+import { useHideSave } from './_layout';
 
 export default function Library() {
   const cards = useMaterials();
   // null = 선택 모드가 아님(Figma C5)
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const deletion = useDeleteMaterials(() => setSelected(null));
+  const hideSave = useHideSave();
+  const selecting = selected !== null;
+  useEffect(() => {
+    hideSave(selecting);
+    return () => hideSave(false);
+  }, [hideSave, selecting]);
+  // 다른 탭으로 가면 선택 모드를 끝낸다(‘+ 저장’도 돌아온다).
+  useFocusEffect(useCallback(() => () => setSelected(null), []));
   const toggle = (id: string) =>
     setSelected((s) => {
       const next = new Set(s);
