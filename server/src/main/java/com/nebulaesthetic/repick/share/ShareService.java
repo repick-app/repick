@@ -7,6 +7,8 @@ import com.nebulaesthetic.repick.analysis.AnalysisReader;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import com.nebulaesthetic.repick.storage.MaterialService;
 import com.nebulaesthetic.repick.target.TargetService;
+import org.springframework.context.event.EventListener;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -54,7 +56,7 @@ public class ShareService {
         this.materials = materials;
     }
 
-    public enum EndReason {
+    enum EndReason {
         USER_ENDED, TARGET_DELETED;
 
         String code() {
@@ -142,6 +144,9 @@ public class ShareService {
                     .param("token", token).param("content", json).param("now", Timestamp.from(now)).update();
         } catch (DuplicateKeyException e) {
             throw new ApiException(HttpStatus.CONFLICT, "share_active");
+        } catch (DataIntegrityViolationException e) {
+            // 내용을 읽은 뒤 대상이 지워졌다(대상 외래키).
+            throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
         }
         return new Page(url(baseUrl, token), now, content);
     }
@@ -168,12 +173,17 @@ public class ShareService {
     }
 
     /**
-     * 대상의 활성 공유를 끝낸다(대상 삭제 등). 끝낸 페이지 수를 돌려준다.
-     * 대상 삭제는 같은 트랜잭션에서 이것을 먼저 불러야 한다: 활성 페이지가 남은 채 대상을 지우면 target_id가 null이 되어
-     * share_pages의 check(활성이면 대상 있음)에 걸려 삭제가 실패한다.
-     * shortcut: 대상 삭제가 아직 없어 호출하는 곳이 없다. #58(대상 삭제)이 병합되면 거기서 TARGET_DELETED로 부른다.
+     * 대상 삭제: 대상 행을 지우기 전에 같은 트랜잭션에서 활성 공유를 끝낸다. 활성 페이지가 남은 채 대상을 지우면 target_id가
+     * null이 되어 share_pages의 check(활성이면 대상 있음)에 걸려 삭제가 실패한다.
+     * 잠금 순서는 대상 삭제를 따른다(항목 → 대상 → 공유 페이지). 링크 만들기는 대상 외래키 잠금에서 삭제를 기다린다.
      */
-    public int endForTarget(UUID accountId, UUID targetId, EndReason reason) {
+    @EventListener
+    void onTargetDeleting(TargetService.Deleting event) {
+        endForTarget(event.accountId(), event.targetId(), EndReason.TARGET_DELETED);
+    }
+
+    /** 대상의 활성 공유를 끝낸다. 끝낸 페이지 수를 돌려준다. */
+    int endForTarget(UUID accountId, UUID targetId, EndReason reason) {
         return db.sql("""
                         update share_pages set status = 'ended', end_reason = :reason, ended_at = :now
                         where account_id = :account and target_id = :target and status = 'active'

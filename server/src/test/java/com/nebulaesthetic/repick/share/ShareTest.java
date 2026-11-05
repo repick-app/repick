@@ -34,9 +34,6 @@ class ShareTest extends S1Test {
     @Autowired
     JdbcClient db;
 
-    @Autowired
-    ShareService shares;
-
     String token;
     String email;
 
@@ -390,18 +387,23 @@ class ShareTest extends S1Test {
     }
 
     @Test
-    void endingForATargetEndsItsActivePage() {
+    void deletingATargetEndsItsShareInTheSameStep() {
         var text = saveText("조던 메모", "나이키 에어 조던 1");
         var target = targetNamed("나이키 에어 조던 1");
-        var page = share(target, selection(List.of(text), false, false));
-        var account = db.sql("select account_id from targets where id = :id")
-                .param("id", UUID.fromString(target)).query(UUID.class).single();
+        var selection = selection(List.of(text), false, false);
+        // 예전에 끝낸 공유와 지금 활성인 공유가 함께 있어도 대상을 지울 수 있다.
+        var earlier = (String) share(target, selection).get("url");
+        send("DELETE", "/api/targets/" + target + "/share", null, token);
+        var page = (String) share(target, selection).get("url");
 
-        // shortcut: 대상 삭제 HTTP 경로가 아직 없어 서비스를 직접 부른다. #58 병합 뒤 대상 삭제 API로 옮긴다.
-        shares.endForTarget(account, UUID.fromString(target), ShareService.EndReason.TARGET_DELETED);
+        assertThat(send("DELETE", "/api/targets/" + target, null, token).getStatusCode().value()).isEqualTo(204);
 
-        assertThat(open((String) page.get("url")).getStatusCode().value()).isEqualTo(410);
-        assertThat(db.sql("select end_reason from share_pages where target_id = :t")
-                .param("t", UUID.fromString(target)).query(String.class).single()).isEqualTo("target_deleted");
+        var ended = open(page);
+        assertThat(ended.getStatusCode().value()).isEqualTo(410);
+        assertThat(ended.getBody()).contains("공유가 종료되었습니다").doesNotContain("조던 메모");
+        assertThat(open(earlier).getStatusCode().value()).isEqualTo(410);
+        assertThat(db.sql("select end_reason from share_pages where token = :t")
+                .param("t", page.substring(page.lastIndexOf('/') + 1)).query(String.class).single())
+                .isEqualTo("target_deleted");
     }
 }
