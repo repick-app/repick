@@ -116,7 +116,7 @@ class ShareTest extends S1Test {
     }
 
     static Map<String, Object> selection(List<UUID> ids, boolean ai, boolean memo) {
-        return new HashMap<>(Map.of("materialIds", ids, "includeAi", ai, "includeMemo", memo));
+        return new HashMap<>(Map.of("materialIds", ids, "includeAi", ai, "includeMemo", memo, "includeMap", false));
     }
 
     Map<String, Object> preview(String target, Map<String, Object> selection) {
@@ -147,12 +147,17 @@ class ShareTest extends S1Test {
         return http.get().uri(path).retrieve().toEntity(byte[].class);
     }
 
-    /** 미리본 공개 내용의 보이는 값(글·링크·출처·AI 설명·근거·근거 종류)이 모두 받는 사람 HTML에 있다. */
+    /** 미리본 공개 내용의 보이는 값(글·링크·출처·AI 설명·근거·근거 종류·지도 정보)이 모두 받는 사람 HTML에 있다. */
     static void assertShowsEverything(String html, Map<String, Object> content) {
         var shown = new ArrayList<String>();
         shown.add((String) content.get("targetName"));
         shown.add((String) content.get("memo"));
         shown.addAll((List<String>) content.get("kinds"));
+        var map = (Map<String, Object>) content.get("map");
+        if (map != null) {
+            shown.addAll(Arrays.asList((String) map.get("placeName"), (String) map.get("address"), (String) map.get("url"),
+                    (String) map.get("regionText")));
+        }
         for (var e : (List<Map<String, Object>>) content.get("entries")) {
             shown.addAll(Arrays.asList((String) e.get("text"), (String) e.get("url"), (String) e.get("linkTitle")));
             var lines = new ArrayList<Map<String, Object>>();

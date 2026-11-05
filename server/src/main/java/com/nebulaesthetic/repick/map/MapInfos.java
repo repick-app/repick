@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -47,11 +48,20 @@ public class MapInfos {
     private final JdbcClient db;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    MapInfos(JdbcClient db, TransactionTemplate tx, Clock clock) {
+    MapInfos(JdbcClient db, TransactionTemplate tx, Clock clock, ApplicationEventPublisher events) {
         this.db = db;
         this.tx = tx;
         this.clock = clock;
+        this.events = events;
+    }
+
+    /**
+     * 지도 정보 오류 확정: 사용자가 지금 위치를 다른 값으로 고쳤거나 위치 정보 충돌에서 새 위치로 바꿨다(mapId는 잘못된 것으로 본 지금 위치).
+     * 바꾸는 곳이 트랜잭션 안에서 내고, 공유가 같은 트랜잭션에서 그 지도 정보를 숨긴다.
+     */
+    public record WrongConfirmed(UUID accountId, UUID targetId, UUID mapId) {
     }
 
     /** evidence: 자동 값의 근거(map_url 원본 지도 링크 / address 원본 주소 / name 이름·지역만), 사용자 값은 null */
@@ -310,9 +320,14 @@ public class MapInfos {
             if (!conflicts.isEmpty()) {
                 db.sql("update map_infos set state = 'superseded' where id in (:ids)").param("ids", conflicts).update();
             }
+            var current = db.sql(EXISTING + "where target_id = :target and state = 'current'")
+                    .param("target", targetId).query(Existing.class).optional();
             db.sql("update map_infos set state = 'superseded' where target_id = :target and state = 'current'")
                     .param("target", targetId).update();
             insert(account.id(), targetId, null, null, c, "current", Timestamp.from(clock.instant()));
+            // 같은 값을 다시 저장한 것은 고친 것이 아니다.
+            current.filter(r -> !sameValue(r.candidate(), c))
+                    .ifPresent(r -> events.publishEvent(new WrongConfirmed(account.id(), targetId, r.id())));
         });
         return read(account, targetId);
     }
@@ -347,6 +362,9 @@ public class MapInfos {
                     .param("id", mapId).param("target", targetId).query(UUID.class).optional();
             if (conflict.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "map_not_found");
             if (decision.equals("apply")) {
+                db.sql("select id from map_infos where target_id = :target and state = 'current'")
+                        .param("target", targetId).query(UUID.class).optional()
+                        .ifPresent(id -> events.publishEvent(new WrongConfirmed(account.id(), targetId, id)));
                 db.sql("update map_infos set state = 'superseded' where target_id = :target and state = 'current'")
                         .param("target", targetId).update();
             }

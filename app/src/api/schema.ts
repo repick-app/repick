@@ -1184,6 +1184,8 @@ export interface components {
             includeAi: boolean;
             /** @description 대상 직접 메모를 넣는다(기본 꺼짐) */
             includeMemo: boolean;
+            /** @description 대상의 지금 위치(장소명·주소·지도 링크/위치)를 넣는다(기본 꺼짐) */
+            includeMap: boolean;
             /** @description 링크 만들기에서만 쓴다. 미리보기가 돌려준 지문 */
             fingerprint?: string;
         };
@@ -1214,7 +1216,7 @@ export interface components {
             source?: components["schemas"]["ShareLine"] | null;
             ai?: components["schemas"]["ShareLine"][] | null;
         };
-        /** @description 공개 내용 버전. 받는 사람 페이지는 이것만 그린다. nameValues·kindValues는 버전을 만들 때 대상 이름·종류 값과 그 근거 자료다(아직 확인 중이거나 제외한 자료만 근거인 값은 넣지 않는다). 공유 관리에서는 제외·보류한 자료만 근거인 이름·종류를 뺀 targetName·kinds와 남은 값만 준다. #64 전에 만든 버전에는 없다(null). */
+        /** @description 공개 내용 버전. 받는 사람 페이지는 이것만 그린다. nameValues·kindValues는 버전을 만들 때 대상 이름·종류 값과 그 근거 자료다(아직 확인 중이거나 제외한 자료만 근거인 값은 넣지 않는다). 공유 관리에서는 제외·보류한 자료만 근거인 이름·종류를 뺀 targetName·kinds와 남은 값만 준다. #64 전에 만든 버전에는 없다(null). map은 지도 정보를 넣었을 때의 지금 위치다. 받는 사람에게는 오류가 확정돼 숨긴 지도 정보와 숨긴 자료에서 나온 자동 위치를 빼고 준다(null). */
         ShareContent: {
             targetName?: string | null;
             kinds: string[];
@@ -1224,6 +1226,22 @@ export interface components {
             entries: components["schemas"]["ShareEntry"][];
             nameValues?: components["schemas"]["ShareEvidenced"][] | null;
             kindValues?: components["schemas"]["ShareEvidenced"][] | null;
+            includeMap: boolean;
+            map?: components["schemas"]["ShareMap"] | null;
+        };
+        /** @description 공개하는 지도 정보(대상의 지금 위치, map_infos 행 하나). kind가 근거 구분이다: map_link 확인된 지도 링크 / coordinate 좌표(위치 표시만) / search_clue 정확한 지점 모름(검색). sourceMaterialId는 자동 값의 근거 자료(사용자 값은 null). */
+        ShareMap: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "map_link" | "coordinate" | "search_clue";
+            url?: string | null;
+            lat?: number | null;
+            lng?: number | null;
+            placeName?: string | null;
+            address?: string | null;
+            regionText?: string | null;
+            sourceMaterialId?: string | null;
         };
         /** @description 대표 정보 값과 그 근거 자료. 공유한 사람이 직접 쓴 값이면 from이 비어 있다(자료를 숨겨도 남는다). */
         ShareEvidenced: {
@@ -1252,9 +1270,11 @@ export interface components {
         ShareOptions: {
             targetName?: string | null;
             memo?: string | null;
+            /** @description 지도 정보를 켜면 공개될 지금 위치(없으면 null — 켤 수 없다) */
+            map?: components["schemas"]["ShareMap"] | null;
             materials: components["schemas"]["ShareOption"][];
         };
-        /** @description 공유자에게 보이는 활성 페이지. content는 받는 사람에게 지금 보이는 내용이다(영구 제외·공개 보류한 자료의 항목과 그 자료에서만 나온 대상 이름·종류를 뺐다). held는 공개 보류한 항목이다. */
+        /** @description 공유자에게 보이는 활성 페이지. content는 받는 사람에게 지금 보이는 내용이다(영구 제외·공개 보류한 자료의 항목과 그 자료에서만 나온 대상 이름·종류·지도 정보와 숨긴 지도 정보를 뺐다). held는 공개 보류한 항목이다. mapHidden은 넣은 지도 정보를 오류 확정(지도 정보 수정·위치 정보 충돌의 새 위치 적용)으로 바로 숨겼다는 뜻이다. */
         SharePage: {
             /** @description 받는 사람이 로그인 없이 여는 링크 */
             url: string;
@@ -1270,11 +1290,12 @@ export interface components {
             held: components["schemas"]["ShareEntry"][];
             /** @description 공유한 뒤 바뀐 것(갱신해야 반영된다) */
             changes: components["schemas"]["ShareChange"][];
+            mapHidden: boolean;
         };
-        /** @description added = 연결됐지만 공유에 없는 자료, released = 보류했지만 연결 확인이 끝난 자료, updated = 공유한 자료의 내용이 바뀜, memo = 넣은 대상 메모가 바뀜, target = 대상 이름·종류가 바뀜. materialId는 자료 단위 변경에만 있다. */
+        /** @description added = 연결됐지만 공유에 없는 자료, released = 보류했지만 연결 확인이 끝난 자료, updated = 공유한 자료의 내용이 바뀜, memo = 넣은 대상 메모가 바뀜, target = 대상 이름·종류가 바뀜, map = 넣은 지도 정보가 바뀌거나 고쳐짐. materialId는 자료 단위 변경에만 있다. */
         ShareChange: {
             /** @enum {string} */
-            kind: "added" | "released" | "updated" | "memo" | "target";
+            kind: "added" | "released" | "updated" | "memo" | "target" | "map";
             materialId?: string | null;
         };
         ShareStatus: {

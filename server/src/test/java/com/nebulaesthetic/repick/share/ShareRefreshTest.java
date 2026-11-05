@@ -26,7 +26,7 @@ class ShareRefreshTest extends LinkFixture {
     }
 
     static Map<String, Object> selection(List<UUID> ids, boolean ai, boolean memo) {
-        return new HashMap<>(Map.of("materialIds", ids, "includeAi", ai, "includeMemo", memo));
+        return new HashMap<>(Map.of("materialIds", ids, "includeAi", ai, "includeMemo", memo, "includeMap", false));
     }
 
     String fingerprint(String target, Map<String, Object> selection) {
