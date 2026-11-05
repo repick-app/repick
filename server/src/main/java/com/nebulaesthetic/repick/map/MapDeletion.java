@@ -24,6 +24,16 @@ class MapDeletion implements MaterialDeletionHook {
 
     @Override
     public void beforeDelete(CurrentAccount account, Set<UUID> materialIds) {
+        // 지도 정보를 바꾸는 다른 경로(정리·직접 추가·충돌 결정)와 같이 대상 행을 먼저 잠근다.
+        var targets = db.sql("""
+                        select id from targets where id in (select target_id from map_infos
+                                                            where account_id = :account and origin = 'auto'
+                                                              and state in ('current', 'conflict')
+                                                              and source_material_id in (:ids))
+                        order by id for update
+                        """)
+                .param("account", account.id()).param("ids", materialIds).query(UUID.class).list();
+        if (targets.isEmpty()) return;
         db.sql("""
                         update map_infos set state = 'superseded'
                         where account_id = :account and origin = 'auto' and state in ('current', 'conflict')
@@ -34,11 +44,11 @@ class MapDeletion implements MaterialDeletionHook {
         db.sql("""
                         update map_infos m set state = 'current'
                         where m.id in (select distinct on (c.target_id) c.id from map_infos c
-                                       where c.account_id = :account and c.state = 'conflict'
+                                       where c.target_id in (:targets) and c.state = 'conflict'
                                          and not exists (select 1 from map_infos k where k.target_id = c.target_id
                                                          and k.state = 'current')
                                        order by c.target_id, c.created_at, c.id)
                         """)
-                .param("account", account.id()).update();
+                .param("targets", targets).update();
     }
 }
