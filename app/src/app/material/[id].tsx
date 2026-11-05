@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { Detail } from '../../core/store';
 import { WaitingBudgetBand } from '../../materials';
-import { OrganizationView, reviewSummaries } from '../../organization';
+import { LinkFailedBanner, OrganizationView, reviewSummaries } from '../../organization';
 import { colors } from '../../ui';
 
 async function saveToPhotos(id: string) {
@@ -142,6 +142,19 @@ export default function MaterialDetail() {
     }, []),
   );
 
+  // 이 자료 항목의 연결 결정이 반영 중·반영 실패로 바뀌거나 끝나면(새 연결) 다시 읽는다. 다른 변경(전송 진행 등)은 건너뛴다.
+  useEffect(() => {
+    const items = detail && detail.source !== 'unavailable' ? (detail.snapshot.organization?.items ?? []) : [];
+    const keyOf = () => items.map((i) => store.linkState(i.id)?.state ?? '').join();
+    let last = keyOf();
+    return store.subscribe(() => {
+      const key = keyOf();
+      if (key === last) return;
+      last = key;
+      setReload((n) => n + 1);
+    });
+  }, [detail]);
+
   useEffect(() => {
     let current = true;
     store.detail(id).then(
@@ -195,6 +208,8 @@ export default function MaterialDetail() {
   }
 
   const editable = detail?.source === 'server';
+  const openLink = (item: string, target?: string) =>
+    router.push({ pathname: '/link/[item]', params: { item, ...(target ? { target } : {}) } });
   const saveMemo = (memo: string) => store.saveMaterialMemo(id, memo).then(() => setReload((n) => n + 1));
   const review = detail && detail.source !== 'unavailable' && detail.snapshot.organization
     ? reviewSummaries(detail.snapshot.organization)
@@ -231,13 +246,34 @@ export default function MaterialDetail() {
             {review.length > 0 && (
               <View style={styles.review} accessibilityLiveRegion="polite">
                 <Text style={styles.reviewTitle}>ⓘ 확인할 내용 {review.length}</Text>
-                {review.map((r) => (
-                  <Text key={r.key} style={styles.reviewLine}>
-                    · {r.text}
-                  </Text>
-                ))}
+                {review.map((r) =>
+                  r.linkItemId && editable ? (
+                    <Pressable key={r.key} onPress={() => openLink(r.linkItemId!)} accessibilityRole="button">
+                      <Text style={styles.reviewLine}>· {r.text} ›</Text>
+                    </Pressable>
+                  ) : (
+                    <Text key={r.key} style={styles.reviewLine}>
+                      · {r.text}
+                    </Text>
+                  ),
+                )}
               </View>
             )}
+            {editable &&
+              detail.snapshot.organization?.items
+                .filter((i) => store.linkState(i.id)?.state === 'failed')
+                .map((i) => (
+                  <LinkFailedBanner
+                    key={`link-failed:${i.id}`}
+                    name={i.name?.value || '이 대상'}
+                    // 다시 보냈는데 한 번 더 확인이 필요하면 차이를 보여 주는 연결 비교로 간다.
+                    onRetry={() => {
+                      const target = store.linkState(i.id)?.decision.targetId ?? undefined;
+                      void store.retryLink(i.id).then((r) => r === 'conflict' && openLink(i.id, target), () => {});
+                    }}
+                    onCancel={() => store.cancelLink(i.id)}
+                  />
+                ))}
             {detail.problem && (
               <View style={styles.problem} accessibilityLiveRegion="polite">
                 <Text style={styles.problemText}>
@@ -265,6 +301,8 @@ export default function MaterialDetail() {
                     : undefined
                 }
                 onDecide={editable ? decide : undefined}
+                onLink={editable ? openLink : undefined}
+                linkWork={editable ? store.linkState : undefined}
               />
             )}
             {editable && !detail.snapshot.organization && (

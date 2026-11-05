@@ -6,7 +6,10 @@ import com.nebulaesthetic.repick.storage.MaterialService;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,10 +33,14 @@ public class TargetService {
 
     private final JdbcClient db;
     private final MaterialService materials;
+    private final TransactionTemplate tx;
+    private final Clock clock;
 
-    TargetService(JdbcClient db, MaterialService materials) {
+    TargetService(JdbcClient db, MaterialService materials, TransactionTemplate tx, Clock clock) {
         this.db = db;
         this.materials = materials;
+        this.tx = tx;
+        this.clock = clock;
     }
 
     /** badge: 카드 배지 하나(확인 필요 > 연결 자료 없음). match: 검색했을 때 어디서 맞았는지 */
@@ -233,5 +240,59 @@ public class TargetService {
                 .param("memo", value).param("account", account.id()).param("id", id).update();
         if (updated == 0) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
         return detail(account, id);
+    }
+
+    /**
+     * 대상 삭제. 연결을 대상 삭제(target_deleted, 그때 항목의 입력 지문)로 끝내 같은 근거로 다시 붙이지 않고, 대상 행을 지운다.
+     * 자료·항목·정리 정보는 그대로 남는다. 삭제는 activity_events(target_delete)에 남긴다.
+     * 데이터 모델 초안은 그 대상의 모든 연결 행을 target_deleted로 바꾸지만, target_deleted는 그 항목을 같은 근거로 어느 대상에도
+     * 다시 붙이지 않는 기록이라 실제로 연결돼 있던 행만 바꾼다. 후보·거절·해제 기록은 가리키던 대상이 없어져 함께 지운다.
+     */
+    public void delete(CurrentAccount account, UUID id) {
+        tx.executeWithoutResult(status -> {
+            // 연결 단계·연결 결정과 같은 순서(항목 → 대상)로 잠근다. 연결 행을 넣을 때 외래키가 대상 행을 잠그기 때문이다.
+            var before = items(account, id);
+            if (!before.isEmpty()) {
+                db.sql("select id from items where id in (:ids) order by id for update").param("ids", before)
+                        .query(UUID.class).list();
+            }
+            var found = db.sql("select id from targets where account_id = :account and id = :id for update")
+                    .param("account", account.id()).param("id", id).query(UUID.class).optional();
+            if (found.isEmpty()) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
+            // 대상을 잠근 뒤 다시 읽는다(그 사이 생긴 연결도 함께 정리한다). 이제 이 대상을 가리키는 연결 행을 넣으려는 쪽은
+            // 외래키 잠금에서 기다리므로, 여기서 새로 보인 항목은 이미 커밋을 마쳐 항목 잠금이 없다(잠그지 않고 정리해도 된다).
+            var affected = items(account, id);
+            var now = Timestamp.from(clock.instant());
+            var unlinked = db.sql("""
+                            update item_links l set status = 'target_deleted', needs_confirmation = false,
+                                                    ended_at = :now, input_fingerprint = i.input_fingerprint
+                            from items i where i.id = l.item_id and l.target_id = :id and l.status = 'linked'
+                            """)
+                    .param("now", now).param("id", id).update();
+            db.sql("delete from item_links where target_id = :id and status <> 'target_deleted'").param("id", id)
+                    .update();
+            db.sql("delete from targets where id = :id").param("id", id).update();
+            if (!affected.isEmpty()) {
+                // 연결·후보가 모두 빠진 항목은 미확인으로 보인다(구분 단서 누락 보류는 그대로).
+                db.sql("""
+                                update items i set link_outcome = coalesce(i.link_outcome, 'no_match'),
+                                                   deferred_fingerprint = null
+                                where i.id in (:ids) and not exists (select 1 from item_links l where l.item_id = i.id
+                                                                     and l.status in ('linked', 'candidate'))
+                                """)
+                        .param("ids", affected).update();
+            }
+            db.sql("""
+                            insert into activity_events (account_id, event_type, subject_id, payload, occurred_at)
+                            values (:account, 'target_delete', :subject, jsonb_build_object('unlinked', :unlinked), :now)
+                            """)
+                    .param("account", account.id()).param("subject", id.toString()).param("unlinked", unlinked)
+                    .param("now", now).update();
+        });
+    }
+
+    private List<UUID> items(CurrentAccount account, UUID targetId) {
+        return db.sql("select distinct item_id from item_links where account_id = :account and target_id = :id")
+                .param("account", account.id()).param("id", targetId).query(UUID.class).list();
     }
 }

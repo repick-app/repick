@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Organization, Proposal } from './core/store';
+import type { LinkWork, Organization, Proposal } from './core/store';
 import { colors } from './ui';
 
 type Value = NonNullable<Organization['descriptiveTitle']>;
@@ -35,17 +35,25 @@ const FIELD: Record<Proposal['field'], string> = {
 export const fieldLabel = (p: Proposal) =>
   p.field === 'classification' ? (AXIS[p.key] ?? p.key) : p.field === 'attribute' ? p.key : FIELD[p.field];
 
-/** 확인할 내용 한 줄: ‘가방 연결 확인 · 후보 2개’ / ‘오름결 카페 지역 변경 제안’ / ‘자료 제목 변경 제안’ */
-export function reviewSummaries(org: Organization): { key: string; text: string }[] {
+/**
+ * 확인할 내용 한 줄: ‘가방 연결 확인 · 후보 2개’ / ‘오름결 카페 지역 변경 제안’ / ‘자료 제목 변경 제안’.
+ * 연결 할 일은 linkItemId가 있어 그 항목의 연결 비교로 갈 수 있다.
+ */
+export function reviewSummaries(org: Organization): { key: string; text: string; linkItemId?: string }[] {
   const links = org.items
-    .filter((i) => i.link?.state === 'candidates' || i.link?.state === 'held')
-    .map((i) => ({
-      key: `link:${i.id}`,
-      text:
-        i.link?.state === 'candidates'
-          ? `${i.name?.value || '이름 없는 대상'} 연결 확인 · 후보 ${i.link.candidateCount}개`
-          : `${i.name?.value || '이름 없는 대상'} 연결 보류 · 구분 단서 부족`,
-    }));
+    .filter((i) => i.link?.state === 'candidates' || i.link?.state === 'held' || i.link?.needsConfirmation)
+    .map((i) => {
+      const name = i.name?.value || '이름 없는 대상';
+      return {
+        key: `link:${i.id}`,
+        linkItemId: i.id,
+        text: i.link?.needsConfirmation
+          ? `${name} 연결 확인 필요 · 지금 연결과 다른 근거`
+          : i.link?.state === 'candidates'
+            ? `${name} 연결 확인 · 후보 ${i.link.candidateCount}개`
+            : `${name} 연결 보류 · 구분 단서 부족`,
+      };
+    });
   return [...links, ...proposalSummaries(org).map((p) => ({ key: `value:${p.itemId ?? 'material'}`, text: p.text }))];
 }
 
@@ -188,22 +196,48 @@ function Proposals({
   );
 }
 
-/** 항목의 연결: 대상과 같은 대상의 자료 수·짧은 이유(확률 숫자 없음), 또는 확인·보류·미확인 상태 */
-function LinkLine({ link }: { link?: Item['link'] }) {
+/**
+ * 항목의 연결: 대상과 같은 대상의 자료 수·짧은 이유(확률 숫자 없음), 또는 확인·보류·미확인 상태.
+ * onLink가 있으면 연결 비교(후보 확인·다른 대상에 연결·해제)로 간다.
+ */
+function LinkLine({ link, onLink, work }: { link?: Item['link']; onLink?: () => void; work?: LinkWork['state'] }) {
+  // 반영 중·반영 실패면 기존 연결은 그대로 보이고 그 아래에 상태만 붙는다(그동안 다른 연결 동작은 숨긴다).
+  if (work) {
+    return (
+      <View style={styles.linkRow}>
+        <LinkLine link={link} />
+        <Text style={work === 'applying' ? styles.applying : styles.applyFailed}>
+          {work === 'applying' ? '반영 중' : '반영 실패'}
+        </Text>
+      </View>
+    );
+  }
   if (!link) return null;
   if (link.state === 'linked' && link.targetId) {
     const targetId = link.targetId;
     return (
-      <Pressable
-        onPress={() => router.push({ pathname: '/target/[id]', params: { id: targetId } })}
-        accessibilityRole="link"
-        style={styles.linkRow}
-      >
-        <Text style={styles.linkText}>
-          {link.targetName ? `${link.targetName} · ` : ''}같은 대상의 자료 {link.materialCount ?? 1}개 보기 ›
-        </Text>
-        {link.reason ? <Text style={styles.basis}>{link.reason}</Text> : null}
-      </Pressable>
+      <View style={styles.linkRow}>
+        <Pressable
+          onPress={() => router.push({ pathname: '/target/[id]', params: { id: targetId } })}
+          accessibilityRole="link"
+          style={styles.linkRow}
+        >
+          <Text style={styles.linkText}>
+            {link.targetName ? `${link.targetName} · ` : ''}같은 대상의 자료 {link.materialCount ?? 1}개 보기 ›
+          </Text>
+          {link.reason ? <Text style={styles.basis}>{link.reason}</Text> : null}
+        </Pressable>
+        {link.needsConfirmation && (
+          <Pressable onPress={onLink} disabled={!onLink} accessibilityRole="button">
+            <Text style={styles.confirm}>연결 확인 필요 · 지금 연결과 다른 근거가 나왔어요</Text>
+          </Pressable>
+        )}
+        {onLink && !link.needsConfirmation && (
+          <Pressable onPress={onLink} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.editLink}>다른 대상에 연결</Text>
+          </Pressable>
+        )}
+      </View>
     );
   }
   const text =
@@ -212,7 +246,18 @@ function LinkLine({ link }: { link?: Item['link'] }) {
       : link.state === 'held'
         ? '연결 보류 · 구분 단서가 부족해요'
         : '아직 연결하지 않았어요';
-  return <Text style={link.state === 'no_match' ? styles.basis : styles.confirm}>{text}</Text>;
+  return (
+    <View style={styles.linkRow}>
+      <Pressable onPress={onLink} disabled={!onLink || link.state === 'no_match'} accessibilityRole="button">
+        <Text style={link.state === 'no_match' ? styles.basis : styles.confirm}>{text}</Text>
+      </Pressable>
+      {onLink && link.state === 'no_match' && (
+        <Pressable onPress={onLink} accessibilityRole="button" hitSlop={8}>
+          <Text style={styles.editLink}>대상에 연결</Text>
+        </Pressable>
+      )}
+    </View>
+  );
 }
 
 function EditLink({ label, onPress }: { label: string; onPress: () => void }) {
@@ -223,18 +268,41 @@ function EditLink({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
+/** 연결 반영 실패(J): 선택은 남아 있고 기존 정보는 그대로다. 다시 시도하거나 선택을 버린다. */
+export function LinkFailedBanner({ name, onRetry, onCancel }: { name: string; onRetry: () => void; onCancel: () => void }) {
+  return (
+    <View style={styles.failedBox} accessibilityLiveRegion="polite">
+      <Text style={styles.failedTitle}>ⓘ {name} 연결을 반영하지 못했어요</Text>
+      <Text style={styles.failedBody}>선택은 남아 있고, 기존 정보는 바뀌지 않았어요.</Text>
+      <View style={styles.failedActions}>
+        <Pressable style={styles.failedRetry} onPress={onRetry} accessibilityRole="button">
+          <Text style={styles.failedRetryText}>다시 시도</Text>
+        </Pressable>
+        <Pressable style={styles.failedCancel} onPress={onCancel} accessibilityRole="button">
+          <Text style={styles.failedCancelText}>선택 취소</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 /**
  * 자료 상세의 정리 내용. 설명형 제목은 확인된 이름처럼 보이지 않게 설명 문장으로 보여 준다.
- * onEdit·onDecide가 없으면(최근 본 사본) 읽기 전용이다.
+ * onEdit·onDecide·onLink가 없으면(최근 본 사본) 읽기 전용이다.
  */
 export function OrganizationView({
   organization,
   onEdit,
   onDecide,
+  onLink,
+  linkWork,
   pending,
 }: {
   organization: Organization;
   onEdit?: (itemId: string | null) => void;
+  onLink?: (itemId: string) => void;
+  /** 항목별 반영 중·반영 실패인 연결 결정. 기존 연결 옆에 그 상태를 붙인다. */
+  linkWork?: (itemId: string) => LinkWork | undefined;
   onDecide?: Decide;
   pending?: { itemId: string | null; failed: boolean } | null;
 }) {
@@ -280,7 +348,7 @@ export function OrganizationView({
             </Text>
             <Text style={styles.status}>{STATUS[item.status]}</Text>
           </View>
-          <LinkLine link={item.link} />
+          <LinkLine link={item.link} onLink={onLink && (() => onLink(item.id))} work={linkWork?.(item.id)?.state} />
           {item.name && (
             <Text style={styles.basis}>
               이름 {BASIS[item.name.basis]}
@@ -361,6 +429,16 @@ const styles = StyleSheet.create({
   },
   chipMine: { borderColor: colors.primary, borderWidth: 1 },
   linkRow: { gap: 2 },
+  failedBox: { backgroundColor: '#FDE7E7', borderRadius: 12, padding: 14, gap: 6 },
+  failedTitle: { fontSize: 15, fontWeight: '600', color: colors.danger },
+  failedBody: { fontSize: 12, color: colors.danger },
+  failedActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  failedRetry: { flex: 1, height: 44, borderRadius: 10, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  failedRetryText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  failedCancel: { flex: 1, height: 44, borderRadius: 10, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  failedCancelText: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  applying: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
+  applyFailed: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.danger, backgroundColor: '#FDE7E7', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
   linkText: { fontSize: 13, fontWeight: '600', color: colors.primary },
   confirm: {
     alignSelf: 'flex-start',

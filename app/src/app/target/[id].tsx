@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { TargetDetail } from '../../core/store';
@@ -60,6 +60,30 @@ export default function Target() {
     };
   }, [id]);
 
+  function remove(t: TargetDetail) {
+    const name = t.name ? `‘${t.name}’` : '이 대상';
+    Alert.alert(
+      `대상 ${name}를 삭제할까요?`,
+      [
+        '되돌릴 수 없어요.',
+        `연결된 자료 ${t.materials.length}개는 보관함에 그대로 남아요. 이 대상과의 연결만 풀리고, 같은 근거로 다시 자동 연결하지 않아요.`,
+        '직접 적은 메모가 지워져요. 자료 속 원본과 정리 내용은 지우지 않아요.',
+      ].join('\n\n'),
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '대상 삭제',
+          style: 'destructive',
+          onPress: () =>
+            void store.deleteTarget(id).then(
+              () => router.back(),
+              () => Alert.alert('대상을 삭제하지 못했어요', '대상과 연결은 그대로예요. 연결을 확인하고 다시 시도해 주세요.'),
+            ),
+        },
+      ],
+    );
+  }
+
   async function saveMemo() {
     setSaveFailed(false);
     try {
@@ -79,10 +103,27 @@ export default function Target() {
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Pressable onPress={() => router.back()} accessibilityRole="button" style={styles.back} hitSlop={8}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-          <Text style={styles.backText}>대상</Text>
-        </Pressable>
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" style={styles.back} hitSlop={8}>
+            <Ionicons name="chevron-back" size={22} color={colors.text} />
+            <Text style={styles.backText}>대상</Text>
+          </Pressable>
+          {target && target !== 'unavailable' && (
+            <Pressable
+              onPress={() =>
+                Alert.alert('', undefined, [
+                  { text: '대상 삭제', style: 'destructive', onPress: () => remove(target) },
+                  { text: '취소', style: 'cancel' },
+                ])
+              }
+              accessibilityRole="button"
+              accessibilityLabel="더 보기"
+              hitSlop={8}
+            >
+              <Text style={styles.more}>•••</Text>
+            </Pressable>
+          )}
+        </View>
         {target === null ? (
           <Text style={styles.muted}>불러오는 중…</Text>
         ) : target === 'unavailable' ? (
@@ -92,6 +133,14 @@ export default function Target() {
             <Text style={styles.title}>{target.name ?? '이름 없는 대상'}</Text>
             {target.kinds.values.length > 0 && (
               <Text style={styles.subtitle}>{target.kinds.values.map((k) => k.value).join(' · ')}</Text>
+            )}
+            {target.materials.length === 0 && (
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyTitle}>연결된 자료가 없어요</Text>
+                <Text style={styles.source}>
+                  연결을 모두 정리했지만 직접 남긴 정보는 보관하고 있어요. 자료에서만 나온 정보는 되살리지 않아요.
+                </Text>
+              </View>
             )}
             <View style={styles.card}>
               <Text style={styles.cardLabel}>대표 정보</Text>
@@ -147,11 +196,9 @@ export default function Target() {
             <Text style={styles.section}>
               연결된 자료 <Text style={styles.sectionCount}>{target.materials.length}</Text>
             </Text>
-            {target.materials.length === 0 ? (
-              <Text style={styles.source}>연결된 자료가 없어요. 직접 남긴 정보만 보관해요.</Text>
-            ) : (
-              target.materials.map((m) => <MaterialCard key={m.id} card={serverCard(m)} />)
-            )}
+            {target.materials.map((m) => (
+              <MaterialCard key={m.id} card={serverCard(m)} />
+            ))}
           </>
         )}
       </ScrollView>
@@ -162,7 +209,11 @@ export default function Target() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 16, gap: 12, paddingBottom: 80 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  more: { fontSize: 18, fontWeight: '700', color: colors.text },
+  emptyCard: { backgroundColor: colors.border, borderRadius: 12, padding: 14, gap: 6 },
+  emptyTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
   backText: { fontSize: 17, fontWeight: '700', color: colors.text },
   muted: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 40 },
   title: { fontSize: 22, fontWeight: '700', color: colors.text },

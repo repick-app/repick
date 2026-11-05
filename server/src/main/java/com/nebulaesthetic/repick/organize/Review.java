@@ -25,8 +25,11 @@ class Review {
         this.materials = materials;
     }
 
-    /** itemId·itemName은 항목 범위 할 일에만 있다. count는 그 범위의 같은 종류 할 일 수다. */
-    record Task(String category, String kind, UUID itemId, String itemName, long count) {
+    /**
+     * itemId·itemName은 항목 범위 할 일에만 있다. count는 그 범위의 같은 종류 할 일 수다.
+     * deferred: 그 항목을 ‘나중에 확인’했고 그 뒤 새 근거가 없다(배지에서 빠진다).
+     */
+    record Task(String category, String kind, UUID itemId, String itemName, long count, boolean deferred) {
     }
 
     record Entry(MaterialService.Summary material, List<Task> tasks) {
@@ -35,19 +38,20 @@ class Review {
     record Result(long badge, List<Entry> materials) {
     }
 
-    private record Row(UUID materialId, String category, String kind, UUID itemId, String itemName, long count) {
+    private record Row(UUID materialId, String category, String kind, UUID itemId, String itemName, long count,
+                       boolean deferred) {
     }
 
     Result list(CurrentAccount account) {
         var rows = db.sql("""
                         select r.material_id, r.category, r.kind, r.item_id, n.value_text as item_name,
-                               count(*) as count
+                               count(*) as count, r.deferred
                         from review_items r
                         left join items i on i.id = r.item_id
                         left join info_values n on n.item_id = r.item_id and n.field = 'target_name'
                              and n.state = 'current'
                         where r.account_id = :account
-                        group by r.material_id, r.category, r.kind, r.item_id, n.value_text, i.mention_no
+                        group by r.material_id, r.category, r.kind, r.item_id, n.value_text, i.mention_no, r.deferred
                         order by r.category, i.mention_no nulls first
                         """)
                 .param("account", account.id()).query(Row.class).list();
@@ -59,7 +63,7 @@ class Review {
         var tasks = new LinkedHashMap<UUID, List<Task>>();
         for (var r : rows) {
             tasks.computeIfAbsent(r.materialId(), k -> new ArrayList<>())
-                    .add(new Task(r.category(), r.kind(), r.itemId(), r.itemName(), r.count()));
+                    .add(new Task(r.category(), r.kind(), r.itemId(), r.itemName(), r.count(), r.deferred()));
         }
         // 카드 요약은 보관함 목록과 같은 모양·순서(최근 저장순)다.
         var entries = materials.summaries(account, tasks.keySet()).stream()

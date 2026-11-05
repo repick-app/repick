@@ -142,6 +142,10 @@ export type TargetList = Omit<components['schemas']['TargetList'], 'targets' | '
 };
 export type TargetDetail = Omit<components['schemas']['TargetDetail'], 'materials'> & { materials: ServerMaterial[] };
 export type ItemLink = components['schemas']['ItemLink'];
+export type LinkComparison = components['schemas']['LinkComparison'];
+export type LinkCompared = components['schemas']['LinkCompared'];
+export type LinkDecision = components['schemas']['LinkDecision'];
+export type LinkWork = { state: 'applying' | 'failed'; decision: LinkDecision };
 export type Processing = components['schemas']['Processing'];
 export type Problem = components['schemas']['Problem'];
 
@@ -228,6 +232,8 @@ export function createStore({
 }) {
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((listener) => listener());
+  // 항목별 반영 중·반영 실패인 연결 결정. 화면을 떠나도 자료 상세에서 보이고 다시 시도할 수 있다(앱 메모리에만 둔다).
+  const linkWork = new Map<string, LinkWork>();
   const resumeListeners = new Set<(count: number) => void>();
   const original = (id: string) => `${ORIGINALS}/${id}`;
 
@@ -934,6 +940,85 @@ export function createStore({
       });
       if (!response.ok) throw new Error(`memo failed: ${response.status}`);
       notify();
+    },
+
+    /** 대상 삭제. 연결은 풀리고 자료는 남는다. 실패하면 오류를 던진다. */
+    async deleteTarget(id: string) {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response } = await api.DELETE('/api/targets/{id}', {
+        params: { path: { id } },
+        headers: authHeader(session.token),
+      });
+      if (!response.ok) throw new Error(`delete target failed: ${response.status}`);
+      notify();
+    },
+
+    /** 항목 연결 비교. target을 주면 그 대상도 견준다(picked). 못 읽으면 `unavailable`이다. */
+    async itemLink(itemId: string, target?: string): Promise<LinkComparison | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/items/{id}/link', {
+          params: { path: { id: itemId }, query: target ? { target } : {} },
+          headers: authHeader(session.token),
+        })
+        .catch(() => ({ data: undefined }));
+      return data ?? 'unavailable';
+    },
+
+    /**
+     * 연결 결정. 고른 대상과 구분 단위가 달라 한 번 더 확인해야 하면 `conflict`(아무것도 바뀌지 않음)이다.
+     * 실패하면 오류를 던진다(기존 연결은 그대로다).
+     */
+    async decideLink(itemId: string, decision: LinkDecision): Promise<'applied' | 'conflict'> {
+      const work: LinkWork = { state: 'applying', decision };
+      linkWork.set(itemId, work);
+      notify();
+      // 같은 항목에 더 늦게 보낸 결정이 있으면 그 상태를 덮지 않는다.
+      const settle = (next?: LinkWork) => {
+        if (linkWork.get(itemId) !== work) return;
+        if (next) linkWork.set(itemId, next);
+        else linkWork.delete(itemId);
+      };
+      try {
+        const session = await auth.current();
+        if (!session) throw new Error('signed out');
+        const { response, error } = await api.POST('/api/items/{id}/link', {
+          params: { path: { id: itemId } },
+          headers: authHeader(session.token),
+          body: decision,
+        });
+        if (response.status === 409 && error?.error === 'link_conflict') {
+          settle();
+          return 'conflict';
+        }
+        if (!response.ok) throw new Error(`link decision failed: ${response.status}`);
+        settle();
+        return 'applied';
+      } catch (e) {
+        settle({ state: 'failed', decision });
+        throw e;
+      } finally {
+        notify();
+      }
+    },
+
+    /** 그 항목의 반영 중·반영 실패인 연결 결정(없으면 undefined) */
+    linkState(itemId: string): LinkWork | undefined {
+      return linkWork.get(itemId);
+    },
+
+    /** 반영하지 못한 결정을 다시 보낸다. */
+    retryLink(itemId: string) {
+      const work = linkWork.get(itemId);
+      if (!work) return Promise.resolve('applied' as const);
+      return this.decideLink(itemId, work.decision);
+    },
+
+    /** 반영하지 못한 선택을 버린다(기존 연결은 그대로다). */
+    cancelLink(itemId: string) {
+      if (linkWork.delete(itemId)) notify();
     },
 
     /** 홈 ‘확인할 내용’. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */

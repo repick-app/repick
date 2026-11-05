@@ -24,14 +24,18 @@ const describe = (t: Task) => {
       return `${scope(t)} · 같은 대상인지 확인해 주세요`;
     case 'link_held':
       return `${scope(t)} · 구분 단서가 부족해 연결을 보류했어요`;
+    case 'link_needs_confirmation':
+      return `${scope(t)} · 지금 연결과 다른 근거가 나왔어요`;
     default:
       return `${scope(t)} · 변경 제안 ${t.count}`;
   }
 };
 
+const LINK_TASKS: Task['kind'][] = ['link_candidates', 'link_held', 'link_needs_confirmation'];
+
 /** 카드 칩: 연결 할 일이 있으면 ‘연결 확인 필요’, 아니면 ‘변경 확인 필요’ */
 const confirmChip = (tasks: Task[]) =>
-  tasks.some((t) => t.kind === 'link_candidates' || t.kind === 'link_held') ? '연결 확인 필요' : '변경 확인 필요';
+  tasks.some((t) => LINK_TASKS.includes(t.kind)) ? '연결 확인 필요' : '변경 확인 필요';
 
 function Section({ title, entries, category }: { title: string; entries: Entry[]; category: Task['category'] }) {
   if (entries.length === 0) return null;
@@ -55,6 +59,7 @@ function Section({ title, entries, category }: { title: string; entries: Entry[]
             .map((t, i) => (
               <Text key={`${t.kind}:${t.itemId ?? ''}:${i}`} style={styles.line}>
                 {describe(t)}
+                {t.deferred ? ' · 나중에 확인' : ''}
               </Text>
             ))}
           <Text style={category === 'problem' ? styles.problemChip : styles.confirmChip}>
