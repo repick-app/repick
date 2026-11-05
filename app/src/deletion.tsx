@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { store } from './core/expo';
 import type { DeletePreview } from './core/store';
+import { useOnline } from './materials';
 import { colors } from './ui';
 
 type Line = { title: string; body: string };
@@ -9,7 +10,7 @@ type Sheet =
   | { step: 'loading' }
   | { step: 'confirm'; preview: DeletePreview }
   | { step: 'deleting'; preview: DeletePreview }
-  | { step: 'failed' };
+  | { step: 'failed'; reason: 'sending' | 'error' };
 
 const named = (name?: string | null) => `‘${name ?? '이름 없는 대상'}’`;
 
@@ -52,12 +53,15 @@ function lines(preview: DeletePreview, total: number): Line[] {
 export function useDeleteMaterials(onDeleted: () => void) {
   const [ids, setIds] = useState<string[]>([]);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const online = useOnline();
 
   async function start(next: string[]) {
     setIds(next);
     setSheet({ step: 'loading' });
     const preview = await store.deletePreview(next).catch(() => 'unavailable' as const);
-    setSheet(preview === 'unavailable' ? { step: 'failed' } : { step: 'confirm', preview });
+    if (preview === 'unavailable' || preview === 'sending') {
+      setSheet({ step: 'failed', reason: preview === 'sending' ? 'sending' : 'error' });
+    } else setSheet({ step: 'confirm', preview });
   }
 
   async function confirm(preview: DeletePreview) {
@@ -65,7 +69,7 @@ export function useDeleteMaterials(onDeleted: () => void) {
     try {
       await store.deleteMaterials(ids);
     } catch {
-      setSheet({ step: 'failed' });
+      setSheet({ step: 'failed', reason: 'error' });
       return;
     }
     setSheet(null);
@@ -85,8 +89,11 @@ export function useDeleteMaterials(onDeleted: () => void) {
                 지금은 삭제하지 못했어요
               </Text>
               <Text style={styles.body}>
-                인터넷에 연결되어 있어야 보관함에서 지울 수 있어요. 아무것도 지우지 않았어요. 아직 보내지 못한 자료는 연결
-                없이도 지울 수 있어요.
+                {sheet.reason === 'sending'
+                  ? '보내는 중인 자료가 있어요. 아무것도 지우지 않았어요. 보내기가 끝나면 다시 시도해 주세요.'
+                  : online
+                    ? '아무것도 지우지 않았어요. 잠시 뒤에 다시 시도해 주세요.'
+                    : '인터넷에 연결되어 있어야 보관함에서 지울 수 있어요. 아무것도 지우지 않았어요. 아직 보내지 못한 자료는 연결 없이도 지울 수 있어요.'}
               </Text>
               <Pressable style={styles.primary} onPress={() => void start(ids)} accessibilityRole="button">
                 <Text style={styles.primaryText}>다시 시도</Text>

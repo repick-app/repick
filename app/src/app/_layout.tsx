@@ -58,7 +58,7 @@ function App() {
       setNotice(`보내지 못한 자료 ${count}개를 다시 보내요.`);
       timer = setTimeout(() => setNotice(null), NOTICE_MS);
     });
-    // 삭제 완료(Figma C7): 짧은 알림만, 되돌리기는 없다.
+    // 삭제 완료(Figma C7): 짧은 알림만, 되돌리기는 없다. 알림 자리는 하나라 새 알림이 이전 알림을 바꾼다.
     const unsubscribeDeleted = store.onDeleted((count) => {
       clearTimeout(timer);
       setNotice(count === 1 ? '자료를 삭제했어요' : `자료 ${count}개를 삭제했어요`);

@@ -718,11 +718,14 @@ export function createStore({
     /**
      * 자료 삭제 미리보기. 서버 자료는 서버가 영향을 계산하고, 기기에만 있는 자료는 개수만 센다.
      * 서버 자료가 있는데 서버를 못 읽으면 `unavailable`이다(서버 자료 삭제는 연결이 필요하다).
+     * 보내는 중인 자료가 있으면 `sending`이다(도착한 뒤에 지울 수 있다).
      */
-    async deletePreview(ids: string[]): Promise<DeletePreview | 'unavailable'> {
+    async deletePreview(ids: string[]): Promise<DeletePreview | 'unavailable' | 'sending'> {
       const session = await auth.current();
       if (!session) return 'unavailable';
-      const local = new Set((await unsentRows(session, ids)).map((row) => row.id));
+      const rows = await unsentRows(session, ids);
+      if (rows.some((row) => row.transfer_state === 'sending')) return 'sending';
+      const local = new Set(rows.map((row) => row.id));
       const remote = ids.filter((id) => !local.has(id));
       if (!remote.length) return { count: 0, unsent: local.size, impacts: [] };
       const { data } = await api

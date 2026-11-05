@@ -1442,6 +1442,7 @@ test('a material that is being sent cannot be deleted until it arrives', async (
   sql.db.prepare(`update materials set transfer_state = 'sending' where id = ?`).run(id);
   server.setOnline(true);
 
+  expect(await store.deletePreview([id])).toBe('sending');
   await expect(store.deleteMaterials([id])).rejects.toThrow();
   expect((await store.pending()).map((m) => m.id)).toEqual([id]);
   expect(server.deleteRequests).toEqual([]);
