@@ -171,6 +171,10 @@ class ShareRefreshTest extends LinkFixture {
 
         assertThat(decide(ids.get(0), "unlink", null).getStatusCode().value()).isEqualTo(200);
         assertThat(open(url).getBody()).doesNotContain(text(ids.get(0))).contains(text(ids.get(1)));
+        // 이미 뺀 자료를 지워도 이 공유는 바뀌지 않으니 삭제 미리보기에 공유 줄이 없다.
+        var preview = send("POST", "/api/materials/delete-preview", Map.of("ids", List.of(ids.get(0)))).getBody();
+        assertThat((List<Map<String, Object>>) preview.get("impacts")).extracting(i -> i.get("kind"))
+                .doesNotContain("share", "share_end");
 
         // 다시 이 대상에 연결해도 제외는 풀리지 않는다: 고를 수 없고, 해제 전 미리보기로도·새 미리보기로도 넣지 못한다.
         assertThat(decide(ids.get(0), "link", target).getStatusCode().value()).isEqualTo(200);

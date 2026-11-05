@@ -213,12 +213,13 @@ export default function TargetShare() {
     else router.back();
   }
 
-  const title = {
+  const titles: Partial<Record<Step['kind'], string>> = {
     select: '공유할 자료 고르기',
     preview: '미리보기',
     manage: '공유 관리',
     refresh: '갱신 미리보기',
-  }[step.kind as string] ?? '공유 페이지';
+  };
+  const title = titles[step.kind] ?? '공유 페이지';
 
   /** 미리보기 경고(원본에 다른 대상도 보임). ‘이 자료 빼기’는 고른 자료에서 빼고 다시 미리본다. */
   const warnings = (preview: SharePreview, drop: (rest: string[]) => void) =>
@@ -494,6 +495,10 @@ function Refresh(props: {
   };
   // 넣을 수 있는 새 자료: 연결됐지만 공유에 없는 자료, 확인이 끝난 보류 자료
   const pickable = page.changes.filter((c) => (c.kind === 'added' || c.kind === 'released') && option(c.materialId)?.selectable);
+  // 아직 연결 확인 중인 보류 자료는 고를 수 없어 이번 갱신에서 빠진다(확인한 뒤 새 자료로 다시 넣을 수 있다).
+  const stillHeld = page.content.entries.filter(
+    (e) => page.held.includes(e.materialId) && !pickable.some((c) => c.materialId === e.materialId),
+  );
   const lines = [
     ...pickable
       .filter((c) => selected.includes(c.materialId!))
@@ -501,6 +506,7 @@ function Refresh(props: {
     ...page.changes.filter((c) => c.kind === 'updated').map((c) => ['바뀜', `${name(c.materialId)} · 저장한 내용이 바뀌었어요`]),
     ...(page.changes.some((c) => c.kind === 'memo') ? [['바뀜', '대상 메모 수정']] : []),
     ...(page.changes.some((c) => c.kind === 'target') ? [['바뀜', '대상 이름·종류 수정']] : []),
+    ...stillHeld.map((e) => ['넣지 않음', `${entryTitle(e, options)} · 연결 확인 중이라 이번 갱신에서 빠져요`]),
   ];
   return (
     <>
@@ -537,7 +543,7 @@ function Refresh(props: {
         {lines.length === 0 && <Text style={styles.caption}>고른 변경이 없어요.</Text>}
         {lines.map(([tag, text], i) => (
           <View key={i} style={styles.row}>
-            <Text style={styles.badge}>{tag}</Text>
+            <Text style={[styles.badge, tag === '넣지 않음' && styles.neutralBadge]}>{tag}</Text>
             <Text style={[styles.body, styles.grow]}>{text}</Text>
           </View>
         ))}
@@ -830,6 +836,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     gap: 10,
   },
+  neutralBadge: { backgroundColor: colors.neutral, color: colors.textSecondary },
   info: { backgroundColor: colors.primarySoft, borderRadius: 14, padding: 14, gap: 6 },
   infoTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.primary },
   infoBody: { fontSize: 12, color: colors.primary },

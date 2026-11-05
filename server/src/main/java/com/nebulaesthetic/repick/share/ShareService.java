@@ -99,9 +99,17 @@ public class ShareService implements MaterialDeletionHook {
                         boolean linkFailed, boolean hasImage, boolean camera, Line source, List<Line> ai) {
     }
 
-    /** 공개 내용 버전: 받는 사람 페이지가 그리는 것 전부 */
+    /**
+     * 공개 내용 버전: 받는 사람 페이지가 그리는 것 전부.
+     * shortcut: 대상 이름·종류는 버전을 만들 때의 대표 정보라 제외·보류한 자료에서 나온 값이어도 남는다,
+     * 문제되면 이름·종류에도 근거 자료를 남겨 함께 숨긴다.
+     */
     public record Content(String targetName, List<String> kinds, boolean includeAi, boolean includeMemo, String memo,
                           List<Entry> entries) {
+
+        Content withEntries(List<Entry> shown) {
+            return new Content(targetName, kinds, includeAi, includeMemo, memo, shown);
+        }
     }
 
     /** 고른 원본에 이 대상 말고도 보이는 대상 */
@@ -142,7 +150,7 @@ public class ShareService implements MaterialDeletionHook {
     public Options options(CurrentAccount account, UUID targetId) {
         var target = targets.detail(account, targetId);
         var checking = checking(account, targetId);
-        var excluded = active(account.id(), targetId, false).map(Row::excluded).orElse(Set.of());
+        var excluded = excluded(account.id(), targetId);
         var list = target.materials().stream()
                 .map(m -> new Option(m, !checking.contains(m.id()) && !excluded.contains(m.id()),
                         excluded.contains(m.id()), alsoShows(account, m.id(), targetId))).toList();
@@ -151,8 +159,7 @@ public class ShareService implements MaterialDeletionHook {
 
     /** 새 공유와 갱신의 미리보기. 활성 공유가 있으면 그 공유에서 제외한 자료는 고를 수 없다. */
     public Preview preview(CurrentAccount account, UUID targetId, Selection selection) {
-        var content = content(account, targetId, selection,
-                active(account.id(), targetId, false).map(Row::excluded).orElse(Set.of()));
+        var content = content(account, targetId, selection, excluded(account.id(), targetId));
         var warnings = new ArrayList<Warning>();
         for (var e : content.entries()) {
             var others = alsoShows(account, e.materialId(), targetId);
@@ -239,7 +246,10 @@ public class ShareService implements MaterialDeletionHook {
         endForTarget(event.accountId(), event.targetId(), EndReason.TARGET_DELETED);
     }
 
-    /** 연결 해제·재연결(사용자 결정): 그 자료를 원래 대상의 공유에서 영구 제외한다. 옮겨 간 대상의 공유에는 넣지 않는다. */
+    /**
+     * 연결 해제·재연결(사용자 결정): 그 자료를 원래 대상의 공유에서 영구 제외한다. 옮겨 간 대상의 공유에는 넣지 않는다.
+     * 같은 자료의 다른 항목이 아직 이 대상에 연결돼 있어도 제외한다: 공개 항목은 자료 단위라 뺀 항목에서 나온 설명만 숨길 수 없다.
+     */
     @EventListener
     void onLinkEnded(LinkEvents.Ended event) {
         exclude(event.accountId(), event.targetId(), Set.of(event.materialId()));
@@ -264,8 +274,11 @@ public class ShareService implements MaterialDeletionHook {
     public List<Impact> impacts(CurrentAccount account, Set<UUID> materialIds) {
         var impacts = new ArrayList<Impact>();
         for (var row : containing(account.id(), null, materialIds, false)) {
-            var left = row.content().entries().stream().map(Entry::materialId)
-                    .filter(m -> !row.excluded().contains(m) && !materialIds.contains(m)).count();
+            var shared = row.content().entries().stream().map(Entry::materialId)
+                    .filter(m -> !row.excluded().contains(m)).toList();
+            // 이미 제외한 자료만 지우면 이 공유는 바뀌지 않는다.
+            if (shared.stream().noneMatch(materialIds::contains)) continue;
+            var left = shared.stream().filter(m -> !materialIds.contains(m)).count();
             impacts.add(new Impact(left == 0 ? "share_end" : "share", row.targetId(), row.content().targetName(),
                     List.of()));
         }
@@ -337,8 +350,7 @@ public class ShareService implements MaterialDeletionHook {
         var c = row.content();
         var visible = c.entries().stream()
                 .filter(e -> !row.excluded().contains(e.materialId()) && !row.held().contains(e.materialId())).toList();
-        return new Active(row.accountId(), row.version(), row.updatedAt(),
-                new Content(c.targetName(), c.kinds(), c.includeAi(), c.includeMemo(), c.memo(), visible));
+        return new Active(row.accountId(), row.version(), row.updatedAt(), c.withEntries(visible));
     }
 
     /** 공개 항목의 첨부 이미지. 지금 열리는 페이지의 현재 버전에 있는 항목만 원본 저장소에서 꺼낸다. */
@@ -412,13 +424,17 @@ public class ShareService implements MaterialDeletionHook {
         var c = row.content();
         var entries = c.entries().stream().filter(e -> !row.excluded().contains(e.materialId())).toList();
         var held = entries.stream().map(Entry::materialId).filter(row.held()::contains).toList();
-        return new Page(url(baseUrl, row.token()), row.createdAt(), row.updatedAt(),
-                new Content(c.targetName(), c.kinds(), c.includeAi(), c.includeMemo(), c.memo(), entries), held,
+        return new Page(url(baseUrl, row.token()), row.createdAt(), row.updatedAt(), c.withEntries(entries), held,
                 changes);
     }
 
     private record Row(UUID id, UUID accountId, UUID targetId, String token, String status, int version,
                        Instant createdAt, Instant updatedAt, Content content, Set<UUID> excluded, Set<UUID> held) {
+    }
+
+    /** 대상의 활성 공유에서 영구 제외한 자료(활성 공유가 없으면 없음) */
+    private Set<UUID> excluded(UUID accountId, UUID targetId) {
+        return active(accountId, targetId, false).map(Row::excluded).orElse(Set.of());
     }
 
     private Optional<Row> active(UUID accountId, UUID targetId, boolean lock) {
@@ -435,7 +451,7 @@ public class ShareService implements MaterialDeletionHook {
                 + " where (e ->> 'materialId')::uuid in (:ids))", params, lock);
     }
 
-    /** lock: 제약을 바꾸는 경로끼리 겹치지 않게 행을 잠근다(ID 순서). */
+    /** 조건만 다른 세 조회(활성 하나·자료를 담은 공유·토큰)가 같은 열과 행 변환을 쓴다. lock: 제약을 바꾸는 경로끼리 겹치지 않게 행을 잠근다(ID 순서). */
     private List<Row> rows(String where, Map<String, ?> params, boolean lock) {
         return db.sql("""
                         select s.id, s.account_id, s.target_id, s.token, s.status, s.content_version, s.created_at,
