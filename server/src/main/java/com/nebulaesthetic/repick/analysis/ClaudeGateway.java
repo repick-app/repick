@@ -12,6 +12,9 @@ public interface ClaudeGateway {
     /** 근거 수집(분석 B1): 웹 검색으로 지정한 항목의 확인 근거를 모은다. 검색은 maxSearches회까지만 한다. */
     Evidence gatherEvidence(SearchRequest request);
 
+    /** 연결 판단(LINK): 새 항목과 후보 대상들을 받아 후보별 같음·다름·보류와 deciding_clues를 JSON으로 돌려준다. */
+    Extraction judgeLinks(ExtractRequest request);
+
     record InputImage(String mediaType, byte[] bytes) {
     }
 

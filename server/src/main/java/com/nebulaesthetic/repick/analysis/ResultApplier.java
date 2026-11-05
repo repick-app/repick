@@ -22,6 +22,7 @@ import static com.nebulaesthetic.repick.analysis.OrganizeOutput.nonNull;
 
 /**
  * 분석 결과를 적용한다. 작업 행을 잠근 트랜잭션에서 상태가 아직 running이고 임대 소유자가 자신일 때만 커밋한다.
+ * 적용해도 작업은 running으로 남고, 이어지는 연결 단계가 끝낸다.
  * 항목은 단서·이름이 겹치는 기존 항목에 이어 붙여 ID를 유지한다.
  * 사용자 결정이 있는 칸(사용자 값·거절·제거가 있는 칸)은 덮지 않고, 새 결과가 다르면 칸 전체를 변경 제안(proposed)으로 남긴다.
  * 그 칸에 같은 입력 지문·근거 종류의 값이 이미 있었으면 값이 달라도 제안을 만들지 않는다(같은 근거로 다시 묻지 않음).
@@ -163,7 +164,7 @@ class ResultApplier {
                 }
             }
             values.flush();
-            finish(job, "succeeded", now);
+            // 작업은 이어지는 연결 단계(LinkMaterial)가 끝낸다.
             return Outcome.APPLIED;
         });
     }

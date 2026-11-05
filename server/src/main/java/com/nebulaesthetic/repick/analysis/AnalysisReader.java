@@ -40,9 +40,17 @@ public class AnalysisReader {
                            List<ClaudeGateway.EvidenceItem> evidence) {
     }
 
+    /**
+     * 항목의 연결. state: linked(연결됨) / candidates(후보 확인 필요) / held(구분 단서 부족으로 보류) / no_match(미확인).
+     * linked면 대상과 같은 대상의 자료 수, origin(auto·user), 짧은 이유가 있다. 아직 판단 전이거나 not_needed면 항목에 없다(null).
+     */
+    public record Link(String state, UUID targetId, String targetName, Long materialCount, String origin,
+                       String reason, int candidateCount) {
+    }
+
     public record Item(UUID id, int mentionNo, Value name, Value identityUnit, String targetType, String status,
                        String supplementNeeded, String searchOutcome, String reason, List<Value> attributes,
-                       List<Value> classifications, List<Clue> clues, List<Proposal> proposals) {
+                       List<Value> classifications, List<Clue> clues, List<Proposal> proposals, Link link) {
     }
 
     /** classifications는 자료 전체 범위 분류다(사용자가 자료 전체 탭에서 붙인다). */
@@ -60,7 +68,11 @@ public class AnalysisReader {
     }
 
     private record ItemRow(UUID id, int mentionNo, String clues, String identification, String supplementNeeded,
-                           String searchOutcome, String reason) {
+                           String searchOutcome, String reason, String linkOutcome) {
+    }
+
+    private record LinkRow(UUID itemId, String status, UUID targetId, String origin, String detail, String name,
+                           long materialCount) {
     }
 
     public Processing processing(UUID materialId) {
@@ -90,21 +102,60 @@ public class AnalysisReader {
         }
         var items = db.sql("""
                         select id, mention_no, clues::text as clues, identification, supplement_needed, search_outcome,
-                               reason
+                               reason, link_outcome
                         from items where account_id = :account and material_id = :material order by mention_no
                         """)
-                .param("account", accountId).param("material", materialId).query(ItemRow.class).list().stream()
+                .param("account", accountId).param("material", materialId).query(ItemRow.class).list();
+        var links = db.sql("""
+                        select l.item_id, l.status, l.target_id, l.origin, l.detail::text as detail, s.name,
+                               s.material_count
+                        from item_links l
+                        join items i on i.id = l.item_id
+                        join target_summary s on s.target_id = l.target_id
+                        where l.account_id = :account and i.material_id = :material
+                          and l.status in ('linked', 'candidate')
+                        """)
+                .param("account", accountId).param("material", materialId).query(LinkRow.class).list();
+        var organizedItems = items.stream()
                 .map(item -> {
                     var values = byItem.getOrDefault(item.id(), List.of());
                     return new Item(item.id(), item.mentionNo(), one(values, "target_name"),
                             one(values, "identity_unit"), text(one(values, "target_type")), item.identification(),
                             item.supplementNeeded(), item.searchOutcome(), item.reason(), all(values, "attribute"),
-                            all(values, "classification"), clues(item.clues()), proposals(values));
+                            all(values, "classification"), clues(item.clues()), proposals(values),
+                            link(item, links.stream().filter(l -> l.itemId().equals(item.id())).toList()));
                 }).toList();
         return new Organization(one(material, "descriptive_title"), one(material, "summary"),
                 text(one(material, "page_kind")), all(material, "keyword"), all(material, "classification"),
-                one(material, "source_title"), one(material, "source_author"), one(material, "source_url"), items,
-                proposals(material));
+                one(material, "source_title"), one(material, "source_author"), one(material, "source_url"),
+                organizedItems, proposals(material));
+    }
+
+    private static Link link(ItemRow item, List<LinkRow> rows) {
+        var linked = rows.stream().filter(r -> r.status().equals("linked")).findFirst();
+        if (linked.isPresent()) {
+            var r = linked.get();
+            return new Link("linked", r.targetId(), r.name(), r.materialCount(), r.origin(), reasonOf(r), 0);
+        }
+        var candidates = (int) rows.stream().filter(r -> r.status().equals("candidate")).count();
+        if (candidates > 0) return new Link("candidates", null, null, null, null, null, candidates);
+        if (item.linkOutcome() == null) return null;
+        return new Link(item.linkOutcome().equals("held") ? "held" : "no_match", null, null, null, null, null, 0);
+    }
+
+    /** 확률 숫자 없이 짧게: ‘모델명·버전 일치로 자동 연결’, ‘처음 저장한 대상’, ‘내가 연결’ */
+    private static String reasonOf(LinkRow r) {
+        if ("user".equals(r.origin())) return "내가 연결";
+        try {
+            Map<String, Object> detail = JSON.readValue(r.detail(), new TypeReference<>() {
+            });
+            if ("new_target".equals(detail.get("reason"))) return "처음 저장한 대상";
+            @SuppressWarnings("unchecked")
+            var clues = (List<String>) detail.getOrDefault("deciding_clues", List.of());
+            return clues.isEmpty() ? "자동 연결" : String.join("·", clues) + " 일치로 자동 연결";
+        } catch (JsonProcessingException e) {
+            return "자동 연결";
+        }
     }
 
     private static Value one(List<Row> rows, String field) {
