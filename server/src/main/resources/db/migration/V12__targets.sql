@@ -58,17 +58,17 @@ from items i where i.link_outcome = 'held'
   and not exists (select 1 from item_links l where l.item_id = i.id and l.status = 'candidate');
 
 -- 대상 대표 요약: 연결된 항목 수·자료 수·마지막 연결 시각, 대표 이름(연결 항목의 현재 이름 중 가장 많은 것, 같으면 먼저 연결된 것)과
--- 서로 다른 이름 수(둘 이상이면 이름 충돌 — 확정하지 않고 표시한다).
+-- 서로 다른 이름 수(둘 이상이면 이름 충돌 — 확정하지 않고 표시한다). 띄어쓰기만 다른 이름은 같은 이름으로 센다.
 create view target_summary as
 select t.id as target_id, t.account_id,
        count(l.item_id) as linked_count,
        count(distinct i.material_id) as material_count,
        max(l.created_at) as last_linked_at,
-       (select v.value_text from item_links nl
+       (select (array_agg(v.value_text order by nl.created_at, v.value_text))[1] from item_links nl
         join info_values v on v.item_id = nl.item_id and v.field = 'target_name' and v.state = 'current'
         where nl.target_id = t.id and nl.status = 'linked'
-        group by v.value_text order by count(*) desc, min(nl.created_at), v.value_text limit 1) as name,
-       (select count(distinct v.value_norm) from item_links nl
+        group by replace(v.value_norm, ' ', '') order by count(*) desc, min(nl.created_at) limit 1) as name,
+       (select count(distinct replace(v.value_norm, ' ', '')) from item_links nl
         join info_values v on v.item_id = nl.item_id and v.field = 'target_name' and v.state = 'current'
         where nl.target_id = t.id and nl.status = 'linked') as name_count
 from targets t

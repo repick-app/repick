@@ -208,16 +208,21 @@ public class TargetService {
                 attributes, summary.memo(), materials.summaries(account, ids));
     }
 
-    /** 같은 값(정규화)끼리 출처를 모은다. 서로 다른 값이 둘 이상이면 충돌이다. */
+    /** 같은 값(정규화, 띄어쓰기 무시)끼리 출처를 모은다. 서로 다른 값이 둘 이상이면 충돌이다. */
     private static Field field(String key, List<ValueRow> rows) {
         var byValue = new LinkedHashMap<String, List<ValueRow>>();
-        for (var r : rows) byValue.computeIfAbsent(r.valueNorm(), k -> new ArrayList<>()).add(r);
+        for (var r : rows) byValue.computeIfAbsent(sameValue(r.valueNorm()), k -> new ArrayList<>()).add(r);
         var values = byValue.values().stream()
                 .map(group -> new SourcedValue(group.get(0).valueText(), group.stream()
                         .map(r -> new Source(r.materialId(), r.itemId(), r.basis())).distinct().toList()))
                 .toList();
         // 종류는 여러 값이 함께 있을 수 있어 충돌로 보지 않는다.
         return new Field(key, values, !key.equals("kind") && values.size() > 1);
+    }
+
+    /** 띄어쓰기만 다른 값은 같은 값이다(target_summary의 이름 규칙과 같다). */
+    static String sameValue(String norm) {
+        return norm.replaceAll("\\s+", "");
     }
 
     public Detail saveMemo(CurrentAccount account, UUID id, String memo) {

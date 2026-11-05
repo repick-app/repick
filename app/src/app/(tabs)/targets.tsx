@@ -33,7 +33,7 @@ function Card({ card }: { card: TargetCard }) {
   const meta =
     card.materialCount > 0
       ? [card.kind, `자료 ${card.materialCount}`, linked && `${linked} 연결`].filter(Boolean).join(' · ')
-      : [card.kind, '연결된 자료 없음'].filter(Boolean).join(' · ');
+      : [card.kind, '연결된 자료 없음', card.memo && '직접 남긴 정보 있음'].filter(Boolean).join(' · ');
   return (
     <View>
       <Pressable

@@ -294,7 +294,11 @@ class LinkTest extends S1Test {
         var target = (String) ((Map<String, Object>) item(first).get("link")).get("targetId");
         claude.thenJudge(Map.of(target, "같음"), "다름", List.of("지점명"));
         clock.advance(java.time.Duration.ofMinutes(1));
-        var second = save(place("오름결카페", "본점", "카페", "숲뷰"));
+        var second = save(place("오름결 카페 본점", "본점", "카페", "숲뷰"));
+        // 띄어쓰기만 다른 이름은 같은 값으로 모은다.
+        claude.thenJudge(Map.of(target, "같음"), "다름", List.of("지점명"));
+        clock.advance(java.time.Duration.ofMinutes(1));
+        var third = save(place("오름결카페", "본점", "카페", "오션뷰"));
 
         var detail = get("/api/targets/" + target, token).getBody();
 
@@ -303,15 +307,16 @@ class LinkTest extends S1Test {
         // 이름이 둘이면 확정하지 않고 충돌로 보인다. 값마다 출처가 있다.
         assertThat(names).containsEntry("conflict", true);
         assertThat((List<Map<String, Object>>) names.get("values")).extracting(v -> v.get("value"))
-                .containsExactly("오름결 카페", "오름결카페");
+                .containsExactly("오름결 카페", "오름결 카페 본점");
         var firstSources = (List<Map<String, Object>>) ((List<Map<String, Object>>) names.get("values")).get(0).get("sources");
-        assertThat(firstSources).singleElement().satisfies(src -> assertThat(src)
-                .containsEntry("materialId", first.toString()).containsEntry("basis", "original"));
+        assertThat(firstSources).extracting(src -> src.get("materialId"))
+                .containsExactly(first.toString(), third.toString());
+        assertThat(firstSources.get(0)).containsEntry("basis", "original");
         var attributes = (List<Map<String, Object>>) detail.get("attributes");
         assertThat(attributes).singleElement().satisfies(a -> assertThat(a).containsEntry("key", "분위기")
                 .containsEntry("conflict", true));
         assertThat((List<Map<String, Object>>) detail.get("materials")).extracting(m -> m.get("id"))
-                .containsExactlyInAnyOrder(first.toString(), second.toString());
+                .containsExactlyInAnyOrder(first.toString(), second.toString(), third.toString());
 
         var saved = http.put().uri("/api/targets/{id}/memo", target).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .body(Map.of("memo", "다음 달 다시 보기")).retrieve().toEntity(Map.class);
