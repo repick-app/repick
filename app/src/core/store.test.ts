@@ -92,6 +92,10 @@ function fakeServer() {
   let shareMemo: string | null = '첫 메모';
   let activeShare: unknown = null;
   const shareRequests: { path: string; body: unknown }[] = [];
+  // 묶음: 이름과 담긴 자료(서버 쪽 규칙 — 중복 없음, 이 계정 자료만 — 은 서버 S1이 지킨다)
+  const bundles = new Map<string, { name: string; materials: Set<string>; opened: number }>();
+  const bundleRequests: string[] = [];
+  let failBundles = false;
   const fetch = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
     const url = new URL(req.url);
@@ -99,6 +103,73 @@ function fakeServer() {
     const json = (status: number, body: unknown) =>
       new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     const id = url.pathname.match(/^\/api\/materials\/(.+)$/)?.[1];
+    if (url.pathname.startsWith('/api/bundles') || /^\/api\/materials\/[^/]+\/bundles$/.test(url.pathname)) {
+      bundleRequests.push(`${req.method} ${url.pathname}`);
+      if (failBundles) return json(500, {});
+      const body = req.method === 'GET' || req.method === 'DELETE' ? {} : ((await req.json()) as Record<string, unknown>);
+      const ids = (body.ids ?? body.materialIds ?? []) as string[];
+      const mine = ids.filter((mid) => saved.get(mid)?.accountId === accountId);
+      const owner = url.pathname.match(/^\/api\/materials\/([^/]+)\/bundles$/);
+      if (owner) {
+        return json(200, {
+          bundles: [...bundles].filter(([, b]) => b.materials.has(owner[1])).map(([bid, b]) => ({ id: bid, name: b.name })),
+        });
+      }
+      if (url.pathname === '/api/bundles' && req.method === 'GET') {
+        return json(200, {
+          bundles: [...bundles].map(([bid, b]) => ({
+            id: bid,
+            name: b.name,
+            materialCount: b.materials.size,
+            openCount: b.opened,
+            thumbnailMaterialIds: [...b.materials].filter((mid) => saved.get(mid)?.file),
+          })),
+        });
+      }
+      if (url.pathname === '/api/bundles') {
+        const bid = `b${bundles.size + 1}`;
+        bundles.set(bid, { name: String(body.name).trim(), materials: new Set(mine), opened: 0 });
+        return json(201, { id: bid });
+      }
+      if (url.pathname === '/api/bundles/choices') {
+        return json(200, {
+          count: mine.length,
+          bundles: [...bundles].map(([bid, b]) => ({
+            id: bid,
+            name: b.name,
+            materialCount: b.materials.size,
+            alreadyIn: mine.filter((mid) => b.materials.has(mid)).length,
+          })),
+        });
+      }
+      const [, bid, rest] = url.pathname.match(/^\/api\/bundles\/([^/]+)(\/.*)?$/) ?? [];
+      const bundle = bundles.get(bid);
+      if (!bundle) return json(404, { error: 'bundle_not_found' });
+      if (!rest && req.method === 'GET') {
+        return json(200, {
+          id: bid,
+          name: bundle.name,
+          origin: 'manual',
+          materials: [...bundle.materials].map((mid) => ({
+            id: mid,
+            kind: 'text',
+            savedAt: saved.get(mid)!.savedAt,
+            hasThumbnail: !!saved.get(mid)!.file,
+            processing: 'done',
+          })),
+        });
+      }
+      if (!rest && req.method === 'DELETE') bundles.delete(bid);
+      if (rest === '/name') bundle.name = String(body.name);
+      if (rest === '/opened') bundle.opened++;
+      if (rest === '/materials/remove') ids.forEach((mid) => bundle.materials.delete(mid));
+      if (rest === '/materials') {
+        const fresh = mine.filter((mid) => !bundle.materials.has(mid));
+        fresh.forEach((mid) => bundle.materials.add(mid));
+        return json(200, { added: fresh.length });
+      }
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname === '/api/targets') {
       targetRequests.push(url.search);
       return json(200, {
@@ -373,6 +444,9 @@ function fakeServer() {
     setFailShare: (value: boolean) => (failShare = value),
     setShareMemo: (value: string | null) => (shareMemo = value),
     shareRequests,
+    bundles,
+    bundleRequests,
+    setFailBundles: (value: boolean) => (failBundles = value),
     /** 다음 목록 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
     holdList: () => {
       let release = () => {};
@@ -1446,4 +1520,75 @@ test('a material that is being sent cannot be deleted until it arrives', async (
   await expect(store.deleteMaterials([id])).rejects.toBeInstanceOf(SendingError);
   expect((await store.pending()).map((m) => m.id)).toEqual([id]);
   expect(server.deleteRequests).toEqual([]);
+});
+
+test('bundles are made by name, take only sent materials without duplicates, and report how many are already in', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const a = await store.save(text('제주 서점'));
+  const b = await store.save(text('제주 카페'));
+  await store.sendPending();
+  server.setOnline(false);
+  const unsent = await store.save(text('못 보낸 메모'));
+  await store.sendPending();
+  server.setOnline(true);
+
+  const trip = await store.createBundle('제주 여행', [a.id]);
+  await store.createBundle('선물 후보');
+  expect(await store.bundleChoices([a.id, b.id, unsent.id])).toEqual({
+    count: 2,
+    unsent: 1,
+    bundles: [
+      { id: trip, name: '제주 여행', materialCount: 1, alreadyIn: 1 },
+      { id: 'b2', name: '선물 후보', materialCount: 0, alreadyIn: 0 },
+    ],
+  });
+  expect(await store.addToBundle(trip, [a.id, b.id, unsent.id])).toBe(1);
+  expect(await store.bundles()).toMatchObject([
+    { id: trip, name: '제주 여행', materialCount: 2 },
+    { id: 'b2', name: '선물 후보', materialCount: 0 },
+  ]);
+  expect(await store.bundle(trip)).toMatchObject({ name: '제주 여행', materials: [{ id: a.id }, { id: b.id }] });
+
+  server.setOnline(false);
+  expect(await store.bundles()).toBe('unavailable');
+  expect(await store.bundle(trip)).toBe('unavailable');
+});
+
+test('renaming, removing and deleting a bundle throw when they fail so the screen can keep the input and retry', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const a = await store.save(text('제주 서점'));
+  await store.sendPending();
+  const trip = await store.createBundle('제주 여행', [a.id]);
+
+  server.setFailBundles(true);
+  await expect(store.renameBundle(trip, '제주 여행 (11월)')).rejects.toThrow();
+  await expect(store.removeFromBundle(trip, [a.id])).rejects.toThrow();
+  await expect(store.deleteBundle(trip)).rejects.toThrow();
+  await expect(store.createBundle('새 묶음')).rejects.toThrow();
+  expect(server.bundles.get(trip)).toMatchObject({ name: '제주 여행', materials: new Set([a.id]) });
+
+  server.setFailBundles(false);
+  await store.renameBundle(trip, '제주 여행 (11월)');
+  await store.removeFromBundle(trip, [a.id]);
+  expect(server.bundles.get(trip)).toMatchObject({ name: '제주 여행 (11월)', materials: new Set() });
+  await store.deleteBundle(trip);
+  expect(server.bundles.has(trip)).toBe(false);
+});
+
+test('after editing a material that is in bundles, the bundles are offered once', async () => {
+  const { store, server } = setup();
+  await store.init();
+  const a = await store.save(text('제주 서점'));
+  await store.sendPending();
+  const trip = await store.createBundle('제주 여행', [a.id]);
+  const edit = { itemId: null, keywords: ['서점'], classifications: [] };
+
+  expect(await store.bundleNotice(a.id)).toEqual([]);
+  expect(server.bundleRequests.filter((r) => r.endsWith('/bundles') && r.startsWith('GET /api/materials'))).toEqual([]);
+
+  await store.editOrganization(a.id, edit);
+  expect(await store.bundleNotice(a.id)).toEqual([{ id: trip, name: '제주 여행' }]);
+  expect(await store.bundleNotice(a.id)).toEqual([]);
 });

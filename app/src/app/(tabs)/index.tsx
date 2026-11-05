@@ -2,15 +2,22 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useBundles } from '../../bundles';
 import { BudgetBanner, MaterialCard, OfflineBanner, QuickTerms, SearchBar, useMaterials, useReview } from '../../materials';
 import { colors } from '../../ui';
 
 const JUST_SAVED = 5;
+const FREQUENT = 4;
 
 export default function Home() {
   const cards = useMaterials();
   const review = useReview();
   const hasReview = review && review !== 'unavailable' && review.materials.length > 0;
+  const bundles = useBundles();
+  // 한 번 이상 연 묶음을 자주 연 순서로
+  const frequent = Array.isArray(bundles)
+    ? bundles.filter((b) => b.openCount > 0).sort((a, b) => b.openCount - a.openCount).slice(0, FREQUENT)
+    : [];
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -52,6 +59,31 @@ export default function Home() {
         ) : (
           <Text style={styles.empty}>{'아직 저장한 자료가 없어요.\n‘+ 저장’으로 첫 자료를 남겨 보세요.'}</Text>
         )}
+        {frequent.length > 0 && (
+          <>
+            <View style={styles.sectionHead}>
+              <Text style={styles.section}>자주 여는 묶음</Text>
+              <Pressable onPress={() => router.navigate('/collections')} accessibilityRole="button" hitSlop={8}>
+                <Text style={styles.sectionLink}>묶음 전체</Text>
+              </Pressable>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.frequent}>
+              {frequent.map((b) => (
+                <Pressable
+                  key={b.id}
+                  style={styles.bundle}
+                  onPress={() => router.push({ pathname: '/bundle/[id]', params: { id: b.id } })}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.bundleName} numberOfLines={1}>
+                    {b.name}
+                  </Text>
+                  <Text style={styles.bundleMeta}>자료 {b.materialCount}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -67,5 +99,20 @@ const styles = StyleSheet.create({
   logo: { fontSize: 22, fontWeight: '800', color: colors.text },
   title: { fontSize: 22, fontWeight: '700', color: colors.text, marginTop: 14 },
   section: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 20 },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+  sectionLink: { fontSize: 13, fontWeight: '500', color: colors.primary },
+  frequent: { gap: 10 },
+  bundle: {
+    width: 160,
+    backgroundColor: colors.card,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    gap: 2,
+  },
+  bundleName: { fontSize: 15, fontWeight: '500', color: colors.text },
+  bundleMeta: { fontSize: 12, color: colors.muted },
   empty: { fontSize: 15, color: colors.muted, textAlign: 'center', lineHeight: 22, marginTop: 120 },
 });

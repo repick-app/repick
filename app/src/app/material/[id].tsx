@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
-import type { Detail } from '../../core/store';
+import type { BundleRef, Detail } from '../../core/store';
 import { useDeleteMaterials } from '../../deletion';
 import { WaitingBudgetBand } from '../../materials';
 import { LinkFailedBanner, OrganizationView, reviewSummaries } from '../../organization';
@@ -134,14 +134,33 @@ export default function MaterialDetail() {
   // 처리 중인 제안 응답의 범위와 실패 여부
   const [decision, setDecision] = useState<{ itemId: string | null; failed: boolean } | null>(null);
 
+  // 정리 정보를 고친 뒤 이 자료가 든 묶음(Figma N3). 묶음에서 자동으로 빼지 않고 한 번 묻는다.
+  const [kept, setKept] = useState<{ bundles: BundleRef[]; busy: boolean; failed: boolean } | null>(null);
+
   // 정리 정보 수정에서 돌아오면 새 값을 다시 읽는다(처음 열 때는 위 effect가 읽는다).
   const focused = useRef(false);
   useFocusEffect(
     useCallback(() => {
       if (focused.current) setReload((n) => n + 1);
       focused.current = true;
-    }, []),
+      let current = true;
+      void store.bundleNotice(id).then((bundles) => current && bundles.length > 0 && setKept({ bundles, busy: false, failed: false }));
+      return () => {
+        current = false;
+      };
+    }, [id]),
   );
+
+  async function leaveBundles(bundles: BundleRef[]) {
+    setKept({ bundles, busy: true, failed: false });
+    try {
+      // 이미 빠진 묶음은 서버가 건너뛰므로 실패한 뒤 다시 보내도 된다.
+      for (const b of bundles) await store.removeFromBundle(b.id, [id]);
+      setKept(null);
+    } catch {
+      setKept({ bundles, busy: false, failed: true });
+    }
+  }
 
   // 이 자료 항목의 연결 결정이 반영 중·반영 실패로 바뀌거나 끝나면(새 연결) 다시 읽는다. 다른 변경(전송 진행 등)은 건너뛴다.
   useEffect(() => {
@@ -247,6 +266,35 @@ export default function MaterialDetail() {
         ) : (
           <>
             {detail.source === 'recent' && <Text style={styles.notice}>최근 본 사본이에요 · 읽기 전용</Text>}
+            {kept && (
+              <View style={styles.kept} accessibilityLiveRegion="polite">
+                <Text style={styles.keptTitle}>
+                  이 자료는 ‘{kept.bundles[0].name}’{kept.bundles.length > 1 ? ` 외 ${kept.bundles.length - 1}개` : ''} 묶음에
+                  그대로 있어요
+                </Text>
+                <Text style={styles.keptBody}>정리 정보를 바꿔도 묶음에서 자동으로 빼지 않아요. 뺄지는 직접 정해요.</Text>
+                {kept.failed && <Text style={styles.keptFailed}>묶음에서 빼지 못했어요. 연결을 확인하고 다시 시도해 주세요.</Text>}
+                <View style={styles.keptActions}>
+                  <Pressable
+                    style={styles.keptKeep}
+                    onPress={() => setKept(null)}
+                    disabled={kept.busy}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.keptKeepText}>그대로 두기</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.keptLeave}
+                    onPress={() => void leaveBundles(kept.bundles)}
+                    disabled={kept.busy}
+                    accessibilityRole="button"
+                    accessibilityState={{ busy: kept.busy }}
+                  >
+                    <Text style={styles.keptLeaveText}>묶음에서 빼기</Text>
+                  </Pressable>
+                </View>
+              </View>
+            )}
             {review.length > 0 && (
               <View style={styles.review} accessibilityLiveRegion="polite">
                 <Text style={styles.reviewTitle}>ⓘ 확인할 내용 {review.length}</Text>
@@ -367,6 +415,24 @@ export default function MaterialDetail() {
 const card = { backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 6 };
 
 const styles = StyleSheet.create({
+  kept: { backgroundColor: colors.neutral, borderRadius: 14, padding: 14, gap: 10 },
+  keptTitle: { fontSize: 15, fontWeight: '500', color: colors.text },
+  keptBody: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
+  keptFailed: { fontSize: 12, color: colors.danger },
+  keptActions: { flexDirection: 'row', gap: 8 },
+  keptKeep: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  keptKeepText: { fontSize: 15, fontWeight: '500', color: colors.text },
+  keptLeave: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center' },
+  keptLeaveText: { fontSize: 15, fontWeight: '500', color: colors.primary },
   pending: card,
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   cardLabel: { fontSize: 13, color: colors.muted },
