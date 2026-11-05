@@ -195,6 +195,7 @@ export default function MaterialDetail() {
   }
 
   const editable = detail?.source === 'server';
+  const openLink = (item: string) => router.push({ pathname: '/link/[item]', params: { item } });
   const saveMemo = (memo: string) => store.saveMaterialMemo(id, memo).then(() => setReload((n) => n + 1));
   const review = detail && detail.source !== 'unavailable' && detail.snapshot.organization
     ? reviewSummaries(detail.snapshot.organization)
@@ -231,11 +232,17 @@ export default function MaterialDetail() {
             {review.length > 0 && (
               <View style={styles.review} accessibilityLiveRegion="polite">
                 <Text style={styles.reviewTitle}>ⓘ 확인할 내용 {review.length}</Text>
-                {review.map((r) => (
-                  <Text key={r.key} style={styles.reviewLine}>
-                    · {r.text}
-                  </Text>
-                ))}
+                {review.map((r) =>
+                  r.linkItemId && editable ? (
+                    <Pressable key={r.key} onPress={() => openLink(r.linkItemId!)} accessibilityRole="button">
+                      <Text style={styles.reviewLine}>· {r.text} ›</Text>
+                    </Pressable>
+                  ) : (
+                    <Text key={r.key} style={styles.reviewLine}>
+                      · {r.text}
+                    </Text>
+                  ),
+                )}
               </View>
             )}
             {detail.problem && (
@@ -265,6 +272,7 @@ export default function MaterialDetail() {
                     : undefined
                 }
                 onDecide={editable ? decide : undefined}
+                onLink={editable ? openLink : undefined}
               />
             )}
             {editable && !detail.snapshot.organization && (

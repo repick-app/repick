@@ -84,6 +84,7 @@ function App() {
           <Stack.Screen name="edit/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="review" />
           <Stack.Screen name="target/[id]" />
+          <Stack.Screen name="link/[item]" />
           <Stack.Screen name="search" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="pending" />

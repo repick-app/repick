@@ -83,6 +83,9 @@ function fakeServer() {
   const memos: { id: string; memo: unknown }[] = [];
   const edits: { id: string; body: unknown }[] = [];
   const decisions: { id: string; body: unknown }[] = [];
+  const linkDecisions: { id: string; body: unknown }[] = [];
+  const linkReads: string[] = [];
+  const deletedTargets: string[] = [];
   let failEdits = false;
   const fetch = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
@@ -113,7 +116,25 @@ function fakeServer() {
       memos.push({ id: memo[1], memo: body.memo });
       return json(200, { id: memo[1], memo: body.memo });
     }
+    const itemLink = url.pathname.match(/^\/api\/items\/([^/]+)\/link$/);
+    if (itemLink) {
+      const comparison = { itemId: itemLink[1], materialId: 'm1', name: '르메르 크루아상 백', clues: ['반달 모양'], otherItems: ['뉴발란스 530'], current: null, needsConfirmation: false, candidates: [], picked: null, deferred: false };
+      if (req.method === 'GET') {
+        linkReads.push(url.search);
+        return json(200, comparison);
+      }
+      if (failEdits) return json(500, {});
+      const body = (await req.json()) as { targetId?: string; confirmed?: boolean };
+      if (body.targetId === 't-clash' && !body.confirmed) return json(409, { error: 'link_conflict' });
+      linkDecisions.push({ id: itemLink[1], body });
+      return json(200, comparison);
+    }
     const target = url.pathname.match(/^\/api\/targets\/([^/]+)$/);
+    if (target && req.method === 'DELETE') {
+      if (failEdits) return json(500, {});
+      deletedTargets.push(target[1]);
+      return new Response(null, { status: 204 });
+    }
     if (target) {
       return target[1] === 't1'
         ? json(200, { id: 't1', name: '오름결 카페', targetType: 'place', memo: null, materials: [] })
@@ -283,6 +304,9 @@ function fakeServer() {
     memos,
     edits,
     decisions,
+    linkDecisions,
+    linkReads,
+    deletedTargets,
     setFailEdits: (value: boolean) => (failEdits = value),
     /** 다음 목록 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
     holdList: () => {
@@ -1186,4 +1210,42 @@ test('a memo can be added to the material itself, shows for every kind, and a fa
   expect(await store.detail(id)).toMatchObject({ source: 'server', snapshot: { kind: 'text', memo: '엄마 생일 선물 후보' } });
   server.setOnline(false);
   await expect(store.saveMaterialMemo(id, 'x')).rejects.toThrow();
+});
+
+test('a link comparison is read, decisions are sent, a clashing pick asks for confirmation, and failures throw', async () => {
+  const { store, server } = setup();
+  await store.init();
+
+  expect(await store.itemLink('i1')).toMatchObject({ itemId: 'i1', otherItems: ['뉴발란스 530'] });
+  await store.itemLink('i1', 't2');
+  expect(server.linkReads).toEqual(['', '?target=t2']);
+
+  expect(await store.decideLink('i1', { decision: 'link', targetId: 't1' })).toBe('applied');
+  expect(await store.decideLink('i1', { decision: 'link', targetId: 't-clash' })).toBe('conflict');
+  expect(await store.decideLink('i1', { decision: 'link', targetId: 't-clash', confirmed: true })).toBe('applied');
+  await store.decideLink('i1', { decision: 'defer' });
+  expect(server.linkDecisions.map((d) => d.body)).toEqual([
+    { decision: 'link', targetId: 't1' },
+    { decision: 'link', targetId: 't-clash', confirmed: true },
+    { decision: 'defer' },
+  ]);
+
+  server.setFailEdits(true);
+  await expect(store.decideLink('i1', { decision: 'unlink' })).rejects.toThrow();
+  server.setOnline(false);
+  expect(await store.itemLink('i1')).toBe('unavailable');
+});
+
+test('a target is deleted, and a failed delete throws', async () => {
+  const { store, server } = setup();
+  await store.init();
+  let changed = 0;
+  store.subscribe(() => changed++);
+
+  await store.deleteTarget('t1');
+
+  expect(server.deletedTargets).toEqual(['t1']);
+  expect(changed).toBeGreaterThan(0);
+  server.setFailEdits(true);
+  await expect(store.deleteTarget('t1')).rejects.toThrow();
 });

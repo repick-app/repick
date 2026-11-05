@@ -142,6 +142,9 @@ export type TargetList = Omit<components['schemas']['TargetList'], 'targets' | '
 };
 export type TargetDetail = Omit<components['schemas']['TargetDetail'], 'materials'> & { materials: ServerMaterial[] };
 export type ItemLink = components['schemas']['ItemLink'];
+export type LinkComparison = components['schemas']['LinkComparison'];
+export type LinkCompared = components['schemas']['LinkCompared'];
+export type LinkDecision = components['schemas']['LinkDecision'];
 export type Processing = components['schemas']['Processing'];
 export type Problem = components['schemas']['Problem'];
 
@@ -934,6 +937,49 @@ export function createStore({
       });
       if (!response.ok) throw new Error(`memo failed: ${response.status}`);
       notify();
+    },
+
+    /** 대상 삭제. 연결은 풀리고 자료는 남는다. 실패하면 오류를 던진다. */
+    async deleteTarget(id: string) {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response } = await api.DELETE('/api/targets/{id}', {
+        params: { path: { id } },
+        headers: authHeader(session.token),
+      });
+      if (!response.ok) throw new Error(`delete target failed: ${response.status}`);
+      notify();
+    },
+
+    /** 항목 연결 비교. target을 주면 그 대상도 견준다(picked). 못 읽으면 `unavailable`이다. */
+    async itemLink(itemId: string, target?: string): Promise<LinkComparison | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/items/{id}/link', {
+          params: { path: { id: itemId }, query: target ? { target } : {} },
+          headers: authHeader(session.token),
+        })
+        .catch(() => ({ data: undefined }));
+      return data ?? 'unavailable';
+    },
+
+    /**
+     * 연결 결정. 고른 대상과 구분 단위가 달라 한 번 더 확인해야 하면 `conflict`(아무것도 바뀌지 않음)이다.
+     * 실패하면 오류를 던진다(기존 연결은 그대로다).
+     */
+    async decideLink(itemId: string, decision: LinkDecision): Promise<'applied' | 'conflict'> {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response, error } = await api.POST('/api/items/{id}/link', {
+        params: { path: { id: itemId } },
+        headers: authHeader(session.token),
+        body: decision,
+      });
+      if (response.status === 409 && error?.error === 'link_conflict') return 'conflict';
+      if (!response.ok) throw new Error(`link decision failed: ${response.status}`);
+      notify();
+      return 'applied';
     },
 
     /** 홈 ‘확인할 내용’. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */
