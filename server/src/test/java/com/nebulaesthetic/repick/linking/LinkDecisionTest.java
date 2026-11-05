@@ -264,12 +264,12 @@ class LinkDecisionTest extends LinkFixture {
 
         assertThat(decide(itemId, "link", aewolTarget, true).getStatusCode().value()).isEqualTo(200);
         assertThat(link(seongsu)).containsEntry("targetId", aewolTarget).containsEntry("origin", "user");
-        // 응답과 처리 결과는 따로 남는다(거절된 첫 시도는 실패로).
+        // 응답과 처리 결과는 따로 남는다(한 번 더 확인이 필요했던 첫 시도는 그 이유로).
         assertThat(db.sql("""
                         select event_type || ':' || coalesce(payload->>'result', '') from activity_events
                         where subject_id = :item order by id
                         """).param("item", itemId.toString()).query(String.class).list())
-                .containsExactly("link_response:", "link_result:failed", "link_response:", "link_result:applied");
+                .containsExactly("link_response:", "link_result:link_conflict", "link_response:", "link_result:applied");
     }
 
     int delete(Object targetId, String as) {
@@ -296,10 +296,39 @@ class LinkDecisionTest extends LinkFixture {
         assertThat(link(first)).containsEntry("state", "no_match");
         assertThat(link(second)).containsEntry("state", "no_match");
 
+        assertThat(db.sql("select count(*) from activity_events where event_type = 'target_delete' and subject_id = :t")
+                .param("t", target).query(Long.class).single()).isEqualTo(1);
+
         claude.linkRequests.clear();
         reanalyze(first, json);
         assertThat(claude.linkRequests).isEmpty();
         assertThat(link(first)).containsEntry("state", "no_match");
         assertThat(targets()).isEmpty();
+        // 대상 삭제 기록이 있는 항목은 재분석이 그 항목을 찾지 못해도 남는다(같은 근거 억제 기록이 지워지지 않게).
+        var itemId = item(first).get("id");
+        reanalyze(first, mention("다른 가게", "", "식별"));
+        assertThat(items(first)).extracting(i -> i.get("id")).contains(itemId);
+    }
+
+    @Test
+    void anUnlinkedTargetIsSuppressedButOtherTargetsCanStillBeProposed() {
+        save(mention("카페 봄날", "애월점", "식별"));
+        var first = (String) targets().get(0).get("id");
+        claude.thenJudge(Map.of(first, "같음"), "다름", List.of("지점명"));
+        var json = mention("카페 봄날", "애월점", "식별");
+        var material = save(json);
+        save(mention("카페 봄날", "애월점", "식별"));            // 기본 판단 다름 → 두 번째 대상
+        var second = targets().stream().map(t -> (String) t.get("id")).filter(id -> !id.equals(first)).findFirst()
+                .orElseThrow();
+
+        decide(item(material).get("id"), "unlink");
+        claude.linkRequests.clear();
+        claude.thenJudge(Map.of(second, "보류"), "다름", List.of());
+        reanalyze(material, json);
+
+        // 해제한 대상은 같은 근거로 다시 후보가 되지 않고, 다른 대상은 후보로 물을 수 있다.
+        assertThat(claude.linkRequests).singleElement().satisfies(r -> assertThat(
+                com.nebulaesthetic.repick.S1Test.FakeClaudeGateway.candidateKeys(r.text())).containsExactly(second));
+        assertThat(link(material)).containsEntry("state", "candidates").containsEntry("candidateCount", 1);
     }
 }

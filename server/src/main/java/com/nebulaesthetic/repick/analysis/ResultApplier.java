@@ -173,7 +173,7 @@ class ResultApplier {
 
     /**
      * 새 항목(mention 번호)을 기존 항목 ID에 잇는다. 읽은 단서 글이 겹치거나 이름이 같은 항목 중 가장 많이 겹치는 것을 고른다.
-     * 이어지지 않은 기존 항목은 지운다. 단, 사용자 결정(사용자 값·거절·제거, 사용자 연결·해당 없음·해제)이 있는 항목은
+     * 이어지지 않은 기존 항목은 지운다. 단, 사용자 결정(사용자 값·거절·제거, 사용자 연결·해당 없음·해제·대상 삭제)이 있는 항목은
      * 값까지 그대로 남긴다.
      */
     private Map<Integer, UUID> matchItems(UUID materialId, List<OrganizeOutput.Mention> mentions) {
@@ -210,7 +210,7 @@ class ResultApplier {
                               and not exists (select 1 from info_values v where v.item_id = i.id
                                               and (v.basis = 'user' or v.state in ('dismissed', 'removed')))
                               and not exists (select 1 from item_links l where l.item_id = i.id
-                                              and (l.origin = 'user' or l.status in ('rejected', 'unlinked')))
+                                              and (l.origin = 'user' or l.status in ('rejected', 'unlinked', 'target_deleted')))
                             """)
                     .param("ids", gone).update();
         }

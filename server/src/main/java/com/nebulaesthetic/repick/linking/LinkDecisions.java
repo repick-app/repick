@@ -21,7 +21,7 @@ import java.util.UUID;
  * 사용자의 연결 결정: 후보 중 연결·해당 없음·나중에 확인, 연결 유지·해제·다른 대상에 연결.
  * 결정은 그 항목의 연결 행만 바꾸고(대표 정보는 연결에서 계산되므로 함께 바뀐다), 항목 행을 잠근 한 트랜잭션에서 처리한다.
  * 해제·해당 없음은 결정 당시 항목의 입력 지문을 남겨 같은 근거로 다시 붙이거나 제안하지 않는다.
- * 응답(link_response)과 처리 결과(link_result: applied·failed)는 activity_events에 따로 남긴다.
+ * 응답(link_response)과 처리 결과(link_result: applied·failed, 거절이면 그 오류 코드)는 activity_events에 따로 남긴다.
  */
 @Service
 class LinkDecisions {
@@ -65,7 +65,8 @@ class LinkDecisions {
         try {
             tx.executeWithoutResult(status -> apply(account, itemId, d));
         } catch (RuntimeException e) {
-            payload.put("result", "failed");
+            // 거절(한 번 더 확인 필요 link_conflict, 처리할 것 없음 link_not_found 등)은 그 이유를, 나머지는 실패로 남긴다.
+            payload.put("result", e instanceof ApiException api ? api.code : "failed");
             record(account.id(), "link_result", itemId, payload);
             throw e;
         }
@@ -75,7 +76,7 @@ class LinkDecisions {
 
     private ItemRow item(CurrentAccount account, UUID itemId) {
         return db.sql("""
-                        select id, material_id, coalesce(input_fingerprint, 'before-v11') as fingerprint
+                        select id, material_id, input_fingerprint as fingerprint
                         from items where account_id = :account and id = :id
                         """)
                 .param("account", account.id()).param("id", itemId).query(ItemRow.class).optional()
@@ -95,7 +96,7 @@ class LinkDecisions {
                 settle(item, "no_match");
             }
             case "defer" -> db.sql("""
-                            update items set deferred_fingerprint = coalesce(input_fingerprint, 'before-v11')
+                            update items set deferred_fingerprint = input_fingerprint
                             where id = :id
                             """)
                     .param("id", item.id()).update();
@@ -124,9 +125,7 @@ class LinkDecisions {
     }
 
     private void link(CurrentAccount account, ItemRow item, Decision d, Timestamp now) {
-        var exists = db.sql("select count(*) from targets where account_id = :account and id = :id")
-                .param("account", account.id()).param("id", d.targetId()).query(Long.class).single() > 0;
-        if (!exists) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
+        if (!review.owned(account, d.targetId())) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
         if (!Boolean.TRUE.equals(d.confirmed()) && review.conflicts(item.id(), d.targetId())) {
             throw new ApiException(HttpStatus.CONFLICT, "link_conflict");
         }

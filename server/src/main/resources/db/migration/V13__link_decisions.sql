@@ -1,5 +1,10 @@
 -- 연결 확인·수정(#58): '나중에 확인' 지문, 확인할 내용에 연결 확인 필요와 미룬 상태를 더한다.
 
+-- 입력 지문이 없던 기존 항목(V11 이전)은 어떤 실제 지문과도 같지 않은 값으로 채운다(정보값의 'before-v11'과 같다).
+-- 항목은 정리 결과를 적용할 때만 생기고 그때 지문을 넣으므로, 이제 비어 있을 수 없다.
+update items set input_fingerprint = 'before-v11' where input_fingerprint is null;
+alter table items alter column input_fingerprint set not null;
+
 -- '나중에 확인' 당시 항목의 입력 지문. 지금 지문과 같으면 미룬 상태다(새 근거로 지문이 바뀌면 다시 미해결).
 alter table items add column deferred_fingerprint text;
 
@@ -21,7 +26,7 @@ with item_tasks as (
     from item_links l join items i on i.id = l.item_id where l.status = 'linked' and l.needs_confirmation
 )
 select t.account_id, t.material_id, t.item_id, 'confirm' as category, t.kind, t.ref_id,
-       coalesce(i.deferred_fingerprint = coalesce(i.input_fingerprint, 'before-v11'), false) as deferred
+       coalesce(i.deferred_fingerprint = i.input_fingerprint, false) as deferred
 from item_tasks t left join items i on i.id = t.item_id
 union all
 select m.account_id, m.id, null, 'problem', 'processing_failed', null, false

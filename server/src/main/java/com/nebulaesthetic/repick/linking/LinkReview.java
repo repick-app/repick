@@ -59,7 +59,7 @@ class LinkReview {
     Comparison compare(CurrentAccount account, UUID itemId, UUID picked) {
         var item = db.sql("""
                         select id, material_id, clues::text as clues,
-                               coalesce(deferred_fingerprint = coalesce(input_fingerprint, 'before-v11'), false)
+                               coalesce(deferred_fingerprint = input_fingerprint, false)
                                    as deferred
                         from items where account_id = :account and id = :id
                         """)
@@ -70,13 +70,7 @@ class LinkReview {
                         where item_id = :item and status in ('linked', 'candidate') order by created_at, target_id
                         """)
                 .param("item", itemId).query(LinkRow.class).list();
-        var targetIds = new ArrayList<UUID>(links.stream().map(LinkRow::targetId).toList());
-        if (picked != null) {
-            var owned = db.sql("select count(*) from targets where account_id = :account and id = :id")
-                    .param("account", account.id()).param("id", picked).query(Long.class).single() > 0;
-            if (!owned) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
-            targetIds.add(picked);
-        }
+        if (picked != null && !owned(account, picked)) throw new ApiException(HttpStatus.NOT_FOUND, "target_not_found");
         var own = values(List.of(itemId));
         var name = own.stream().filter(v -> v.field().equals("target_name")).map(ValueRow::valueText).findFirst()
                 .orElse(null);
@@ -103,6 +97,11 @@ class LinkReview {
                 item.deferred());
     }
 
+    boolean owned(CurrentAccount account, UUID targetId) {
+        return db.sql("select count(*) from targets where account_id = :account and id = :id")
+                .param("account", account.id()).param("id", targetId).query(Long.class).single() > 0;
+    }
+
     /** 그 항목과 대상의 구분 단위가 서로 다른가(고르면 한 번 더 확인한다) */
     boolean conflicts(UUID itemId, UUID targetId) {
         return compared(itemId, targetId, values(List.of(itemId)), List.of()).conflict();
@@ -123,9 +122,10 @@ class LinkReview {
         var matches = new LinkedHashSet<>(decidingClues);
         var differences = new ArrayList<String>();
         var conflict = false;
+        var theirSlots = slots(theirs);
         for (var slot : slots(own).entrySet()) {
             var mine = slot.getValue();
-            var other = slots(theirs).getOrDefault(slot.getKey(), List.of());
+            var other = theirSlots.getOrDefault(slot.getKey(), List.of());
             if (other.isEmpty()) continue;
             var same = mine.stream().filter(m -> other.stream().anyMatch(o -> same(o, m))).toList();
             if (!same.isEmpty()) {

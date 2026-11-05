@@ -123,13 +123,13 @@ class LinkMaterial {
     }
 
     /**
-     * 그 자료의 아직 연결·후보가 없는 항목(not_needed, 지금 지문으로 사용자가 해제·해당 없음을 고른 항목 제외)을 판단해
-     * 적용하고 작업을 끝낸다.
+     * 그 자료의 아직 연결·후보가 없는 항목(not_needed 제외)을 판단해 적용하고 작업을 끝낸다.
+     * 같은 근거로 해당 없음·해제한 대상은 후보에서 빠진다({@link LinkCandidates}).
      * 모델 호출 오류는 {@link ClaudeGateway.GatewayException}, 스키마 밖 응답은 {@link Invalid}로 알린다(아무것도 쓰지 않음).
      */
     ResultApplier.Outcome run(JobQueue.Job job, String owner) throws Invalid {
         var items = db.sql("""
-                        select i.id, i.identification, coalesce(i.input_fingerprint, 'before-v11') as fingerprint,
+                        select i.id, i.identification, i.input_fingerprint as fingerprint,
                                coalesce(n.value_text, '') as name, coalesce(u.value_text, '') as unit,
                                coalesce(t.value_text, 'other') as target_type
                         from items i
@@ -138,9 +138,7 @@ class LinkMaterial {
                         left join info_values t on t.item_id = i.id and t.field = 'target_type' and t.state = 'current'
                         where i.material_id = :material and i.identification <> 'not_needed'
                           and not exists (select 1 from item_links l
-                                          where l.item_id = i.id and (l.status in ('linked', 'candidate')
-                                              or (l.status in ('rejected', 'unlinked', 'target_deleted')
-                                                  and l.input_fingerprint = coalesce(i.input_fingerprint, 'before-v11'))))
+                                          where l.item_id = i.id and l.status in ('linked', 'candidate'))
                         order by i.mention_no
                         """)
                 .param("material", job.materialId()).query(ItemRow.class).list();
@@ -175,7 +173,7 @@ class LinkMaterial {
      */
     private List<LinkedRow> linkedWithNewEvidence(UUID materialId) {
         return db.sql("""
-                        select i.id, i.identification, coalesce(i.input_fingerprint, 'before-v11') as fingerprint,
+                        select i.id, i.identification, i.input_fingerprint as fingerprint,
                                coalesce(n.value_text, '') as name, coalesce(u.value_text, '') as unit,
                                coalesce(t.value_text, 'other') as target_type, l.target_id
                         from items i
@@ -184,7 +182,7 @@ class LinkMaterial {
                         left join info_values u on u.item_id = i.id and u.field = 'identity_unit' and u.state = 'current'
                         left join info_values t on t.item_id = i.id and t.field = 'target_type' and t.state = 'current'
                         where i.material_id = :material and i.identification <> 'not_needed'
-                          and l.input_fingerprint <> coalesce(i.input_fingerprint, 'before-v11')
+                          and l.input_fingerprint <> i.input_fingerprint
                         order by i.mention_no
                         """)
                 .param("material", materialId).query(LinkedRow.class).list();
@@ -384,15 +382,19 @@ class LinkMaterial {
         // 판단하는 사이 연결·후보가 생겼으면(사용자 연결 등) 이 판단은 버린다. 항목 행을 잠가 확인과 쓰기 사이를 막는다.
         db.sql("select id from items where id = :item for update").param("item", d.itemId()).query(UUID.class)
                 .optional();
-        // 같은 근거로 사용자가 해제·해당 없음을 고른 항목도 다시 판단하지 않는다(새 대상도 만들지 않음).
         var decided = db.sql("""
-                        select count(*) from item_links where item_id = :item
-                          and (status in ('linked', 'candidate')
-                               or (status in ('rejected', 'unlinked', 'target_deleted')
-                                   and input_fingerprint = :fingerprint))
+                        select count(*) from item_links where item_id = :item and status in ('linked', 'candidate')
+                        """)
+                .param("item", d.itemId()).query(Long.class).single() > 0;
+        if (decided) return;
+        // 같은 근거로 사용자가 해제·해당 없음을 골랐거나 대상을 지운 항목에는 새 대상을 만들지 않는다(자동 재연결과 같다).
+        var userEnded = db.sql("""
+                        select count(*) from item_links where item_id = :item and input_fingerprint = :fingerprint
+                          and status in ('rejected', 'unlinked', 'target_deleted')
                         """)
                 .param("item", d.itemId()).param("fingerprint", d.fingerprint()).query(Long.class).single() > 0;
-        if (decided) return;
+        if (userEnded && d.kind() == Kind.NEW_TARGET) d = new Decision(d.itemId(), d.fingerprint(), d.targetType(),
+                Kind.NO_MATCH, d.judged());
         var outcome = switch (d.kind()) {
             case HELD -> "held";
             case NO_MATCH -> "no_match";
