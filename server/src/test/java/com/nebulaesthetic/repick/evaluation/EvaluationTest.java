@@ -218,4 +218,24 @@ class EvaluationTest extends LinkFixture {
             assertThat(e.evalCondition()).isEqualTo("ai_organize");
         });
     }
+
+    @Test
+    void eachMapActionIsADistinctRecordAndNoneOfThemMeansTheLocationWasConfirmed() {
+        evaluation.condition = Condition.WITH_LINKING;
+        var place = save(mention("카페 봄날", "애월점", "식별").replace("\"상품\"", "\"장소\""));
+        var target = (String) link(place).get("targetId");
+
+        for (var action : List.of("open_app", "open_failed", "open_web", "search", "copy")) {
+            assertThat(http.post().uri("/api/map/events").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    .body(Map.of("targetId", target, "action", action)).retrieve().toBodilessEntity()
+                    .getStatusCode().value()).isEqualTo(204);
+        }
+
+        assertThat(db.sql("""
+                        select event_type || ':' || eval_condition from activity_events where subject_id = :target
+                        order by id
+                        """).param("target", target).query(String.class).list())
+                .containsExactly("map_open_app:with_linking", "map_open_failed:with_linking",
+                        "map_open_web:with_linking", "map_search:with_linking", "map_copy:with_linking");
+    }
 }
