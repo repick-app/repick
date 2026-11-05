@@ -57,7 +57,7 @@
               "properties": {
                 "name": {"type": "string"},
                 "value": {"type": "string"},
-                "basis": {"type": "string", "enum": ["원본에서 읽음", "추정"]}
+                "basis": {"type": "string", "enum": ["원본에서 읽음", "추정", "위치 추정"]}
               }
             }
           },
@@ -70,7 +70,7 @@
               "properties": {
                 "axis": {"type": "string", "enum": ["종류", "주제", "지역"]},
                 "value": {"type": "string"},
-                "basis": {"type": "string", "enum": ["원본에서 읽음", "추정"]}
+                "basis": {"type": "string", "enum": ["원본에서 읽음", "추정", "위치 추정"]}
               }
             }
           },

@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -27,6 +28,8 @@ import static com.nebulaesthetic.repick.analysis.OrganizeOutput.nonNull;
  * 사용자 결정이 있는 칸(사용자 값·거절·제거가 있는 칸)은 덮지 않고, 새 결과가 다르면 칸 전체를 변경 제안(proposed)으로 남긴다.
  * 그 칸에 같은 입력 지문·근거 종류의 값이 이미 있었으면 값이 달라도 제안을 만들지 않는다(같은 근거로 다시 묻지 않음).
  * 나머지 칸은 이전 AI 값을 superseded로 남기고 새 값을 적용한다.
+ * 단서 보완(enrich_item)은 그 항목만 바꾼다: 자료 전체 값과 다른 항목은 결과에 있어도 쓰지 않는다.
+ * 촬영 위치를 넣어 분석했는데 결과가 올 때 위치가 꺼져 있으면 적용하지 않고 같은 작업을 위치 없이 다시 등록한다.
  */
 @Component
 class ResultApplier {
@@ -50,7 +53,10 @@ class ResultApplier {
     private record Lock(String status, String leaseOwner) {
     }
 
-    enum Outcome { APPLIED, LOST_LEASE, MATERIAL_GONE }
+    enum Outcome { APPLIED, LOST_LEASE, MATERIAL_GONE, LOCATION_OFF }
+
+    private record Alive(boolean locationEnabled) {
+    }
 
     private record ItemRow(UUID id, String clues, String name) {
     }
@@ -68,10 +74,10 @@ class ResultApplier {
 
     /**
      * `searched`는 분석 B를 거친 항목(mention 번호)별 검색 결과 구분과 인용 근거다.
-     * `fingerprint`는 이번 분석의 입력 지문이다.
+     * `prepared`는 이번 분석의 입력이다(입력 지문, 위치 사용).
      */
     Outcome apply(JobQueue.Job job, String owner, OrganizeOutput out, Map<Integer, SearchSupplement.Searched> searched,
-                  String fingerprint) {
+                  AnalysisInput.Prepared prepared) {
         return tx.execute(status -> {
             var lock = db.sql("select status, lease_owner from jobs where id = :id for update")
                     .param("id", job.id()).query(Lock.class).single();
@@ -79,16 +85,29 @@ class ResultApplier {
             var now = Timestamp.from(clock.instant());
             // 자료 행을 잠가 같은 자료의 정리 수정과 겹치지 않게 한다.
             var alive = db.sql("""
-                            select m.id from materials m join accounts a on a.id = m.account_id
+                            select m.location_enabled from materials m join accounts a on a.id = m.account_id
                             where m.id = :material and a.status = 'active'
                             for update of m
                             """)
-                    .param("material", job.materialId()).query(UUID.class).optional().isPresent();
-            if (!alive) {
+                    .param("material", job.materialId()).query(Alive.class).optional();
+            var enrich = job.itemId() != null;
+            // 보완할 항목이 그 사이 지워졌으면(재분석이 지운 경우 등) 지워진 자료와 같이 취소한다.
+            if (alive.isPresent() && enrich && db.sql("select id from items where id = :item and material_id = :material")
+                    .param("item", job.itemId()).param("material", job.materialId()).query(UUID.class).optional()
+                    .isEmpty()) {
+                alive = Optional.empty();
+            }
+            if (alive.isEmpty()) {
                 queue.finishLocked(job, "cancelled", now);
                 return Outcome.MATERIAL_GONE;
             }
-            var itemIds = matchItems(job.materialId(), out.mentions());
+            if (prepared.usedLocation() && !alive.get().locationEnabled()) {
+                queue.finishLocked(job, "cancelled", now);
+                queue.requeue(job);
+                return Outcome.LOCATION_OFF;
+            }
+            var itemIds = enrich ? enrichMatch(job.itemId(), out.mentions()) : matchItems(job.materialId(), out.mentions());
+            var mentions = out.mentions().stream().filter(m -> !enrich || itemIds.containsKey(m.mentionNo())).toList();
             var rows = db.sql("""
                             select id, item_id, field, key, value_norm, basis, state, input_fingerprint
                             from info_values where material_id = :material
@@ -99,7 +118,7 @@ class ResultApplier {
             // 새 결과에 없는데 남긴 항목(사용자 결정이 있는 항목)은 그대로 둔다.
             var matched = new HashSet<>(itemIds.values());
             var supersede = rows.stream()
-                    .filter(r -> r.itemId() == null || matched.contains(r.itemId()))
+                    .filter(r -> enrich ? job.itemId().equals(r.itemId()) : r.itemId() == null || matched.contains(r.itemId()))
                     .filter(r -> r.state().equals("current") && !r.basis().equals("user")
                             && !decidedSlots.contains(r.slot()))
                     .map(ValueRow::id).toList();
@@ -107,26 +126,31 @@ class ResultApplier {
                 db.sql("update info_values set state = 'superseded' where id in (:ids)").param("ids", supersede)
                         .update();
             }
-            var values = new Values(job, now, fingerprint, rows, decidedSlots);
+            var values = new Values(job, now, prepared, rows, decidedSlots);
             var m = out.material();
-            values.add(null, "descriptive_title", "", m.descriptiveTitle(), "inferred");
-            values.add(null, "summary", "", m.summary(), "inferred");
-            values.add(null, "page_kind", "", m.pageKind(), "inferred");
-            if (m.source() != null) {
-                values.add(null, "source_title", "", m.source().title(), "original");
-                values.add(null, "source_author", "", m.source().authorOrChannel(), "original");
-                values.add(null, "source_url", "", m.source().url(), "original");
+            if (!enrich) {
+                values.scope(null);
+                values.add(null, "descriptive_title", "", m.descriptiveTitle(), "inferred");
+                values.add(null, "summary", "", m.summary(), "inferred");
+                values.add(null, "page_kind", "", m.pageKind(), "inferred");
+                if (m.source() != null) {
+                    values.add(null, "source_title", "", m.source().title(), "original");
+                    values.add(null, "source_author", "", m.source().authorOrChannel(), "original");
+                    values.add(null, "source_url", "", m.source().url(), "original");
+                }
+                for (var keyword : new LinkedHashSet<>(nonNull(m.keywords()))) {
+                    values.add(null, "keyword", "", keyword, "inferred");
+                }
             }
-            for (var keyword : new LinkedHashSet<>(nonNull(m.keywords()))) {
-                values.add(null, "keyword", "", keyword, "inferred");
-            }
-            for (var mention : out.mentions()) {
+            for (var mention : mentions) {
                 var clues = nonNull(mention.legibleClues());
                 var search = searched.get(mention.mentionNo());
                 var cited = search == null ? List.<ClaudeGateway.EvidenceItem>of() : search.cited();
                 var before = search == null ? null : search.before();
                 var existing = itemIds.get(mention.mentionNo());
                 var itemId = existing == null ? UUID.randomUUID() : existing;
+                values.scope(itemId);
+                // 사용자가 더한 단서는 새 결과에 없어도 남긴다. 보완은 표시 순서를 바꾸지 않는다.
                 db.sql(existing == null ? """
                                 insert into items (id, account_id, material_id, mention_no, clues, identification,
                                                    supplement_needed, reason, search_outcome, input_fingerprint,
@@ -134,7 +158,10 @@ class ResultApplier {
                                 values (:id, :account, :material, :no, cast(:clues as jsonb), :identification,
                                         :supplement, :reason, :search, :fingerprint, :now)
                                 """ : """
-                                update items set mention_no = :no, clues = cast(:clues as jsonb),
+                                update items set mention_no = case when :enrich then mention_no else :no end,
+                                                 clues = cast(:clues as jsonb) || coalesce((
+                                                     select jsonb_agg(c) from jsonb_array_elements(items.clues) c
+                                                     where c ->> 'basis' = 'user'), '[]'),
                                                  identification = :identification, supplement_needed = :supplement,
                                                  reason = :reason, search_outcome = :search,
                                                  input_fingerprint = :fingerprint
@@ -147,8 +174,8 @@ class ResultApplier {
                         .param("identification", OrganizeOutput.STATUS.get(mention.status()))
                         .param("supplement", OrganizeOutput.SUPPLEMENT.get(mention.supplementNeeded()))
                         .param("reason", mention.reason() == null ? "" : mention.reason())
-                        .param("search", search == null ? null : search.outcome()).param("fingerprint", fingerprint)
-                        .param("now", now)
+                        .param("search", search == null ? null : search.outcome())
+                        .param("fingerprint", prepared.fingerprintOf(itemId)).param("now", now).param("enrich", enrich)
                         .update();
                 values.add(itemId, "target_name", "", mention.targetName(),
                         basisOfName(mention.targetName(), clues, cited, before == null ? null : before.targetName()), cited);
@@ -158,11 +185,12 @@ class ResultApplier {
                 values.add(itemId, "target_type", "", OrganizeOutput.TARGET_TYPE.get(mention.targetType()), "inferred",
                         cited);
                 for (var a : nonNull(mention.attributes())) {
-                    values.add(itemId, "attribute", a.name(), a.value(), OrganizeOutput.BASIS.get(a.basis()), cited);
+                    values.add(itemId, "attribute", a.name(), a.value(), OrganizeOutput.BASIS.get(a.basis()), cited,
+                            OrganizeOutput.LOCATION.equals(a.basis()));
                 }
                 for (var c : nonNull(mention.classifications())) {
                     values.add(itemId, "classification", OrganizeOutput.AXIS.get(c.axis()), c.value(),
-                            OrganizeOutput.BASIS.get(c.basis()), cited);
+                            OrganizeOutput.BASIS.get(c.basis()), cited, OrganizeOutput.LOCATION.equals(c.basis()));
                 }
             }
             values.flush();
@@ -173,8 +201,8 @@ class ResultApplier {
 
     /**
      * 새 항목(mention 번호)을 기존 항목 ID에 잇는다. 읽은 단서 글이 겹치거나 이름이 같은 항목 중 가장 많이 겹치는 것을 고른다.
-     * 이어지지 않은 기존 항목은 지운다. 단, 사용자 결정(사용자 값·거절·제거, 사용자 연결·해당 없음·해제·대상 삭제)이 있는 항목은
-     * 값까지 그대로 남긴다.
+     * 이어지지 않은 기존 항목은 지운다. 단, 사용자 결정(사용자 값·거절·제거, 사용자 연결·해당 없음·해제·대상 삭제)이나
+     * 단서 보완(사용자 단서·보완 사진)이 있는 항목은 값까지 그대로 남긴다.
      */
     private Map<Integer, UUID> matchItems(UUID materialId, List<OrganizeOutput.Mention> mentions) {
         var existing = db.sql("""
@@ -211,10 +239,39 @@ class ResultApplier {
                                               and (v.basis = 'user' or v.state in ('dismissed', 'removed')))
                               and not exists (select 1 from item_links l where l.item_id = i.id
                                               and (l.origin = 'user' or l.status in ('rejected', 'unlinked', 'target_deleted')))
+                              and not i.clues @> '[{"basis": "user"}]'
+                              and not exists (select 1 from materials s where s.supplement_for_item_id = i.id)
                             """)
                     .param("ids", gone).update();
         }
         return matched;
+    }
+
+    /**
+     * 단서 보완: 보완한 항목에 가장 많이 겹치는 새 항목 하나만 잇는다. 겹치는 것이 없으면 아무것도 바꾸지 않는다
+     * (보완 후에도 정하지 못함과 같다).
+     */
+    private Map<Integer, UUID> enrichMatch(UUID itemId, List<OrganizeOutput.Mention> mentions) {
+        var item = db.sql("""
+                        select i.id, i.clues::text as clues, n.value_norm as name from items i
+                        left join info_values n on n.item_id = i.id and n.field = 'target_name' and n.state = 'current'
+                        where i.id = :item
+                        """)
+                .param("item", itemId).query(ItemRow.class).list().get(0);
+        var known = clueTexts(item.clues());
+        OrganizeOutput.Mention best = null;
+        var bestScore = 0;
+        for (var mention : mentions) {
+            var clues = nonNull(mention.legibleClues()).stream().map(c -> InfoValues.norm(c.text())).collect(Collectors.toSet());
+            var name = mention.targetName() == null ? null : InfoValues.norm(mention.targetName());
+            var score = 2 * (int) known.stream().filter(clues::contains).count()
+                    + (name != null && !name.isEmpty() && name.equals(item.name()) ? 1 : 0);
+            if (score > bestScore) {
+                best = mention;
+                bestScore = score;
+            }
+        }
+        return best == null ? Map.of() : Map.of(best.mentionNo(), itemId);
     }
 
     private static List<String> clueTexts(String json) {
@@ -247,25 +304,31 @@ class ResultApplier {
     /**
      * 같은 칸의 같은 값은 한 번만 넣는다. 검색 근거 값에는 그 항목이 인용한 근거를 붙인다.
      * 사용자 결정이 있는 칸은 모아 두었다가 {@link #flush()}에서 칸 전체의 변경 제안으로 넣는다.
+     * 값의 입력 지문은 항목 값이면 그 항목의 지문(사용자 단서·보완 사진 포함), 자료 값이면 자료 지문이다.
      */
     private final class Values {
         private record Pending(UUID itemId, String field, String key, String value, String norm, String basis,
-                               List<ClaudeGateway.EvidenceItem> cited) {
+                               List<ClaudeGateway.EvidenceItem> cited, boolean locationBased) {
         }
 
         private final JobQueue.Job job;
         private final Timestamp now;
-        private final String fingerprint;
+        private final AnalysisInput.Prepared prepared;
+        private final List<ValueRow> rows;
         private final Set<String> decidedSlots;
         private final Map<String, Set<String>> currentInDecided = new HashMap<>();
         private final Set<String> sameBasis = new HashSet<>();
         private final Map<String, List<Pending>> proposals = new java.util.LinkedHashMap<>();
         private final Set<String> seen = new HashSet<>();
+        /** 이번 결과로 다시 본 범위(항목 ID, 자료 전체는 null) */
+        private final Set<UUID> scopes = new HashSet<>();
 
-        Values(JobQueue.Job job, Timestamp now, String fingerprint, List<ValueRow> rows, Set<String> decidedSlots) {
+        Values(JobQueue.Job job, Timestamp now, AnalysisInput.Prepared prepared, List<ValueRow> rows,
+               Set<String> decidedSlots) {
             this.job = job;
             this.now = now;
-            this.fingerprint = fingerprint;
+            this.prepared = prepared;
+            this.rows = rows;
             this.decidedSlots = decidedSlots;
             for (var r : rows) {
                 if (!decidedSlots.contains(r.slot())) continue;
@@ -276,17 +339,27 @@ class ResultApplier {
             }
         }
 
+        void scope(UUID itemId) {
+            scopes.add(itemId);
+        }
+
         void add(UUID itemId, String field, String key, String value, String basis) {
             add(itemId, field, key, value, basis, List.of());
         }
 
         void add(UUID itemId, String field, String key, String value, String basis,
                  List<ClaudeGateway.EvidenceItem> cited) {
+            add(itemId, field, key, value, basis, cited, false);
+        }
+
+        /** `byLocation`: 모델이 촬영 위치로 냈다고 한 값. 위치가 입력에 들어갔을 때만 ‘위치 근거’로 남긴다. */
+        void add(UUID itemId, String field, String key, String value, String basis,
+                 List<ClaudeGateway.EvidenceItem> cited, boolean byLocation) {
             if (value == null || value.isBlank()) return;
             var norm = InfoValues.norm(value);
             var slot = slot(itemId, field, key);
             if (!seen.add(slot + "|" + norm)) return;
-            var pending = new Pending(itemId, field, key, value, norm, basis, cited);
+            var pending = new Pending(itemId, field, key, value, norm, basis, cited, byLocation && prepared.usedLocation());
             if (decidedSlots.contains(slot)) proposals.computeIfAbsent(slot, k -> new ArrayList<>()).add(pending);
             else insert(pending, "current");
         }
@@ -294,16 +367,19 @@ class ResultApplier {
         /**
          * 사용자 결정이 있는 칸: 새 결과(칸의 값 전체)가 지금 값과 같으면 넣지 않는다. 같은 입력 지문·근거 종류의 값이
          * 그 칸에 이미 있었어도 넣지 않는다. 아니면 이전 제안을 대신해 새 결과 전체를 제안으로 넣는다(적용하면 칸을 바꾼다).
+         * 다시 본 범위에서 이번에 다시 내지 않은 이전 제안은 입력 지문이 다르면(새 근거로 다시 봤으면) 거둔다.
+         * 지문이 같으면(‘다시 시도’) 그대로 둔다.
          */
         void flush() {
-            // shortcut: 새 결과에 아예 없는 칸의 이전 제안은 그대로 둔다. 같은 자료의 입력이 바뀌는 재분석(단서 보완·위치, #59)에서
-            // 지문이 다른 이전 제안을 거둘지 정한다.
+            var renewed = new HashSet<String>();
             proposals.forEach((slot, values) -> {
                 var norms = values.stream().map(Pending::norm).collect(Collectors.toSet());
                 if (norms.equals(currentInDecided.getOrDefault(slot, Set.of()))) return;
+                var fingerprint = prepared.fingerprintOf(values.get(0).itemId());
                 if (values.stream().anyMatch(v -> sameBasis.contains(slot + "|" + fingerprint + "|" + v.basis()))) {
                     return;
                 }
+                renewed.add(slot);
                 var first = values.get(0);
                 db.sql("""
                                 update info_values set state = 'superseded'
@@ -314,6 +390,14 @@ class ResultApplier {
                         .param("field", first.field()).param("key", first.key()).update();
                 values.forEach(v -> insert(v, "proposed"));
             });
+            var stale = rows.stream()
+                    .filter(r -> r.state().equals("proposed") && scopes.contains(r.itemId()) && !renewed.contains(r.slot())
+                            && !prepared.fingerprintOf(r.itemId()).equals(r.inputFingerprint()))
+                    .map(ValueRow::id).toList();
+            if (!stale.isEmpty()) {
+                db.sql("update info_values set state = 'superseded' where id in (:ids) and state = 'proposed'")
+                        .param("ids", stale).update();
+            }
         }
 
         private void insert(Pending v, String state) {
@@ -322,9 +406,9 @@ class ResultApplier {
             db.sql("""
                             insert into info_values (id, account_id, material_id, item_id, field, key, value_text,
                                                      value_norm, class_value_id, basis, state, job_id, created_at,
-                                                     evidence, input_fingerprint)
+                                                     evidence, input_fingerprint, location_based)
                             values (:id, :account, :material, :item, :field, :key, :value, :norm, :class, :basis,
-                                    :state, :job, :now, cast(:evidence as jsonb), :fingerprint)
+                                    :state, :job, :now, cast(:evidence as jsonb), :fingerprint, :location)
                             on conflict do nothing
                             """)
                     .param("id", UUID.randomUUID()).param("account", job.accountId())
@@ -333,7 +417,8 @@ class ResultApplier {
                     .param("class", classValue).param("basis", v.basis()).param("state", state)
                     .param("job", job.id()).param("now", now)
                     .param("evidence", json(v.basis().equals("searched") ? v.cited() : List.of()))
-                    .param("fingerprint", fingerprint).update();
+                    .param("fingerprint", prepared.fingerprintOf(v.itemId())).param("location", v.locationBased())
+                    .update();
         }
     }
 

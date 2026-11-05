@@ -121,7 +121,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** ‘다시 시도’ — 정리 작업을 새로 등록한다. 이전 적용 결과는 새 결과가 적용될 때까지 남는다. */
+        /** ‘다시 시도’ — 정리 작업을 새로 등록한다. 마지막 작업이 단서 보완이면 그 항목의 보완(enrich_item)을 다시 등록한다. 이전 적용 결과는 새 결과가 적용될 때까지 남는다. */
         post: operations["reorganizeMaterial"];
         delete?: never;
         options?: never;
@@ -406,6 +406,45 @@ export interface paths {
         put?: never;
         /** 받는 사람 화면 미리보기 — 공개 내용과 그 지문, 다른 대상이 함께 보이는 원본 경고 */
         post: operations["previewShare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/{id}/items/{itemId}/clues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** ‘아는 내용 적기’ — 항목에 사용자 단서(basis user)를 붙이고 그 항목만 다시 알아보는 enrich_item 작업을 등록한다. 적은 이름은 단서일 뿐 곧바로 대상명이 되지 않는다. 정리 중이어도 받는다. */
+        post: operations["addItemClue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/materials/{id}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 사진별 위치 사용 켜기·끄기. 켜면 다음 분석부터 위치를 쓴다(‘위치 포함해 다시 분석’은 재분석을 따로 요청한다). 끄면 지금 값은 그대로 두고(‘위치 근거’로 남는다) 적용 전인 위치 근거 제안을 거둔다. `reanalyze`면 위치 없이 다시 분석한다. 위치를 쓴 작업이 진행 중이면 그 결과는 적용되지 않고 같은 작업이 위치 없이 다시 등록된다. */
+        put: operations["setMaterialLocation"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -789,6 +828,11 @@ export interface components {
              * @enum {string}
              */
             locationEnabled?: "true" | "false";
+            /**
+             * Format: uuid
+             * @description 보완 사진이면 원래 항목. 서버 보관과 같은 트랜잭션에서 그 항목의 enrich_item 작업을 등록한다. 항목이 그 사이 지워졌으면 참조 없이 일반 자료로 저장한다. 사진에만 쓴다.
+             */
+            supplementForItemId?: string;
         };
         UploadResult: {
             /** Format: uuid */
@@ -809,6 +853,8 @@ export interface components {
         InfoValue: {
             /** @description 속성 이름, 분류 축(`kind`·`topic`·`region`). 그 밖에는 빈 문자열 */
             key: string;
+            /** @description 사진의 촬영 위치를 써서 낸 값(‘위치 근거’ 배지) */
+            locationBased: boolean;
             value: string;
             basis: components["schemas"]["Basis"];
             /** @description `searched` 값의 근거 링크(분석 B1에서 모은 번호 붙은 근거) */
@@ -840,6 +886,11 @@ export interface components {
             clues: {
                 text: string;
                 location: string;
+                /**
+                 * @description `original` 자료에서 읽음, `user` 단서 더하기로 사용자가 적음
+                 * @enum {string}
+                 */
+                basis: "original" | "user";
             }[];
             /** @description 연결 판단 전이거나 not_needed면 없다 */
             link?: components["schemas"]["ItemLink"] | null;
@@ -1177,10 +1228,10 @@ export interface components {
         MaterialIds: {
             ids: string[];
         };
-        /** @description 삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름, 지울 자료에서 나온 자동 위치가 빠지면 ‘지도 정보’), last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다), bundle = 지울 자료가 들어 있는 묶음(자료만 빠지고 묶음은 남는다). 공유·보완 단서는 해당 티켓이 종류를 더한다. */
+        /** @description 삭제 영향 한 줄. target_info = 지울 자료에서만 나온 값이 있어 대표 정보가 바뀌는 대상(`fields`는 그 칸 이름, 지울 자료에서 나온 자동 위치가 빠지면 ‘지도 정보’), last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다), bundle = 지울 자료가 들어 있는 묶음(자료만 빠지고 묶음은 남는다), supplement_clue = 지울 보완 사진이 남는 자료의 항목 단서에서 빠진다(`id` 원래 자료, `name` 항목 이름), supplement_photo = 지울 자료의 항목을 보완한 사진은 별도 자료로 남는다(`id` 보완 사진, `name` 그 제목). 공유는 해당 티켓이 종류를 더한다. */
         DeletionImpact: {
             /** @enum {string} */
-            kind: "target_info" | "last_material" | "bundle";
+            kind: "target_info" | "last_material" | "bundle" | "supplement_clue" | "supplement_photo";
             /** Format: uuid */
             id?: string;
             name?: string | null;
@@ -1339,7 +1390,15 @@ export interface components {
             /** Format: date-time */
             capturedAt?: string;
             locationEnabled: boolean;
+            /** @description 촬영 위치가 있어 위치 사용을 켤 수 있다 */
+            hasLocation: boolean;
             processing: components["schemas"]["Processing"];
+            /** @description 가장 최근 작업이 단서 보완(enrich_item)이면 그 항목. 그때 `processing`·`problem`·`done`은 그 항목의 보완 상태다 (‘새 사진으로 알아보는 중’ / 보완 처리 문제 / 보완 끝 — 항목 상태가 아직 판단 불가면 ‘보완 후에도 정하지 못함’). */
+            enrichItemId?: string | null;
+            /** @description 보완 사진이면 원래 자료와 항목 */
+            supplementFor?: components["schemas"]["SupplementRef"] | null;
+            /** @description 이 자료의 항목을 보완한 사진(각각 별도 자료) */
+            supplements: components["schemas"]["SupplementRef"][];
             problem?: components["schemas"]["Problem"] | null;
             organization?: components["schemas"]["Organization"] | null;
             link?: components["schemas"]["LinkContent"] | null;
@@ -1347,6 +1406,15 @@ export interface components {
             sharedUrl?: string | null;
             /** @description 공유로 사진과 함께 받은 글 */
             sharedText?: string | null;
+        };
+        /** @description 보완 사진과 원래 항목의 짝. `materialId`·`title`은 상대 자료(보완 사진에서는 원래 자료, 원래 자료에서는 보완 사진)와 그 설명형 제목(정리 전이면 null), `itemName`은 원래 항목의 지금 이름이다. */
+        SupplementRef: {
+            /** Format: uuid */
+            materialId: string;
+            /** Format: uuid */
+            itemId: string;
+            itemName?: string | null;
+            title?: string | null;
         };
         /** @description 링크 자료의 확보한 외부 내용(URL 보관과 따로 둔다). 확보를 시도하기 전이면 자료 상세에 없다. `failed`면 ‘내용을 읽지 못함’으로 보여 주고 URL만으로 정리한다. */
         LinkContent: {
@@ -2457,6 +2525,101 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             /** @description 없거나 다른 계정의 대상이다(`target_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    addItemClue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 단서를 붙이고 작업을 등록했다. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 비었거나 너무 길다(500자, `clue_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 자료·항목이다(`material_not_found`, `item_not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setMaterialLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                    /** @description 끌 때만 쓴다(‘빼고 위치 없이 다시 분석’) */
+                    reanalyze?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 바꾼 뒤의 자료 상세 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaterialDetail"];
+                };
+            };
+            /** @description 사진이 아니거나 촬영 위치가 없는데 켜려 했다(`material_invalid`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description 없거나 다른 계정의 자료다(`material_not_found`). */
             404: {
                 headers: {
                     [name: string]: unknown;
