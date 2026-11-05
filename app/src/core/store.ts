@@ -146,6 +146,15 @@ export type LinkComparison = components['schemas']['LinkComparison'];
 export type LinkCompared = components['schemas']['LinkCompared'];
 export type LinkDecision = components['schemas']['LinkDecision'];
 export type LinkWork = { state: 'applying' | 'failed'; decision: LinkDecision };
+export type ShareSelection = Omit<components['schemas']['ShareSelection'], 'fingerprint'>;
+/** 공개 항목. 사진이면 앱에서 그릴 원본 주소가 붙는다. */
+export type ShareEntry = components['schemas']['ShareEntry'] & { image?: ImageRef };
+export type ShareContent = Omit<components['schemas']['ShareContent'], 'entries'> & { entries: ShareEntry[] };
+export type SharePreview = Omit<components['schemas']['SharePreview'], 'content'> & { content: ShareContent };
+export type SharePage = Omit<components['schemas']['SharePage'], 'content'> & { content: ShareContent };
+export type ShareStatus = { page: SharePage | null };
+export type ShareOption = Omit<components['schemas']['ShareOption'], 'material'> & { material: ServerMaterial };
+export type ShareOptions = Omit<components['schemas']['ShareOptions'], 'materials'> & { materials: ShareOption[] };
 export type Processing = components['schemas']['Processing'];
 export type Problem = components['schemas']['Problem'];
 
@@ -483,6 +492,14 @@ export function createStore({
   const serverImage = (id: string, which: 'original' | 'thumbnail', token: string): ImageRef => ({
     uri: `${baseUrl}/api/materials/${id}/${which}`,
     headers: authHeader(token),
+  });
+  // 미리보기·공유 관리에서 사진은 내 원본으로 그린다(받는 사람 페이지와 같은 이미지).
+  const shareContent = (content: components['schemas']['ShareContent'], token: string): ShareContent => ({
+    ...content,
+    entries: content.entries.map((e) => ({
+      ...e,
+      image: e.hasImage ? serverImage(e.materialId, 'original', token) : undefined,
+    })),
   });
 
   async function localSnapshot(row: Row): Promise<Snapshot | null> {
@@ -1019,6 +1036,80 @@ export function createStore({
     /** 반영하지 못한 선택을 버린다(기존 연결은 그대로다). */
     cancelLink(itemId: string) {
       if (linkWork.delete(itemId)) notify();
+    },
+
+    /** ‘공유 관리’ 상태. 활성 공유가 없으면 page가 null, 못 읽으면 `unavailable`이다. */
+    async shareStatus(targetId: string): Promise<ShareStatus | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/targets/{id}/share', { params: { path: { id: targetId } }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      if (!data) return 'unavailable';
+      return { page: data.page ? { ...data.page, content: shareContent(data.page.content, session.token) } : null };
+    },
+
+    /** 공유할 자료 고르기. 못 읽으면 `unavailable`이다. */
+    async shareOptions(targetId: string): Promise<ShareOptions | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      const { data } = await api
+        .GET('/api/targets/{id}/share/options', { params: { path: { id: targetId } }, headers: authHeader(session.token) })
+        .catch(() => ({ data: undefined }));
+      if (!data) return 'unavailable';
+      return {
+        ...data,
+        materials: data.materials.map((o) => ({
+          ...o,
+          material: {
+            ...o.material,
+            thumbnail: o.material.hasThumbnail ? serverImage(o.material.id, 'thumbnail', session.token) : undefined,
+          },
+        })),
+      };
+    },
+
+    /** 받는 사람 화면 미리보기. 실패하면 오류를 던진다. */
+    async previewShare(targetId: string, selection: ShareSelection): Promise<SharePreview> {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { data } = await api.POST('/api/targets/{id}/share/preview', {
+        params: { path: { id: targetId } },
+        headers: authHeader(session.token),
+        body: selection,
+      });
+      if (!data) throw new Error('preview failed');
+      return { ...data, content: shareContent(data.content, session.token) };
+    },
+
+    /**
+     * 미리본 지문으로 링크를 만든다. 미리보기 뒤 내용이 바뀌었으면 아무것도 만들지 않고 `stale`이다(다시 미리본다).
+     * 그 밖의 실패는 오류를 던진다.
+     */
+    async createShare(targetId: string, selection: ShareSelection, fingerprint: string): Promise<SharePage | 'stale'> {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { data, error } = await api.POST('/api/targets/{id}/share', {
+        params: { path: { id: targetId } },
+        headers: authHeader(session.token),
+        body: { ...selection, fingerprint },
+      });
+      if (error?.error === 'share_preview_stale') return 'stale';
+      if (!data) throw new Error('share failed');
+      notify();
+      return { ...data, content: shareContent(data.content, session.token) };
+    },
+
+    /** 공유 종료. 실패하면 오류를 던진다(링크는 아직 열려 있다). */
+    async endShare(targetId: string) {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response } = await api.DELETE('/api/targets/{id}/share', {
+        params: { path: { id: targetId } },
+        headers: authHeader(session.token),
+      });
+      if (!response.ok) throw new Error(`end share failed: ${response.status}`);
+      notify();
     },
 
     /** 홈 ‘확인할 내용’. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */
