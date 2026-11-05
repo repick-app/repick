@@ -1,6 +1,6 @@
 import { FlatList, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BudgetBanner, MaterialCard, OfflineBanner, SearchBar, useMaterials } from '../../materials';
+import { BudgetBanner, MaterialCard, OfflineBanner, QuickTerms, SearchBar, useMaterials } from '../../materials';
 import { colors } from '../../ui';
 
 export default function Library() {
@@ -17,6 +17,7 @@ export default function Library() {
             <OfflineBanner />
             <BudgetBanner cards={cards} />
             <SearchBar />
+            <QuickTerms />
           </>
         }
         ListEmptyComponent={<Text style={styles.empty}>저장한 자료가 여기에 모여요.</Text>}

@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { isOnline, store } from './core/expo';
-import type { ImageRef, Kind, LocalMaterial, Processing } from './core/store';
+import type { ImageRef, Kind, LocalMaterial, Processing, ServerMaterial } from './core/store';
 import { colors } from './ui';
 
 /** 배지가 없으면(정리됨) 표시하지 않는다. */
@@ -17,6 +17,16 @@ const PROCESSING_BADGE: Record<Processing, string | undefined> = {
   problem: '정리 문제',
   done: undefined,
 };
+
+/** 서버 자료의 카드. 정리된 자료는 설명형 제목을 보여 준다. */
+export const serverCard = (m: ServerMaterial): Card => ({
+  id: m.id,
+  kind: m.kind,
+  savedAt: m.savedAt,
+  preview: m.title ?? m.preview ?? '',
+  badge: PROCESSING_BADGE[m.processing],
+  image: m.thumbnail,
+});
 
 /** 기기에만 있는 자료의 배지. 전송 상태와 대기 사유로 정한다. */
 export function badgeFor(m: LocalMaterial) {
@@ -49,15 +59,7 @@ export function useMaterials() {
         ...pending
           .filter((m) => !onServer.has(m.id))
           .map((m) => ({ id: m.id, kind: m.kind, savedAt: m.savedAt, preview: m.preview, badge: badgeFor(m), image: m.image })),
-        ...server.map((m) => ({
-          id: m.id,
-          kind: m.kind,
-          savedAt: m.savedAt,
-          // 정리된 자료는 설명형 제목을 보여 준다.
-          preview: m.title ?? m.preview ?? '',
-          badge: PROCESSING_BADGE[m.processing],
-          image: m.thumbnail,
-        })),
+        ...server.map(serverCard),
       ].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt)),
     );
   }, []);
@@ -96,24 +98,62 @@ export function WaitingBudgetBand() {
   );
 }
 
-/** 검색 자리. 오프라인에서는 흐리게 두고 이유를 보여 준다. */
+/** 검색 자리. 누르면 다시 찾기 화면으로 간다. 오프라인에서는 흐리게 두고 이유를 보여 준다. */
 export function SearchBar() {
   const online = useOnline();
   return (
-    <View style={!online && styles.dimmed} accessibilityState={{ disabled: true }}>
-      {/* 검색 동작은 #54에서 붙인다. */}
-      <View style={styles.search}>
+    <View style={!online && styles.dimmed}>
+      <Pressable
+        style={styles.search}
+        disabled={!online}
+        onPress={() => router.push('/search')}
+        accessibilityRole="button"
+        accessibilityLabel="기억나는 단어로 찾기"
+        accessibilityState={{ disabled: !online }}
+      >
         <Ionicons name="search-outline" size={18} color={colors.muted} />
         <Text style={styles.searchText}>기억나는 단어로 찾기</Text>
-      </View>
+      </Pressable>
       {!online && <Text style={styles.searchHint}>연결되면 쓸 수 있어요</Text>}
+    </View>
+  );
+}
+
+/** 빠른 검색어 칩. 누르면 그 말 하나로 찾는다(여러 칩을 조건으로 묶지 않는다). */
+export function QuickTerms({ onPick }: { onPick?: (term: string) => void }) {
+  const online = useOnline();
+  const [terms, setTerms] = useState<string[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      void store.quickTerms().then((t) => alive && setTerms(t));
+      return () => {
+        alive = false;
+      };
+    }, []),
+  );
+  if (!online || !terms.length) return null;
+  return (
+    <View style={styles.chips}>
+      {terms.map((term) => (
+        <Pressable
+          key={term}
+          style={styles.chip}
+          onPress={() => (onPick ? onPick(term) : router.push({ pathname: '/search', params: { q: term } }))}
+          accessibilityRole="button"
+          accessibilityLabel={`${term}로 찾기`}
+        >
+          <Text style={styles.chipText}>{term}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
 
 const FALLBACK_TITLE: Record<Kind, string> = { text: '텍스트 메모', link: '링크', image: '사진' };
 
-export function MaterialCard({ card }: { card: Card }) {
+/** evidence: 다시 찾기에서 어디서 일치했는지(카드 아래 띠) */
+export function MaterialCard({ card, evidence }: { card: Card; evidence?: string }) {
   const title = card.preview.split('\n')[0] || FALLBACK_TITLE[card.kind];
   return (
     <Pressable
@@ -129,6 +169,11 @@ export function MaterialCard({ card }: { card: Card }) {
         {card.badge ? <Text style={styles.badge}>{card.badge}</Text> : <View />}
         <Text style={styles.meta}>{new Date(card.savedAt).toLocaleString()}</Text>
       </View>
+      {evidence && (
+        <Text style={styles.evidence} numberOfLines={2}>
+          {evidence}
+        </Text>
+      )}
     </Pressable>
   );
 }
@@ -182,4 +227,23 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   meta: { fontSize: 12, color: colors.muted },
+  evidence: {
+    fontSize: 13,
+    color: colors.text,
+    backgroundColor: colors.notice,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    overflow: 'hidden',
+  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    borderColor: colors.border,
+    borderWidth: 1,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  chipText: { fontSize: 14, color: colors.text },
 });

@@ -260,6 +260,42 @@ paths:
                 $ref: '#/components/schemas/MaterialList'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/search:
+    get:
+      operationId: searchMaterials
+      summary: 기억나는 단어(일반 검색어)로 자료를 찾는다.
+      description: >
+        항목 이름·구분 단위, 설명형 제목, 요약, 키워드, 메모, 텍스트 메모 본문, 출처(제목·작성자/채널·URL 도메인),
+        속성값, 분류값 이름, 확보한 링크 본문 앞부분에서 찾는다. 띄어쓰기·대소문자를 뺀 부분 일치와 pg_trgm 단어
+        유사도(오타)로 맞춘다. 결과 단위는 자료, 최근 저장순이며 자료마다 가장 잘 맞은 한 곳을 `match`로 붙인다.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 검색 결과
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/search/quick-terms:
+    get:
+      operationId: quickSearchTerms
+      summary: 빠른 검색어(보관함에서 가장 많은 자료에 붙은 키워드, 최대 8개)를 돌려준다.
+      responses:
+        '200':
+          description: 빠른 검색어
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuickTerms'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 components:
   securitySchemes:
     session:
@@ -521,6 +557,58 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MaterialSummary'
+    SearchField:
+      type: string
+      description: 일치한 필드
+      enum: [target_name, identity_unit, descriptive_title, summary, keyword, memo, text, source_title,
+             source_author, source_domain, attribute, classification, link_body]
+    TermMatch:
+      type: object
+      description: 단어 일치 근거
+      required: [field, value]
+      properties:
+        field:
+          $ref: '#/components/schemas/SearchField'
+        key:
+          type: string
+          description: 속성이면 속성 이름, 분류면 분류 기준(kind·topic·region)
+        item:
+          type: string
+          description: 항목 값이면 그 항목의 이름(자료 전체 값이면 없다)
+        value:
+          type: string
+          description: 맞은 값(긴 값은 맞은 곳 근처만)
+    SearchHit:
+      allOf:
+        - $ref: '#/components/schemas/MaterialSummary'
+        - type: object
+          required: [match]
+          properties:
+            match:
+              $ref: '#/components/schemas/TermMatch'
+    SearchResult:
+      type: object
+      required: [query, materials, scope]
+      properties:
+        query:
+          type: string
+        materials:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchHit'
+        scope:
+          type: array
+          description: 찾은 범위(필드)
+          items:
+            $ref: '#/components/schemas/SearchField'
+    QuickTerms:
+      type: object
+      required: [terms]
+      properties:
+        terms:
+          type: array
+          items:
+            type: string
     MaterialDetail:
       type: object
       required: [id, kind, inputPath, savedAt, hasThumbnail, locationEnabled, processing]

@@ -149,6 +149,22 @@ function fakeServer() {
         : json(404, {});
     }
     if (url.pathname === '/api/storage/limits') return json(200, { maxOriginalBytes });
+    if (url.pathname === '/api/search') {
+      const q = url.searchParams.get('q') ?? '';
+      const materials = [...saved.entries()]
+        .filter(([, m]) => m.accountId === accountId && (m.text ?? '').includes(q))
+        .map(([mid, m]) => ({
+          id: mid,
+          kind: m.kind,
+          savedAt: m.savedAt,
+          preview: m.text,
+          hasThumbnail: !!m.file,
+          processing: 'done',
+          match: { field: 'text', value: m.text },
+        }));
+      return json(200, { query: q, materials, scope: ['text', 'memo'] });
+    }
+    if (url.pathname === '/api/search/quick-terms') return json(200, { terms: ['제주', '카페'] });
     if (url.pathname === '/api/materials') {
       // 목록을 계산한 뒤 응답만 늦춘다(조회 도중 다른 일이 끝나는 경우).
       const gate = listGate;
@@ -963,4 +979,23 @@ test('shared materials are uploaded through share_in with the link that came wit
     sharedText: '애월 카페',
   });
   expect(server.saved.get(text.id)).toMatchObject({ kind: 'text', inputPath: 'share_in' });
+});
+
+test('search returns matching server materials with where they matched, and is unavailable offline', async () => {
+  const { store, server } = setup();
+  await store.init();
+  await store.save(text('애월 카페 메모'));
+  await store.save(text('오름 메모'));
+  await store.sendPending();
+
+  const result = await store.search('카페');
+  expect(result).toMatchObject({
+    scope: ['text', 'memo'],
+    hits: [{ preview: '애월 카페 메모', match: { field: 'text', value: '애월 카페 메모' } }],
+  });
+  expect(await store.quickTerms()).toEqual(['제주', '카페']);
+
+  server.setOnline(false);
+  expect(await store.search('카페')).toBe('unavailable');
+  expect(await store.quickTerms()).toEqual([]);
 });

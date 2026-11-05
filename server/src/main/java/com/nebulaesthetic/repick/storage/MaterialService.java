@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -230,7 +231,16 @@ public class MaterialService {
 
     // shortcut: 페이지 없이 최근 200개만 준다. 보관함이 커지면 saved_at 커서로 나눈다.
     public List<Summary> list(CurrentAccount account) {
-        return db.sql("""
+        return summaries(account, null);
+    }
+
+    /** 고른 자료(null이면 전체)의 카드 요약, 최근 저장순. 다시 찾기 결과가 보관함 목록과 같은 모양을 쓰게 한다. */
+    public List<Summary> summaries(CurrentAccount account, Collection<UUID> ids) {
+        if (ids != null && ids.isEmpty()) return List.of();
+        // 전체 목록만 최근 200개로 자른다(위 shortcut). 고른 자료(검색 결과)는 모두 돌려준다.
+        var limit = ids == null ? "limit 200" : "";
+        var where = ids == null ? "" : "and m.id in (:ids)";
+        var query = db.sql("""
                         select m.id, m.kind, m.saved_at, left(coalesce(m.text_body, m.url), :len) as preview,
                                t.value_text as title, m.thumbnail_key is not null as has_thumbnail,
                                p.processing_state as processing
@@ -238,11 +248,12 @@ public class MaterialService {
                         join material_processing p on p.material_id = m.id
                         left join info_values t on t.material_id = m.id and t.item_id is null
                              and t.field = 'descriptive_title' and t.state = 'current'
-                        where m.account_id = :account
-                        order by m.saved_at desc, m.id limit 200
-                        """)
-                .param("len", PREVIEW_LENGTH).param("account", account.id())
-                .query(Summary.class).list();
+                        where m.account_id = :account %s
+                        order by m.saved_at desc, m.id %s
+                        """.formatted(where, limit))
+                .param("len", PREVIEW_LENGTH).param("account", account.id());
+        if (ids != null) query = query.param("ids", ids);
+        return query.query(Summary.class).list();
     }
 
     public Detail get(CurrentAccount account, UUID id) {
