@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -33,12 +34,15 @@ class LinkDecisions {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final LinkReview review;
+    private final ApplicationEventPublisher events;
 
-    LinkDecisions(JdbcClient db, TransactionTemplate tx, Clock clock, LinkReview review) {
+    LinkDecisions(JdbcClient db, TransactionTemplate tx, Clock clock, LinkReview review,
+                  ApplicationEventPublisher events) {
         this.db = db;
         this.tx = tx;
         this.clock = clock;
         this.review = review;
+        this.events = events;
     }
 
     /**
@@ -112,7 +116,7 @@ class LinkDecisions {
             }
             case "unlink" -> {
                 if (count(item, "linked") == 0) throw new ApiException(HttpStatus.NOT_FOUND, "link_not_found");
-                endLinked(item, "unlinked", now);
+                endLinked(account, item, now);
                 settle(item, "no_match");
             }
         }
@@ -145,7 +149,7 @@ class LinkDecisions {
         if (!Boolean.TRUE.equals(d.confirmed()) && review.conflicts(item.id(), d.targetId())) {
             throw new ApiException(HttpStatus.CONFLICT, "link_conflict");
         }
-        endLinked(item, "unlinked", now);
+        endLinked(account, item, now);
         db.sql("delete from item_links where item_id = :item and status = 'candidate' and target_id = :target")
                 .param("item", item.id()).param("target", d.targetId()).update();
         endCandidates(item, now);
@@ -159,15 +163,20 @@ class LinkDecisions {
         settle(item, null);
     }
 
-    /** 현재 연결을 끝낸다. 결정 당시 지문을 남겨 같은 근거로 다시 붙이지 않는다. */
-    private void endLinked(ItemRow item, String status, Timestamp now) {
-        db.sql("""
-                        update item_links set status = :status, needs_confirmation = false, ended_at = :now,
+    /**
+     * 현재 연결을 해제한다. 결정 당시 지문을 남겨 같은 근거로 다시 붙이지 않는다.
+     * 빠진 대상의 공유에서 그 자료를 같은 트랜잭션에서 영구 제외한다(LinkEvents.Ended).
+     */
+    private void endLinked(CurrentAccount account, ItemRow item, Timestamp now) {
+        var ended = db.sql("""
+                        update item_links set status = 'unlinked', needs_confirmation = false, ended_at = :now,
                                               input_fingerprint = :fingerprint
                         where item_id = :item and status = 'linked'
+                        returning target_id
                         """)
-                .param("status", status).param("now", now).param("fingerprint", item.fingerprint())
-                .param("item", item.id()).update();
+                .param("now", now).param("fingerprint", item.fingerprint())
+                .param("item", item.id()).query(UUID.class).list();
+        ended.forEach(t -> events.publishEvent(new LinkEvents.Ended(account.id(), item.materialId(), t)));
     }
 
     /** 남은 후보를 해당 없음으로 끝낸다. */

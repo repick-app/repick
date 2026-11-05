@@ -34,13 +34,20 @@ const day = (iso: string) => {
 const titleOf = (o: ShareOption) =>
   (o.material.title ?? o.material.preview ?? '').split('\n')[0] || KIND_LABEL[o.material.kind];
 
+/** 공유한 항목의 이름(자료 고르기 목록에 없으면 항목 내용으로) */
+const entryTitle = (e: ShareEntry, options: ShareOptions | null) => {
+  const o = options?.materials.find((m) => m.material.id === e.materialId);
+  return o ? titleOf(o) : (e.linkTitle ?? e.text?.split('\n')[0] ?? e.url ?? KIND_LABEL[e.kind]);
+};
+
 type Step =
   | { kind: 'loading' }
   | { kind: 'unavailable' }
   | { kind: 'select' }
   | { kind: 'preview'; preview: SharePreview }
   | { kind: 'done'; page: SharePage }
-  | { kind: 'manage'; page: SharePage };
+  | { kind: 'manage'; page: SharePage }
+  | { kind: 'refresh'; page: SharePage; preview: SharePreview | null };
 
 type Failure = { title: string; body: string; retry: () => void };
 
@@ -62,15 +69,11 @@ export default function TargetShare() {
   useEffect(() => {
     let current = true;
     void (async () => {
-      const status = await store.shareStatus(id);
+      const [status, loaded] = await Promise.all([store.shareStatus(id), store.shareOptions(id)]);
       if (!current) return;
-      if (status === 'unavailable') return setStep({ kind: 'unavailable' });
-      if (status.page) return setStep({ kind: 'manage', page: status.page });
-      const loaded = await store.shareOptions(id);
-      if (!current) return;
-      if (loaded === 'unavailable') return setStep({ kind: 'unavailable' });
+      if (status === 'unavailable' || loaded === 'unavailable') return setStep({ kind: 'unavailable' });
       setOptions(loaded);
-      setStep({ kind: 'select' });
+      setStep(status.page ? { kind: 'manage', page: status.page } : { kind: 'select' });
     })();
     return () => {
       current = false;
@@ -119,6 +122,68 @@ export default function TargetShare() {
     }
   }
 
+  /**
+   * 갱신 미리보기: 지금 공개 중인 자료와 같은 선택(AI 설명·메모 포함 여부도 같게)에서 시작한다.
+   * 새로 생긴 자료와 확인이 끝난 보류 자료는 직접 골라야 들어간다.
+   */
+  async function startRefresh(page: SharePage) {
+    // 고를 수 있는지(확인 중·제외)는 지금 상태로 다시 읽는다.
+    const fresh = await store.shareOptions(id);
+    if (fresh !== 'unavailable') setOptions(fresh);
+    const selectable = new Set(
+      (fresh === 'unavailable' ? options : fresh)?.materials.filter((o) => o.selectable).map((o) => o.material.id),
+    );
+    const base = page.content.entries.map((e) => e.materialId).filter((m) => selectable.has(m));
+    setIncludeAi(page.content.includeAi);
+    setIncludeMemo(page.content.includeMemo);
+    setSelected(base);
+    setStep({ kind: 'refresh', page, preview: null });
+    void previewRefresh(page, base, page.content.includeAi, page.content.includeMemo);
+  }
+
+  async function previewRefresh(page: SharePage, materialIds: string[], ai = includeAi, memo = includeMemo) {
+    setFailure(null);
+    if (materialIds.length === 0) return setStep({ kind: 'refresh', page, preview: null });
+    setBusy(true);
+    try {
+      const next = await store.previewShare(id, { materialIds, includeAi: ai, includeMemo: memo });
+      setStep({ kind: 'refresh', page, preview: next });
+    } catch {
+      setFailure({
+        title: '미리보기를 만들지 못했어요',
+        body: '받는 사람에게는 지금 내용이 그대로 보여요.',
+        retry: () => void previewRefresh(page, materialIds, ai, memo),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function refresh(page: SharePage, current: SharePreview) {
+    setBusy(true);
+    setFailure(null);
+    setNotice(null);
+    try {
+      const done = await store.refreshShare(id, selection(), current.fingerprint);
+      if (done === 'stale') {
+        setStep({ kind: 'refresh', page, preview: await store.previewShare(id, selection()) });
+        setNotice('미리보기 뒤에 내용이 바뀌었어요. 바뀐 내용을 확인하고 다시 갱신해 주세요.');
+        return;
+      }
+      // 갱신한 뒤 남은 바뀐 내용(고르지 않은 새 자료 등)을 다시 읽는다.
+      const status = await store.shareStatus(id);
+      setStep({ kind: 'manage', page: status !== 'unavailable' && status.page ? status.page : done });
+    } catch {
+      setFailure({
+        title: '공유 내용을 갱신하지 못했어요',
+        body: '받는 사람에게는 이전 내용이 그대로 보여요. 공개 보류·제외한 자료는 계속 숨겨져 있어요.',
+        retry: () => void refresh(page, current),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function end() {
     setBusy(true);
     setEndFailed(false);
@@ -138,11 +203,46 @@ export default function TargetShare() {
     setFailure(null);
     setNotice(null);
     if (step.kind === 'preview') setStep({ kind: 'select' });
+    else if (step.kind === 'refresh') setStep({ kind: 'manage', page: step.page });
     else router.back();
   }
 
-  const title =
-    step.kind === 'select' ? '공유할 자료 고르기' : step.kind === 'preview' ? '미리보기' : step.kind === 'manage' ? '공유 관리' : '공유 페이지';
+  const titles: Partial<Record<Step['kind'], string>> = {
+    select: '공유할 자료 고르기',
+    preview: '미리보기',
+    manage: '공유 관리',
+    refresh: '갱신 미리보기',
+  };
+  const title = titles[step.kind] ?? '공유 페이지';
+
+  /** 미리보기 경고(원본에 다른 대상도 보임). ‘이 자료 빼기’는 고른 자료에서 빼고 다시 미리본다. */
+  const warnings = (preview: SharePreview, drop: (rest: string[]) => void) =>
+    preview.warnings.map((w) => {
+      const name = options?.materials.find((o) => o.material.id === w.materialId);
+      const others = w.alsoShows.join('·');
+      return (
+        <View key={w.materialId} style={styles.warn}>
+          <View style={styles.row}>
+            <Ionicons name="warning-outline" size={18} color={colors.warnText} />
+            <Text style={styles.warnTitle}>
+              {name ? titleOf(name) : '고른 자료'}에 {others}도 함께 보여요
+            </Text>
+          </View>
+          <Text style={styles.warnBody}>원본 전체가 그대로 공개돼요. {others} 부분을 가리거나 잘라 주지 않아요.</Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => {
+              const rest = selected.filter((m) => m !== w.materialId);
+              setSelected(rest);
+              drop(rest);
+            }}
+          >
+            <Text style={styles.action}>이 자료 빼기</Text>
+          </Pressable>
+        </View>
+      );
+    });
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -169,33 +269,7 @@ export default function TargetShare() {
         {step.kind === 'preview' && (
           <>
             <Text style={styles.step}>2/2 · 받는 사람에게 이렇게 보여요</Text>
-            {step.preview.warnings.map((w) => {
-              const name = options?.materials.find((o) => o.material.id === w.materialId);
-              const others = w.alsoShows.join('·');
-              return (
-                <View key={w.materialId} style={styles.warn}>
-                  <View style={styles.row}>
-                    <Ionicons name="warning-outline" size={18} color={colors.warnText} />
-                    <Text style={styles.warnTitle}>
-                      {name ? titleOf(name) : '고른 자료'}에 {others}도 함께 보여요
-                    </Text>
-                  </View>
-                  <Text style={styles.warnBody}>원본 전체가 그대로 공개돼요. {others} 부분을 가리거나 잘라 주지 않아요.</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy}
-                    onPress={() => {
-                      const rest = selected.filter((m) => m !== w.materialId);
-                      setSelected(rest);
-                      if (rest.length === 0) setStep({ kind: 'select' });
-                      else void preview(rest);
-                    }}
-                  >
-                    <Text style={styles.action}>이 자료 빼기</Text>
-                  </Pressable>
-                </View>
-              );
-            })}
+            {warnings(step.preview, (rest) => (rest.length === 0 ? setStep({ kind: 'select' }) : void preview(rest)))}
             <View style={styles.frame}>
               <PageView content={step.preview.content} day={day(new Date().toISOString())} />
             </View>
@@ -211,19 +285,24 @@ export default function TargetShare() {
           </>
         )}
         {step.kind === 'done' && <Done page={step.page} manage={() => setStep({ kind: 'manage', page: step.page })} />}
+        {step.kind === 'refresh' && (
+          <Refresh
+            page={step.page}
+            preview={step.preview}
+            options={options}
+            selected={selected}
+            busy={busy}
+            toggle={(m) => {
+              const next = selected.includes(m) ? selected.filter((x) => x !== m) : [...selected, m];
+              setSelected(next);
+              void previewRefresh(step.page, next);
+            }}
+            warnings={step.preview ? warnings(step.preview, (rest) => void previewRefresh(step.page, rest)) : null}
+          />
+        )}
         {step.kind === 'manage' && (
           <>
-            <View style={styles.row}>
-              <Text style={styles.badge}>공유 중</Text>
-              <Text style={styles.caption}>
-                {day(step.page.createdAt)} 만듦 · 공개 자료 {step.page.content.entries.length}
-              </Text>
-            </View>
-            <LinkRow url={step.page.url} send />
-            <Text style={styles.label}>지금 받는 사람에게 보이는 자료</Text>
-            <View style={styles.frame}>
-              <PageView content={step.page.content} day={day(step.page.createdAt)} />
-            </View>
+            <Manage page={step.page} options={options} refresh={() => void startRefresh(step.page)} />
             <Pressable
               style={styles.endButton}
               onPress={() => {
@@ -237,6 +316,21 @@ export default function TargetShare() {
           </>
         )}
       </ScrollView>
+      {step.kind === 'refresh' && (
+        <View style={[styles.footer, styles.row]}>
+          <Pressable style={[styles.secondary, styles.grow]} onPress={back} accessibilityRole="button">
+            <Text style={styles.secondaryText}>취소</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.primary, styles.grow, (busy || !step.preview) && styles.disabled]}
+            disabled={busy || !step.preview}
+            onPress={() => step.preview && void refresh(step.page, step.preview)}
+            accessibilityRole="button"
+          >
+            <Text style={styles.primaryText}>공유 내용 갱신</Text>
+          </Pressable>
+        </View>
+      )}
       {step.kind === 'select' && (
         <View style={styles.footer}>
           <Pressable
@@ -291,6 +385,186 @@ export default function TargetShare() {
         </View>
       </Modal>
     </SafeAreaView>
+  );
+}
+
+/** 공유 관리(Figma 공유 S4): 상태·링크, 공개 보류, 공유한 뒤 바뀐 내용, 지금 받는 사람에게 보이는 자료 */
+function Manage({ page, options, refresh }: { page: SharePage; options: ShareOptions | null; refresh: () => void }) {
+  // content는 받는 사람에게 지금 보이는 내용이다(제외·보류와 그 자료에서만 나온 이름·종류는 서버가 이미 뺐다).
+  const shown = page.content;
+  const held = page.held;
+  const added = page.changes.filter((c) => c.kind === 'added').length;
+  const summary = [
+    added > 0 && `새 자료 ${added}개`,
+    page.changes.some((c) => c.kind === 'released') && '연결을 확인한 자료',
+    page.changes.some((c) => c.kind === 'updated') && '자료 내용 수정',
+    page.changes.some((c) => c.kind === 'memo') && '대상 메모 수정',
+    page.changes.some((c) => c.kind === 'target') && '대상 이름·종류 수정',
+  ].filter(Boolean);
+  const refreshed = page.updatedAt !== page.createdAt;
+  return (
+    <>
+      <View style={styles.row}>
+        <Text style={styles.badge}>공유 중</Text>
+        <Text style={[styles.caption, styles.grow]}>
+          {day(page.updatedAt)} {refreshed ? '갱신' : '만듦'} · 공개 자료 {shown.entries.length}
+          {held.length > 0 ? ` · 보류 ${held.length}` : ''}
+        </Text>
+      </View>
+      <LinkRow url={page.url} send />
+      {held.length > 0 && (
+        <View style={styles.warn}>
+          <View style={styles.row}>
+            <Ionicons name="eye-off-outline" size={18} color={colors.warnText} />
+            <Text style={styles.warnTitle}>자료 {held.length}개를 공개 보류 중이에요</Text>
+          </View>
+          <Text style={styles.warnBody}>
+            {held.length === 1 ? `‘${entryTitle(held[0], options)}’` : '자료들'}이 이 대상이 맞는지 확인이 필요해 받는 사람에게
+            숨겼어요. 확인한 뒤 갱신하면 다시 보여요.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              held.length === 1
+                ? router.push({ pathname: '/material/[id]', params: { id: held[0].materialId } })
+                : router.push('/review')
+            }
+          >
+            <Text style={styles.labelAction}>연결 확인하기</Text>
+          </Pressable>
+        </View>
+      )}
+      {page.changes.length > 0 && (
+        <View style={styles.info}>
+          <View style={styles.row}>
+            <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
+            <Text style={styles.infoTitle}>공유한 뒤 바뀐 내용 {page.changes.length}</Text>
+          </View>
+          <Text style={styles.infoBody}>{summary.join(' · ')}. 갱신하기 전까지 공유 페이지는 그대로예요.</Text>
+          <Pressable style={[styles.secondary, styles.inline]} onPress={refresh} accessibilityRole="button">
+            <Text style={styles.secondaryText}>갱신 미리보기</Text>
+          </Pressable>
+        </View>
+      )}
+      <Text style={styles.label}>지금 받는 사람에게 보이는 자료</Text>
+      {shown.entries.length > 0 ? (
+        <View style={styles.frame}>
+          <PageView content={shown} day={day(page.updatedAt)} />
+        </View>
+      ) : (
+        <Text style={styles.caption}>모든 자료를 공개 보류 중이라 받는 사람에게는 ‘공유 내용을 확인 중입니다’만 보여요.</Text>
+      )}
+      {held.map((e) => (
+        <View key={e.id} style={[styles.card, styles.dimmed]}>
+          <View style={[styles.thumb, styles.thumbEmpty]}>
+            <Text style={styles.caption}>{KIND_LABEL[e.kind]}</Text>
+          </View>
+          <View style={styles.grow}>
+            <Text style={styles.strong} numberOfLines={1}>
+              {entryTitle(e, options)}
+            </Text>
+            <Text style={styles.caption}>받는 사람에게 숨김</Text>
+            <Text style={styles.warnBadge}>공개 보류</Text>
+          </View>
+        </View>
+      ))}
+    </>
+  );
+}
+
+/** 갱신 미리보기(Figma 공유 S5): 새로 생긴 자료는 고른 것만 넣고, 바뀌는 내용과 받는 사람 화면을 보여 준다. */
+function Refresh(props: {
+  page: SharePage;
+  preview: SharePreview | null;
+  options: ShareOptions | null;
+  selected: string[];
+  busy: boolean;
+  toggle: (id: string) => void;
+  warnings: React.ReactNode;
+}) {
+  const { page, preview, options, selected } = props;
+  const option = (m: string | null | undefined) => options?.materials.find((o) => o.material.id === m);
+  const name = (m: string | null | undefined) => {
+    const o = option(m);
+    return o ? titleOf(o) : '자료';
+  };
+  // 넣을 수 있는 새 자료: 연결됐지만 공유에 없는 자료, 확인이 끝난 보류 자료
+  const pickable = page.changes.filter((c) => (c.kind === 'added' || c.kind === 'released') && option(c.materialId)?.selectable);
+  // 보류 자료 중 이번에 넣지 않는 것(아직 확인 중이라 고를 수 없거나 고르지 않음)은 새 버전에서 빠진다.
+  // 확인이 끝나면 다음 갱신에서 새 자료로 다시 넣을 수 있다.
+  const dropped = page.held.filter((e) => !selected.includes(e.materialId));
+  type Line = { tag: string; text: string; neutral?: boolean };
+  const lines: Line[] = [
+    ...pickable
+      .filter((c) => selected.includes(c.materialId!))
+      .map((c) =>
+        c.kind === 'released'
+          ? { tag: '다시 공개', text: `${name(c.materialId)} · 연결을 확인했어요` }
+          : { tag: '추가', text: name(c.materialId) },
+      ),
+    ...page.changes
+      .filter((c) => c.kind === 'updated')
+      .map((c) => ({ tag: '바뀜', text: `${name(c.materialId)} · 저장한 내용이 바뀌었어요` })),
+    ...(page.changes.some((c) => c.kind === 'memo') ? [{ tag: '바뀜', text: '대상 메모 수정' }] : []),
+    ...(page.changes.some((c) => c.kind === 'target') ? [{ tag: '바뀜', text: '대상 이름·종류 수정' }] : []),
+    ...dropped.map((e) => ({
+      tag: '넣지 않음',
+      text: `${entryTitle(e, options)} · ${pickable.some((c) => c.materialId === e.materialId) ? '고르지 않아' : '연결 확인 중이라'} 이번 갱신에서 빠져요`,
+      neutral: true,
+    })),
+  ];
+  return (
+    <>
+      <Text style={styles.caption}>고른 변경만 지금 링크(…/s/{page.url.slice(-4)})에 반영돼요.</Text>
+      {pickable.length > 0 && (
+        <View style={styles.box}>
+          <Text style={styles.label}>새로 생긴 자료 · 고른 것만 공개</Text>
+          {pickable.map((c) => {
+            const checked = selected.includes(c.materialId!);
+            const o = option(c.materialId)!;
+            return (
+              <Pressable
+                key={c.materialId}
+                style={styles.row}
+                disabled={props.busy}
+                onPress={() => props.toggle(c.materialId!)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked }}
+              >
+                <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? colors.primary : colors.muted} />
+                <View style={styles.grow}>
+                  <Text style={styles.body}>{titleOf(o)}</Text>
+                  <Text style={styles.caption}>
+                    {c.kind === 'released' ? '연결을 확인했어요 · 고르면 다시 공개돼요' : `${KIND_LABEL[o.material.kind]} · ${day(o.material.savedAt)}`}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      <View style={styles.box}>
+        <Text style={styles.label}>바뀌는 내용</Text>
+        {lines.length === 0 && <Text style={styles.caption}>고른 변경이 없어요.</Text>}
+        {lines.map((l, i) => (
+          <View key={i} style={styles.row}>
+            <Text style={[styles.badge, l.neutral && styles.neutralBadge]}>{l.tag}</Text>
+            <Text style={[styles.body, styles.grow]}>{l.text}</Text>
+          </View>
+        ))}
+      </View>
+      {props.warnings}
+      {preview ? (
+        <>
+          <Text style={styles.labelAction}>받는 사람 화면 미리보기 · 자료 {preview.content.entries.length}</Text>
+          <View style={styles.frame}>
+            <PageView content={preview.content} day={day(new Date().toISOString())} />
+          </View>
+        </>
+      ) : (
+        selected.length === 0 && <Text style={styles.caption}>공개할 자료를 하나 이상 골라 주세요.</Text>
+      )}
+    </>
   );
 }
 
@@ -567,6 +841,12 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     gap: 10,
   },
+  neutralBadge: { backgroundColor: colors.neutral, color: colors.textSecondary },
+  info: { backgroundColor: colors.primarySoft, borderRadius: 14, padding: 14, gap: 6 },
+  infoTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.primary },
+  infoBody: { fontSize: 12, color: colors.primary },
+  inline: { alignSelf: 'flex-start', backgroundColor: colors.surface, paddingHorizontal: 18 },
+  labelAction: { fontSize: 13, fontWeight: '500', color: colors.primary },
   notes: { backgroundColor: colors.neutral, borderRadius: 14, padding: 14, gap: 6 },
   notice: { backgroundColor: colors.notice, color: colors.warnText, fontSize: 13, borderRadius: 12, padding: 12 },
   warn: { backgroundColor: colors.notice, borderRadius: 14, padding: 14, gap: 6 },

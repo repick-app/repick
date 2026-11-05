@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -34,7 +35,8 @@ class Review {
                 UUID targetId) {
     }
 
-    record Entry(MaterialService.Summary material, List<Task> tasks) {
+    /** shareHidden: 연결 확인이 필요해 활성 공유에서 공개 보류 중인 자료(‘공유에서 숨김 중’) */
+    record Entry(MaterialService.Summary material, List<Task> tasks, boolean shareHidden) {
     }
 
     record Result(long badge, List<Entry> materials) {
@@ -70,9 +72,14 @@ class Review {
                     .add(new Task(r.category(), r.kind(), r.itemId(), r.itemName(), r.count(), r.deferred(),
                             r.targetId()));
         }
+        var hidden = new HashSet<>(db.sql("""
+                        select distinct unnest(held_material_ids) from share_pages
+                        where account_id = :account and status = 'active'
+                        """)
+                .param("account", account.id()).query(UUID.class).list());
         // 카드 요약은 보관함 목록과 같은 모양·순서(최근 저장순)다.
         var entries = materials.summaries(account, tasks.keySet()).stream()
-                .map(m -> new Entry(m, tasks.get(m.id()))).toList();
+                .map(m -> new Entry(m, tasks.get(m.id()), hidden.contains(m.id()))).toList();
         return new Result(badge, entries);
     }
 }

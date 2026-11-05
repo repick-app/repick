@@ -800,6 +800,45 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+    put:
+      operationId: refreshShare
+      summary: >
+        갱신 — 갱신 미리보기로 확인한 선택을 같은 링크에 새 버전으로 올린다. 지금 내용의 지문이 미리보기 지문과 다르면
+        아무것도 바꾸지 않는다(이전 버전이 그대로 보인다). 제외한 자료는 넣을 수 없고, 공개 보류는 새 버전과 함께 비운다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareSelection'
+      responses:
+        '200':
+          description: 갱신한 공유 페이지
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharePage'
+        '400':
+          description: >
+            `share_invalid`: 고른 자료가 없거나, 이 대상에 연결되지 않았거나, 연결 확인 중이거나, 이 공유에서 제외한 자료다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 대상이다(`target_not_found`), 활성 공유가 없다(`share_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`share_preview_stale`: 미리보기 뒤 내용이 바뀌었다(다시 미리본다).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     delete:
       operationId: endShare
       summary: 공유 종료. 링크에는 ‘공유가 종료되었습니다’만 보이고 다시 살아나지 않는다.
@@ -824,7 +863,9 @@ paths:
           format: uuid
     get:
       operationId: getShareOptions
-      summary: 공유할 자료 고르기 — 대상에 연결된 자료와 고를 수 있는지, 원본에 함께 보이는 다른 대상
+      summary: >
+        공유할 자료 고르기 — 대상에 연결된 자료와 고를 수 있는지, 원본에 함께 보이는 다른 대상.
+        보완 사진(다른 자료의 항목을 알아보려고 찍은 사진)은 목록에 없고 공유에 넣을 수 없다.
       responses:
         '200':
           description: 고를 자료
@@ -850,7 +891,9 @@ paths:
           format: uuid
     post:
       operationId: previewShare
-      summary: 받는 사람 화면 미리보기 — 공개 내용과 그 지문, 다른 대상이 함께 보이는 원본 경고
+      summary: >
+        받는 사람 화면 미리보기(새 공유·갱신) — 공개 내용과 그 지문, 다른 대상이 함께 보이는 원본 경고.
+        활성 공유가 있으면 그 공유에서 제외한 자료는 고를 수 없다.
       requestBody:
         required: true
         content:
@@ -865,7 +908,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/SharePreview'
         '400':
-          description: '`share_invalid`: 고른 자료가 없거나, 이 대상에 연결되지 않았거나, 연결 확인 중이다.'
+          description: '`share_invalid`: 고른 자료가 없거나, 이 대상에 연결되지 않았거나, 연결 확인 중이거나, 이 공유에서 제외한 자료다.'
           content:
             application/json:
               schema:
@@ -2151,7 +2194,10 @@ components:
             - type: 'null'
     ShareContent:
       type: object
-      description: 공개 내용 버전. 받는 사람 페이지는 이것만 그린다.
+      description: >
+        공개 내용 버전. 받는 사람 페이지는 이것만 그린다. nameValues·kindValues는 버전을 만들 때 대상 이름·종류 값과 그 근거
+        자료다(아직 확인 중이거나 제외한 자료만 근거인 값은 넣지 않는다). 공유 관리에서는 제외·보류한 자료만 근거인
+        이름·종류를 뺀 targetName·kinds와 남은 값만 준다. #64 전에 만든 버전에는 없다(null).
       required: [kinds, includeAi, includeMemo, entries]
       properties:
         targetName:
@@ -2174,6 +2220,30 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ShareEntry'
+        nameValues:
+          anyOf:
+            - type: array
+              items:
+                $ref: '#/components/schemas/ShareEvidenced'
+            - type: 'null'
+        kindValues:
+          anyOf:
+            - type: array
+              items:
+                $ref: '#/components/schemas/ShareEvidenced'
+            - type: 'null'
+    ShareEvidenced:
+      type: object
+      description: 대표 정보 값과 그 근거 자료. 공유한 사람이 직접 쓴 값이면 from이 비어 있다(자료를 숨겨도 남는다).
+      required: [value, from]
+      properties:
+        value:
+          type: string
+        from:
+          type: array
+          items:
+            type: string
+            format: uuid
     ShareWarning:
       type: object
       required: [materialId, alsoShows]
@@ -2200,13 +2270,16 @@ components:
             $ref: '#/components/schemas/ShareWarning'
     ShareOption:
       type: object
-      required: [material, selectable, alsoShows]
+      required: [material, selectable, excluded, alsoShows]
       properties:
         material:
           $ref: '#/components/schemas/MaterialSummary'
         selectable:
           type: boolean
-          description: 이 대상인지 확인 중이면 false
+          description: 이 대상인지 확인 중이거나 이 공유에서 제외한 자료면 false
+        excluded:
+          type: boolean
+          description: 연결 해제·재연결로 활성 공유에서 영구 제외한 자료(다시 넣을 수 없다)
         alsoShows:
           type: array
           items:
@@ -2229,7 +2302,10 @@ components:
             $ref: '#/components/schemas/ShareOption'
     SharePage:
       type: object
-      required: [url, createdAt, content]
+      description: >
+        공유자에게 보이는 활성 페이지. content는 받는 사람에게 지금 보이는 내용이다(영구 제외·공개 보류한 자료의 항목과
+        그 자료에서만 나온 대상 이름·종류를 뺐다). held는 공개 보류한 항목이다.
+      required: [url, createdAt, updatedAt, content, held, changes]
       properties:
         url:
           type: string
@@ -2237,8 +2313,37 @@ components:
         createdAt:
           type: string
           format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: 지금 버전을 만든 시각(만들기·갱신)
         content:
           $ref: '#/components/schemas/ShareContent'
+        held:
+          type: array
+          description: 연결 확인이 필요해 받는 사람에게 숨긴 항목. 확인한 뒤 갱신으로 다시 넣어야 보인다.
+          items:
+            $ref: '#/components/schemas/ShareEntry'
+        changes:
+          type: array
+          description: 공유한 뒤 바뀐 것(갱신해야 반영된다)
+          items:
+            $ref: '#/components/schemas/ShareChange'
+    ShareChange:
+      type: object
+      description: >
+        added = 연결됐지만 공유에 없는 자료, released = 보류했지만 연결 확인이 끝난 자료, updated = 공유한 자료의 내용이 바뀜,
+        memo = 넣은 대상 메모가 바뀜, target = 대상 이름·종류가 바뀜. materialId는 자료 단위 변경에만 있다.
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [added, released, updated, memo, target]
+        materialId:
+          anyOf:
+            - type: string
+              format: uuid
+            - type: 'null'
     ShareStatus:
       type: object
       required: [page]
@@ -2347,7 +2452,7 @@ components:
           type: array
           items:
             type: object
-            required: [material, tasks]
+            required: [material, tasks, shareHidden]
             properties:
               material:
                 $ref: '#/components/schemas/MaterialSummary'
@@ -2355,6 +2460,9 @@ components:
                 type: array
                 items:
                   $ref: '#/components/schemas/ReviewTask'
+              shareHidden:
+                type: boolean
+                description: 연결 확인이 필요해 활성 공유에서 공개 보류 중인 자료(‘공유에서 숨김 중’)
     Organization:
       type: object
       description: 적용된 정리 내용. 설명형 제목은 확인된 대상 이름이 아니다.
@@ -2449,13 +2557,13 @@ components:
         지울 자료에서 나온 자동 위치가 빠지면 ‘지도 정보’),
         last_material = 지울 자료가 마지막 자료인 대상(대상은 남는다), bundle = 지울 자료가 들어 있는 묶음(자료만 빠지고 묶음은 남는다),
         supplement_clue = 지울 보완 사진이 남는 자료의 항목 단서에서 빠진다(`id` 원래 자료, `name` 항목 이름),
-        supplement_photo = 지울 자료의 항목을 보완한 사진은 별도 자료로 남는다(`id` 보완 사진, `name` 그 제목).
-        공유는 해당 티켓이 종류를 더한다.
+        supplement_photo = 지울 자료의 항목을 보완한 사진은 별도 자료로 남는다(`id` 보완 사진, `name` 그 제목),
+        share = 그 자료가 바로 빠지는 공유 페이지(`id`·`name`은 대상), share_end = 공개할 자료가 남지 않아 끝나는 공유 페이지.
       required: [kind, fields]
       properties:
         kind:
           type: string
-          enum: [target_info, last_material, bundle, supplement_clue, supplement_photo]
+          enum: [target_info, last_material, bundle, supplement_clue, supplement_photo, share, share_end]
         id:
           type: string
           format: uuid
