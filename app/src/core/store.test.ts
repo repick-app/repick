@@ -1353,6 +1353,8 @@ test('a share page is previewed, created with the preview fingerprint, re-previe
 
   await store.endShare('t1');
   expect(await store.shareStatus('t1')).toEqual({ page: null });
+  // 이미 다른 곳에서 종료됐으면(404) 종료 실패가 아니다. ‘링크가 아직 열려 있어요’라고 하지 않는다.
+  await expect(store.endShare('t1')).resolves.toBeUndefined();
 
   // 실패는 성공으로 보이지 않는다.
   server.setFailShare(true);

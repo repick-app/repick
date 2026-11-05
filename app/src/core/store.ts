@@ -1100,7 +1100,7 @@ export function createStore({
       return { ...data, content: shareContent(data.content, session.token) };
     },
 
-    /** 공유 종료. 실패하면 오류를 던진다(링크는 아직 열려 있다). */
+    /** 공유 종료. 활성 공유가 이미 없으면(404) 끝난 것으로 본다. 그 밖의 실패는 오류를 던진다(링크는 아직 열려 있다). */
     async endShare(targetId: string) {
       const session = await auth.current();
       if (!session) throw new Error('signed out');
@@ -1108,7 +1108,7 @@ export function createStore({
         params: { path: { id: targetId } },
         headers: authHeader(session.token),
       });
-      if (!response.ok) throw new Error(`end share failed: ${response.status}`);
+      if (!response.ok && response.status !== 404) throw new Error(`end share failed: ${response.status}`);
       notify();
     },
 
