@@ -100,15 +100,37 @@ public class ShareService implements MaterialDeletionHook {
     }
 
     /**
-     * 공개 내용 버전: 받는 사람 페이지가 그리는 것 전부.
-     * shortcut: 대상 이름·종류는 버전을 만들 때의 대표 정보라 제외·보류한 자료에서 나온 값이어도 남는다,
-     * 문제되면 이름·종류에도 근거 자료를 남겨 함께 숨긴다.
+     * 대표 정보 값 하나와 그 근거 자료. 공유한 사람이 직접 쓴 값이면 from이 비어 있다(자료를 숨겨도 남는다).
+     */
+    public record Evidenced(String value, List<UUID> from) {
+    }
+
+    /**
+     * 공개 내용 버전: 받는 사람 페이지가 그리는 것 전부. nameValues·kindValues는 버전을 만들 때 대상 이름·종류 값과
+     * 그 근거 자료다. 제외·보류한 자료만 근거인 값은 {@link #visible}에서 바로 숨긴다.
      */
     public record Content(String targetName, List<String> kinds, boolean includeAi, boolean includeMemo, String memo,
-                          List<Entry> entries) {
+                          List<Entry> entries, List<Evidenced> nameValues, List<Evidenced> kindValues) {
 
-        Content withEntries(List<Entry> shown) {
-            return new Content(targetName, kinds, includeAi, includeMemo, memo, shown);
+        /**
+         * 숨긴 자료(제외·보류)를 뺀, 지금 보이는 내용. 그 자료의 항목과, 그 자료에서만 나온 대상 이름·종류를 뺀다.
+         * 이름이 남지 않으면 null이다(화면은 ‘이름 없는 대상’).
+         */
+        Content visible(Set<UUID> hidden) {
+            var shown = entries.stream().filter(e -> !hidden.contains(e.materialId())).toList();
+            // #64 전에 만든 버전에는 근거가 없다: 이름·종류를 그대로 둔다(갱신하면 근거가 생긴다).
+            if (nameValues == null || kindValues == null) {
+                return new Content(targetName, kinds, includeAi, includeMemo, memo, shown, nameValues, kindValues);
+            }
+            var names = left(nameValues, hidden);
+            var name = names.contains(targetName) ? targetName : names.stream().findFirst().orElse(null);
+            return new Content(name, left(kindValues, hidden), includeAi, includeMemo, memo, shown, nameValues,
+                    kindValues);
+        }
+
+        private static List<String> left(List<Evidenced> values, Set<UUID> hidden) {
+            return values.stream().filter(v -> v.from().isEmpty() || !hidden.containsAll(v.from()))
+                    .map(Evidenced::value).toList();
         }
     }
 
@@ -136,10 +158,10 @@ public class ShareService implements MaterialDeletionHook {
     }
 
     /**
-     * 공유자에게 보이는 활성 페이지. content는 지금 버전에서 영구 제외한 항목을 뺀 것이고, held는 그중 공개 보류한 자료다
-     * (받는 사람에게는 content에서 held를 뺀 나머지가 보인다). updatedAt: 지금 버전을 만든 시각.
+     * 공유자에게 보이는 활성 페이지. content는 받는 사람에게 지금 보이는 내용(제외·보류 반영)이고, held는 공개 보류한 항목이다.
+     * updatedAt: 지금 버전을 만든 시각.
      */
-    public record Page(String url, Instant createdAt, Instant updatedAt, Content content, List<UUID> held,
+    public record Page(String url, Instant createdAt, Instant updatedAt, Content content, List<Entry> held,
                        List<Change> changes) {
     }
 
@@ -347,10 +369,7 @@ public class ShareService implements MaterialDeletionHook {
         var account = db.sql("select status from accounts where id = :id").param("id", row.accountId())
                 .query(String.class).single();
         if (!row.status().equals("active") || !account.equals("active")) return new Ended();
-        var c = row.content();
-        var visible = c.entries().stream()
-                .filter(e -> !row.excluded().contains(e.materialId()) && !row.held().contains(e.materialId())).toList();
-        return new Active(row.accountId(), row.version(), row.updatedAt(), c.withEntries(visible));
+        return new Active(row.accountId(), row.version(), row.updatedAt(), row.visible());
     }
 
     /** 공개 항목의 첨부 이미지. 지금 열리는 페이지의 현재 버전에 있는 항목만 원본 저장소에서 꺼낸다. */
@@ -389,7 +408,16 @@ public class ShareService implements MaterialDeletionHook {
             entries.add(entry("e" + (entries.size() + 1), materials.get(account, id), targetId, selection.includeAi()));
         }
         return new Content(target.name(), kinds(target), selection.includeAi(), selection.includeMemo(),
-                selection.includeMemo() ? target.memo() : null, entries);
+                selection.includeMemo() ? target.memo() : null, entries, evidence(target.names()),
+                evidence(target.kinds()));
+    }
+
+    /** 값마다 근거 자료(정렬해 같은 내용이면 같은 지문). 사용자가 쓴 값은 근거 자료 없이 둔다. */
+    private static List<Evidenced> evidence(TargetService.Field field) {
+        return field.values().stream().map(v -> new Evidenced(v.value(),
+                v.sources().stream().anyMatch(s -> "user".equals(s.basis())) ? List.of()
+                        : v.sources().stream().map(TargetService.Source::materialId).distinct().sorted().toList()))
+                .toList();
     }
 
     private static List<String> kinds(TargetService.Detail target) {
@@ -419,17 +447,22 @@ public class ShareService implements MaterialDeletionHook {
         return changes;
     }
 
-    /** 공유자에게 보이는 페이지: 영구 제외한 항목은 뺀다. */
+    /** 공유자에게 보이는 페이지: 받는 사람이 지금 보는 내용과 공개 보류한 항목 */
     private static Page page(Row row, String baseUrl, List<Change> changes) {
-        var c = row.content();
-        var entries = c.entries().stream().filter(e -> !row.excluded().contains(e.materialId())).toList();
-        var held = entries.stream().map(Entry::materialId).filter(row.held()::contains).toList();
-        return new Page(url(baseUrl, row.token()), row.createdAt(), row.updatedAt(), c.withEntries(entries), held,
-                changes);
+        var held = row.content().entries().stream()
+                .filter(e -> row.held().contains(e.materialId()) && !row.excluded().contains(e.materialId())).toList();
+        return new Page(url(baseUrl, row.token()), row.createdAt(), row.updatedAt(), row.visible(), held, changes);
     }
 
     private record Row(UUID id, UUID accountId, UUID targetId, String token, String status, int version,
                        Instant createdAt, Instant updatedAt, Content content, Set<UUID> excluded, Set<UUID> held) {
+
+        /** 받는 사람에게 지금 보이는 내용(제외·보류는 버전과 따로 바로 적용한다) */
+        Content visible() {
+            var hidden = new HashSet<>(excluded);
+            hidden.addAll(held);
+            return content.visible(hidden);
+        }
     }
 
     /** 대상의 활성 공유에서 영구 제외한 자료(활성 공유가 없으면 없음) */

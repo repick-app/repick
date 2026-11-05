@@ -1101,7 +1101,7 @@ export interface components {
             source?: components["schemas"]["ShareLine"] | null;
             ai?: components["schemas"]["ShareLine"][] | null;
         };
-        /** @description 공개 내용 버전. 받는 사람 페이지는 이것만 그린다. */
+        /** @description 공개 내용 버전. 받는 사람 페이지는 이것만 그린다. nameValues·kindValues는 버전을 만들 때 대상 이름·종류 값과 그 근거 자료다. 공유 관리·받는 사람 페이지에서는 제외·보류한 자료만 근거인 이름·종류를 뺀 targetName·kinds를 준다. */
         ShareContent: {
             targetName?: string | null;
             kinds: string[];
@@ -1109,6 +1109,13 @@ export interface components {
             includeMemo: boolean;
             memo?: string | null;
             entries: components["schemas"]["ShareEntry"][];
+            nameValues: components["schemas"]["ShareEvidenced"][];
+            kindValues: components["schemas"]["ShareEvidenced"][];
+        };
+        /** @description 대표 정보 값과 그 근거 자료. 공유한 사람이 직접 쓴 값이면 from이 비어 있다(자료를 숨겨도 남는다). */
+        ShareEvidenced: {
+            value: string;
+            from: string[];
         };
         ShareWarning: {
             /** Format: uuid */
@@ -1134,7 +1141,7 @@ export interface components {
             memo?: string | null;
             materials: components["schemas"]["ShareOption"][];
         };
-        /** @description 공유자에게 보이는 활성 페이지. content는 지금 버전에서 영구 제외(자료 삭제·연결 해제·재연결)한 항목을 뺀 것이고, 받는 사람에게는 그중 held(공개 보류)를 뺀 나머지가 보인다. */
+        /** @description 공유자에게 보이는 활성 페이지. content는 받는 사람에게 지금 보이는 내용이다(영구 제외·공개 보류한 자료의 항목과 그 자료에서만 나온 대상 이름·종류를 뺐다). held는 공개 보류한 항목이다. */
         SharePage: {
             /** @description 받는 사람이 로그인 없이 여는 링크 */
             url: string;
@@ -1146,8 +1153,8 @@ export interface components {
              */
             updatedAt: string;
             content: components["schemas"]["ShareContent"];
-            /** @description 연결 확인이 필요해 받는 사람에게 숨긴 자료. 확인한 뒤 갱신으로 다시 넣어야 보인다. */
-            held: string[];
+            /** @description 연결 확인이 필요해 받는 사람에게 숨긴 항목. 확인한 뒤 갱신으로 다시 넣어야 보인다. */
+            held: components["schemas"]["ShareEntry"][];
             /** @description 공유한 뒤 바뀐 것(갱신해야 반영된다) */
             changes: components["schemas"]["ShareChange"][];
         };

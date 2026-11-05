@@ -40,12 +40,6 @@ const entryTitle = (e: ShareEntry, options: ShareOptions | null) => {
   return o ? titleOf(o) : (e.linkTitle ?? e.text?.split('\n')[0] ?? e.url ?? KIND_LABEL[e.kind]);
 };
 
-/** 받는 사람에게 지금 보이는 내용: 공개 보류한 항목을 뺀다(서버가 영구 제외한 항목은 이미 빠져 있다). */
-const visible = (page: SharePage): ShareContent => ({
-  ...page.content,
-  entries: page.content.entries.filter((e) => !page.held.includes(e.materialId)),
-});
-
 type Step =
   | { kind: 'loading' }
   | { kind: 'unavailable' }
@@ -139,7 +133,7 @@ export default function TargetShare() {
     const selectable = new Set(
       (fresh === 'unavailable' ? options : fresh)?.materials.filter((o) => o.selectable).map((o) => o.material.id),
     );
-    const base = visible(page).entries.map((e) => e.materialId).filter((m) => selectable.has(m));
+    const base = page.content.entries.map((e) => e.materialId).filter((m) => selectable.has(m));
     setIncludeAi(page.content.includeAi);
     setIncludeMemo(page.content.includeMemo);
     setSelected(base);
@@ -396,8 +390,9 @@ export default function TargetShare() {
 
 /** 공유 관리(Figma 공유 S4): 상태·링크, 공개 보류, 공유한 뒤 바뀐 내용, 지금 받는 사람에게 보이는 자료 */
 function Manage({ page, options, refresh }: { page: SharePage; options: ShareOptions | null; refresh: () => void }) {
-  const shown = visible(page);
-  const held = page.content.entries.filter((e) => page.held.includes(e.materialId));
+  // content는 받는 사람에게 지금 보이는 내용이다(제외·보류와 그 자료에서만 나온 이름·종류는 서버가 이미 뺐다).
+  const shown = page.content;
+  const held = page.held;
   const added = page.changes.filter((c) => c.kind === 'added').length;
   const summary = [
     added > 0 && `새 자료 ${added}개`,
@@ -497,7 +492,7 @@ function Refresh(props: {
   const pickable = page.changes.filter((c) => (c.kind === 'added' || c.kind === 'released') && option(c.materialId)?.selectable);
   // 보류 자료 중 이번에 넣지 않는 것(아직 확인 중이라 고를 수 없거나 고르지 않음)은 새 버전에서 빠진다.
   // 확인이 끝나면 다음 갱신에서 새 자료로 다시 넣을 수 있다.
-  const dropped = page.content.entries.filter((e) => page.held.includes(e.materialId) && !selected.includes(e.materialId));
+  const dropped = page.held.filter((e) => !selected.includes(e.materialId));
   type Line = { tag: string; text: string; neutral?: boolean };
   const lines: Line[] = [
     ...pickable

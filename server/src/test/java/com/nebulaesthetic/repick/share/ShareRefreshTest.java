@@ -212,10 +212,10 @@ class ShareRefreshTest extends LinkFixture {
     }
 
     /** 새 근거로 다시 정리했더니 지금 대상과 다르다고 나와 연결 확인이 필요해진다(#58 경로). */
-    void contraryEvidence(UUID link, String target) {
+    void contraryEvidence(UUID link, String target, String json) {
         send("PUT", "/api/materials/" + link + "/memo", Map.of("memo", "다른 지점 " + UUID.randomUUID()));
         claude.thenJudge(Map.of(target, "다름"), "다름", List.of());
-        claude.thenRespond(mention("카페 봄날", "애월점", "식별"));
+        claude.thenRespond(json);
         send("POST", "/api/materials/" + link + "/reanalyze", null);
         runAllPendingJobs();
         assertThat(link(link)).containsEntry("needsConfirmation", true);
@@ -237,11 +237,12 @@ class ShareRefreshTest extends LinkFixture {
         var url = share(target, both);
         assertThat(open(url).getBody()).contains("127.0.0.1:9/" + link);
 
-        contraryEvidence(link, target);
+        contraryEvidence(link, target, mention("카페 봄날", "애월점", "식별"));
 
         // 그 자료만 받는 사람에게서 숨고, 확인할 내용에 ‘공유에서 숨김 중’이 붙는다.
         assertThat(open(url).getBody()).doesNotContain("127.0.0.1:9/" + link).contains(text(first));
-        assertThat((List<String>) page(target).get("held")).containsExactly(link.toString());
+        assertThat((List<Map<String, Object>>) page(target).get("held")).extracting(e -> e.get("materialId"))
+                .containsExactly(link.toString());
         assertThat(hiddenInReview(link)).isTrue();
 
         // 연결을 확인해도 갱신으로 다시 넣기 전까지는 숨긴 채다.
@@ -263,7 +264,7 @@ class ShareRefreshTest extends LinkFixture {
         var link = saveLink(mention("카페 봄날", "애월점", "식별"));
         var url = share(target, selection(List.of(link), false, false));
 
-        contraryEvidence(link, target);
+        contraryEvidence(link, target, mention("카페 봄날", "애월점", "식별"));
 
         var res = open(url);
         assertThat(res.getStatusCode().value()).isEqualTo(200);
@@ -295,5 +296,61 @@ class ShareRefreshTest extends LinkFixture {
         var url = share(targetOf(id), selection(List.of(id), true, false));
 
         assertThat(open(url).getBody()).contains("내가 붙인 제목").doesNotContain("카페 봄날 소개");
+    }
+
+    /** 항목 이름·종류를 사용자가 고친다. 바꾸지 않은 값은 원래 근거 종류를 그대로 둔다(#56). */
+    void editItem(UUID material, String name, List<String> kinds) {
+        var body = new HashMap<String, Object>();
+        body.put("itemId", item(material).get("id"));
+        body.put("name", name);
+        body.put("classifications", kinds.stream().map(k -> Map.of("axis", "kind", "value", k)).toList());
+        body.put("attributes", List.of());
+        assertThat(send("PUT", "/api/materials/" + material + "/organization", body).getStatusCode().value())
+                .isEqualTo(200);
+    }
+
+    /** 받는 사람 페이지의 제목(대상 이름)과 그 아래 줄(종류 · 공유한 자료 수) */
+    static String heading(String html) {
+        var m = java.util.regex.Pattern.compile("<h1>([^<]*)</h1>\\s*<p class=\"caption\">([^<]*)</p>").matcher(html);
+        assertThat(m.find()).as("heading in page").isTrue();
+        return m.group(1) + " | " + m.group(2);
+    }
+
+    @Test
+    void aNameOrKindThatOnlyAnExcludedMaterialGaveIsHiddenAtOnce() {
+        var bookstore = save(place("서점 무사", "성수점", "서점", "조용함"));
+        var target = targetOf(bookstore);
+        // 잘못 연결된 카페 자료가 대상 이름·종류에 값을 더한다. 그 자료에 공유한 사람이 직접 쓴 종류도 있다.
+        var cafe = save(place("카페 봄날", "애월점", "카페", "바다"));
+        assertThat(decide(cafe, "link", target).getStatusCode().value()).isEqualTo(200);
+        editItem(cafe, "카페 봄날", List.of("카페", "브런치"));
+        var url = share(target, selection(List.of(bookstore, cafe), false, false));
+        assertThat(heading(open(url).getBody())).contains("카페", "브런치");
+
+        assertThat(decide(cafe, "unlink", null).getStatusCode().value()).isEqualTo(200);
+
+        // 그 자료에서만 나온 이름·종류는 바로 숨고, 남은 자료가 뒷받침하는 값과 직접 쓴 값은 남는다.
+        var html = open(url).getBody();
+        assertThat(html).doesNotContain("카페 봄날", "카페");
+        assertThat(heading(html)).startsWith("서점 무사 | 서점 · 브런치 · 공유한 자료 1");
+        var owner = (Map<String, Object>) page(target).get("content");
+        assertThat(owner).containsEntry("targetName", "서점 무사").containsEntry("kinds", List.of("서점", "브런치"));
+    }
+
+    @Test
+    void whenNoNameIsLeftThePageUsesTheNeutralName() {
+        // 이름은 보류될 자료에서만 나온다. 남는 자료는 이름이 없다.
+        var held = saveLink(mention("서점 무사", "성수점", "식별"));
+        var target = targetOf(held);
+        var nameless = save(mention("", "", "식별"));
+        assertThat(decide(nameless, "link", target).getStatusCode().value()).isEqualTo(200);
+        var url = share(target, selection(List.of(held, nameless), false, false));
+        assertThat(heading(open(url).getBody())).startsWith("서점 무사 |");
+
+        contraryEvidence(held, target, mention("서점 무사", "성수점", "식별"));
+
+        var html = open(url).getBody();
+        assertThat(heading(html)).startsWith("이름 없는 대상 | 신발 · 공유한 자료 1");
+        assertThat(html).doesNotContain("서점 무사");
     }
 }
