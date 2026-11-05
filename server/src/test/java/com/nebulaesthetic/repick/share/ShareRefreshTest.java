@@ -352,5 +352,14 @@ class ShareRefreshTest extends LinkFixture {
         var html = open(url).getBody();
         assertThat(heading(html)).startsWith("이름 없는 대상 | 신발 · 공유한 자료 1");
         assertThat(html).doesNotContain("서점 무사");
+
+        // 아직 확인 중인 자료만 근거인 이름은 갱신해도(보류 목록이 비어도) 새 버전에 들어가지 않는다.
+        assertThat(refresh(target, selection(List.of(nameless), false, false)).getStatusCode().value()).isEqualTo(200);
+        html = open(url).getBody();
+        assertThat(heading(html)).startsWith("이름 없는 대상 | 신발 · 공유한 자료 1");
+        assertThat(html).doesNotContain("서점 무사");
+        // 그래서 생긴 차이를 ‘바뀐 내용’으로 계속 세지 않는다.
+        assertThat((List<Map<String, Object>>) page(target).get("changes")).extracting(c -> c.get("kind"))
+                .doesNotContain("target");
     }
 }

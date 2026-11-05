@@ -1101,7 +1101,7 @@ export interface components {
             source?: components["schemas"]["ShareLine"] | null;
             ai?: components["schemas"]["ShareLine"][] | null;
         };
-        /** @description 공개 내용 버전. 받는 사람 페이지는 이것만 그린다. nameValues·kindValues는 버전을 만들 때 대상 이름·종류 값과 그 근거 자료다. 공유 관리·받는 사람 페이지에서는 제외·보류한 자료만 근거인 이름·종류를 뺀 targetName·kinds를 준다. */
+        /** @description 공개 내용 버전. 받는 사람 페이지는 이것만 그린다. nameValues·kindValues는 버전을 만들 때 대상 이름·종류 값과 그 근거 자료다(아직 확인 중이거나 제외한 자료만 근거인 값은 넣지 않는다). 공유 관리에서는 제외·보류한 자료만 근거인 이름·종류를 뺀 targetName·kinds와 남은 값만 준다. #64 전에 만든 버전에는 없다(null). */
         ShareContent: {
             targetName?: string | null;
             kinds: string[];
@@ -1109,8 +1109,8 @@ export interface components {
             includeMemo: boolean;
             memo?: string | null;
             entries: components["schemas"]["ShareEntry"][];
-            nameValues: components["schemas"]["ShareEvidenced"][];
-            kindValues: components["schemas"]["ShareEvidenced"][];
+            nameValues?: components["schemas"]["ShareEvidenced"][] | null;
+            kindValues?: components["schemas"]["ShareEvidenced"][] | null;
         };
         /** @description 대표 정보 값과 그 근거 자료. 공유한 사람이 직접 쓴 값이면 from이 비어 있다(자료를 숨겨도 남는다). */
         ShareEvidenced: {

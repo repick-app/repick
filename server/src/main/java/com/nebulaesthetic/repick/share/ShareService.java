@@ -112,6 +112,10 @@ public class ShareService implements MaterialDeletionHook {
     public record Content(String targetName, List<String> kinds, boolean includeAi, boolean includeMemo, String memo,
                           List<Entry> entries, List<Evidenced> nameValues, List<Evidenced> kindValues) {
 
+        Content withEntries(List<Entry> list) {
+            return new Content(targetName, kinds, includeAi, includeMemo, memo, list, nameValues, kindValues);
+        }
+
         /**
          * 숨긴 자료(제외·보류)를 뺀, 지금 보이는 내용. 그 자료의 항목과, 그 자료에서만 나온 대상 이름·종류를 뺀다.
          * 이름이 남지 않으면 null이다(화면은 ‘이름 없는 대상’).
@@ -123,14 +127,15 @@ public class ShareService implements MaterialDeletionHook {
                 return new Content(targetName, kinds, includeAi, includeMemo, memo, shown, nameValues, kindValues);
             }
             var names = left(nameValues, hidden);
-            var name = names.contains(targetName) ? targetName : names.stream().findFirst().orElse(null);
-            return new Content(name, left(kindValues, hidden), includeAi, includeMemo, memo, shown, nameValues,
-                    kindValues);
+            var kinds = left(kindValues, hidden);
+            var shownNames = names.stream().map(Evidenced::value).toList();
+            var name = shownNames.contains(targetName) ? targetName : shownNames.stream().findFirst().orElse(null);
+            return new Content(name, kinds.stream().map(Evidenced::value).toList(), includeAi, includeMemo, memo, shown,
+                    names, kinds);
         }
 
-        private static List<String> left(List<Evidenced> values, Set<UUID> hidden) {
-            return values.stream().filter(v -> v.from().isEmpty() || !hidden.containsAll(v.from()))
-                    .map(Evidenced::value).toList();
+        private static List<Evidenced> left(List<Evidenced> values, Set<UUID> hidden) {
+            return values.stream().filter(v -> v.from().isEmpty() || !hidden.containsAll(v.from())).toList();
         }
     }
 
@@ -407,9 +412,19 @@ public class ShareService implements MaterialDeletionHook {
             if (!ids.contains(id)) continue;
             entries.add(entry("e" + (entries.size() + 1), materials.get(account, id), targetId, selection.includeAi()));
         }
-        return new Content(target.name(), kinds(target), selection.includeAi(), selection.includeMemo(),
-                selection.includeMemo() ? target.memo() : null, entries, evidence(target.names()),
-                evidence(target.kinds()));
+        var unshown = new HashSet<>(checking);
+        unshown.addAll(excluded);
+        return header(target, selection.includeAi(), selection.includeMemo(), unshown).withEntries(entries);
+    }
+
+    /**
+     * 대상 이름·종류(와 메모): 아직 확인 중이거나 이 공유에서 제외한 자료만 근거인 값은 버전에 넣지 않는다.
+     * 갱신이 보류 목록을 비워도 그 값이 다시 보이지 않게 한다.
+     */
+    private static Content header(TargetService.Detail target, boolean includeAi, boolean includeMemo,
+                                  Set<UUID> unshown) {
+        return new Content(target.name(), kinds(target), includeAi, includeMemo, includeMemo ? target.memo() : null,
+                List.of(), evidence(target.names()), evidence(target.kinds())).visible(unshown);
     }
 
     /** 값마다 근거 자료(정렬해 같은 내용이면 같은 지문). 사용자가 쓴 값은 근거 자료 없이 둔다. */
@@ -441,7 +456,10 @@ public class ShareService implements MaterialDeletionHook {
             }
         }
         if (c.includeMemo() && !Objects.equals(c.memo(), target.memo())) changes.add(new Change("memo", null));
-        if (!Objects.equals(c.targetName(), target.name()) || !c.kinds().equals(kinds(target))) {
+        var unshown = new HashSet<>(checking);
+        unshown.addAll(row.excluded());
+        var now = header(target, c.includeAi(), c.includeMemo(), unshown);
+        if (!Objects.equals(c.targetName(), now.targetName()) || !c.kinds().equals(now.kinds())) {
             changes.add(new Change("target", null));
         }
         return changes;
