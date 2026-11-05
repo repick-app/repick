@@ -151,4 +151,17 @@ class SearchTest extends S1Test {
         assertThat(res.getStatusCode().value()).isEqualTo(200);
         assertThat(res.getBody().get("terms")).isEqualTo(List.of("제주", "카페", "오름"));
     }
+
+    @Test
+    void aShortValueThatIsOnlyPartOfALongerQueryIsNotATypoMatch() {
+        var phone = organizedText("휴대폰 사진", """
+                {"material": {"page_kind": "기타", "descriptive_title": "가방 사진", "summary": "요약",
+                  "keywords": ["케이스"], "source": {"title": "", "author_or_channel": "", "url": ""},
+                  "unreadable_regions": []},
+                 "mentions": []}
+                """);
+
+        assertThat(search("아이폰 케이스")).extracting(m -> m.get("id")).doesNotContain(phone.toString());
+        assertThat(search("케이스")).extracting(m -> m.get("id")).containsExactly(phone.toString());
+    }
 }

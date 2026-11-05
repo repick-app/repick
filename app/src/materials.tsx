@@ -107,7 +107,8 @@ export function SearchBar() {
         style={styles.search}
         disabled={!online}
         onPress={() => router.push('/search')}
-        accessibilityRole="search"
+        accessibilityRole="button"
+        accessibilityLabel="기억나는 단어로 찾기"
         accessibilityState={{ disabled: !online }}
       >
         <Ionicons name="search-outline" size={18} color={colors.muted} />

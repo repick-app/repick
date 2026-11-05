@@ -44,6 +44,8 @@ export default function Search() {
   const [input, setInput] = useState(params.q ?? '');
   const [query, setQuery] = useState(params.q ?? '');
   const [result, setResult] = useState<SearchResult | null>(null);
+  // 같은 검색어를 다시 보내도(다시 시도) 다시 찾도록 보낸 횟수를 함께 본다.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!query.trim()) return setResult(null);
@@ -53,12 +55,12 @@ export default function Search() {
     return () => {
       alive = false;
     };
-  }, [query]);
+  }, [query, attempt]);
 
-  // 빠른 검색어는 일반 검색어만 바꾼다(조건으로 조합하지 않는다).
-  const pick = (term: string) => {
+  const submit = (term: string) => {
     setInput(term);
     setQuery(term);
+    setAttempt((n) => n + 1);
   };
 
   return (
@@ -71,7 +73,7 @@ export default function Search() {
           style={styles.input}
           value={input}
           onChangeText={setInput}
-          onSubmitEditing={() => setQuery(input)}
+          onSubmitEditing={() => submit(input)}
           placeholder="기억나는 단어로 찾기"
           placeholderTextColor={colors.muted}
           returnKeyType="search"
@@ -87,9 +89,11 @@ export default function Search() {
         renderItem={({ item }) => <MaterialCard card={serverCard(item)} evidence={evidence(item)} />}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={!query.trim() ? <QuickTerms onPick={pick} /> : undefined}
+        ListHeaderComponent={!query.trim() ? <QuickTerms onPick={submit} /> : undefined}
         ListEmptyComponent={
-          !query.trim() || !result ? undefined : result === 'unavailable' ? (
+          !query.trim() ? undefined : !result ? (
+            <Text style={styles.hint}>찾는 중…</Text>
+          ) : result === 'unavailable' ? (
             <Text style={styles.hint}>찾지 못했어요. 연결을 확인하고 다시 시도해 주세요.</Text>
           ) : (
             <View style={styles.empty} accessibilityLiveRegion="polite">
@@ -104,7 +108,7 @@ export default function Search() {
               </Pressable>
               <Text style={styles.section}>자주 나온 말</Text>
               <View style={styles.indent}>
-                <QuickTerms onPick={pick} />
+                <QuickTerms onPick={submit} />
               </View>
             </View>
           )

@@ -237,7 +237,9 @@ public class MaterialService {
     /** 고른 자료(null이면 전체)의 카드 요약, 최근 저장순. 다시 찾기 결과가 보관함 목록과 같은 모양을 쓰게 한다. */
     public List<Summary> summaries(CurrentAccount account, Collection<UUID> ids) {
         if (ids != null && ids.isEmpty()) return List.of();
-        var filter = ids == null ? "" : "and m.id in (:ids)";
+        // 전체 목록만 최근 200개로 자른다(위 shortcut). 고른 자료(검색 결과)는 모두 돌려준다.
+        var filter = ids == null ? "limit 200" : "";
+        var where = ids == null ? "" : "and m.id in (:ids)";
         var query = db.sql("""
                         select m.id, m.kind, m.saved_at, left(coalesce(m.text_body, m.url), :len) as preview,
                                t.value_text as title, m.thumbnail_key is not null as has_thumbnail,
@@ -247,8 +249,8 @@ public class MaterialService {
                         left join info_values t on t.material_id = m.id and t.item_id is null
                              and t.field = 'descriptive_title' and t.state = 'current'
                         where m.account_id = :account %s
-                        order by m.saved_at desc, m.id limit 200
-                        """.formatted(filter))
+                        order by m.saved_at desc, m.id %s
+                        """.formatted(where, filter))
                 .param("len", PREVIEW_LENGTH).param("account", account.id());
         if (ids != null) query = query.param("ids", ids);
         return query.query(Summary.class).list();
