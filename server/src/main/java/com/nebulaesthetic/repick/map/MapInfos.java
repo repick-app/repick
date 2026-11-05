@@ -13,6 +13,7 @@ import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -177,7 +178,8 @@ public class MapInfos {
                     .param("material", materialId).query(PlaceItem.class).list();
             var links = mapUrls(source.get());
             var now = Timestamp.from(clock.instant());
-            for (var item : items) {
+            // 대상 행을 id 순서로 잠근다(자료 삭제와 같은 순서). UUID.compareTo는 부호 있는 비교라 PostgreSQL 순서와 같은 문자열로 정렬한다.
+            for (var item : items.stream().sorted(Comparator.comparing((PlaceItem i) -> i.targetId().toString())).toList()) {
                 var link = links.size() == 1 && source.get().placeItems() == 1 ? links.iterator().next() : null;
                 var candidate = link != null
                         ? new Candidate("map_link", link, null, null, item.name(), item.address(), item.region(), "map_url")
