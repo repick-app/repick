@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useBundles } from '../../bundles';
+import { freshSuggestions, useBundles, useSuggestions } from '../../bundles';
 import { BudgetBanner, MaterialCard, OfflineBanner, QuickTerms, SearchBar, useMaterials, useReview } from '../../materials';
 import { colors } from '../../ui';
 
@@ -12,7 +12,10 @@ const FREQUENT = 4;
 export default function Home() {
   const cards = useMaterials();
   const review = useReview();
-  const hasReview = review && review !== 'unavailable' && review.materials.length > 0;
+  const hasReview = review && review !== 'unavailable' && (review.materials.length > 0 || review.suggestionProblems > 0);
+  const suggestions = useSuggestions();
+  // 묶음 제안 한 줄: 저장 직후 팝업 없이 여기와 제안 모음에서만 보인다.
+  const fresh = suggestions && suggestions !== 'unavailable' ? freshSuggestions(suggestions) : null;
   const bundles = useBundles();
   // 한 번 이상 연 묶음을 자주 연 순서로
   const frequent = Array.isArray(bundles)
@@ -44,6 +47,14 @@ export default function Home() {
             </Pressable>
           </View>
         </View>
+        {fresh && fresh.count > 0 && (
+          <Pressable style={styles.suggestion} onPress={() => router.push('/suggestions')} accessibilityRole="button">
+            <Text style={styles.suggestionText} numberOfLines={1}>
+              묶음 제안 {fresh.count} · {fresh.line}
+            </Text>
+            <Text style={styles.sectionLink}>보기</Text>
+          </Pressable>
+        )}
         <OfflineBanner />
         <BudgetBanner cards={cards} />
         <Text style={styles.title}>무엇을 다시 찾을까요?</Text>
@@ -101,6 +112,17 @@ const styles = StyleSheet.create({
   section: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 20 },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   sectionLink: { fontSize: 13, fontWeight: '500', color: colors.primary },
+  suggestion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.primarySoft,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    marginTop: 8,
+  },
+  suggestionText: { flex: 1, fontSize: 13, fontWeight: '500', color: colors.primary },
   frequent: { gap: 10 },
   bundle: {
     width: 160,

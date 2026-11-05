@@ -53,12 +53,22 @@ function open(e: Entry, category: Task['category']) {
   else router.push({ pathname: '/material/[id]', params: { id: e.material.id } });
 }
 
-function Section({ title, entries, category }: { title: string; entries: Entry[]; category: Task['category'] }) {
-  if (entries.length === 0) return null;
+function Section({
+  title,
+  entries,
+  category,
+  count = entries.length,
+}: {
+  title: string;
+  entries: Entry[];
+  category: Task['category'];
+  count?: number;
+}) {
+  if (count === 0) return null;
   return (
     <>
       <Text style={styles.section}>
-        {title} {entries.length}
+        {title} {count}
       </Text>
       {entries.map((e) => (
         <Pressable
@@ -95,6 +105,9 @@ export default function Review() {
   const review = useReview();
   const entries = review && review !== 'unavailable' ? review.materials : [];
   const of = (category: Task['category']) => entries.filter((e) => e.tasks.some((t) => t.category === category));
+  const suggestionProblems = review && review !== 'unavailable' ? review.suggestionProblems : 0;
+  const problems = of('problem');
+
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -108,12 +121,20 @@ export default function Review() {
           <Text style={styles.empty}>불러오는 중…</Text>
         ) : review === 'unavailable' ? (
           <Text style={styles.empty}>연결되면 볼 수 있어요.</Text>
-        ) : entries.length === 0 ? (
+        ) : entries.length === 0 && !suggestionProblems ? (
           <Text style={styles.empty}>확인할 내용이 없어요.</Text>
         ) : (
           <>
             <Section title="확인 필요" entries={of('confirm')} category="confirm" />
-            <Section title="처리 문제" entries={of('problem')} category="problem" />
+            <Section title="처리 문제" entries={problems} category="problem" count={problems.length + (suggestionProblems ? 1 : 0)} />
+            {suggestionProblems > 0 && (
+              // 묶음 제안 만들기·추가 실패: 자료 하나에 묶이지 않아 제안 모음에서 다시 시도한다.
+              <Pressable style={styles.card} onPress={() => router.push('/suggestions')} accessibilityRole="button">
+                <Text style={styles.title}>묶음 제안을 반영하지 못했어요</Text>
+                <Text style={styles.line}>아무 묶음도 생기지 않았고 자료·제안은 그대로예요 · 제안 모음에서 다시 시도해 주세요</Text>
+                <Text style={styles.problemChip}>제안 문제</Text>
+              </Pressable>
+            )}
           </>
         )}
       </ScrollView>

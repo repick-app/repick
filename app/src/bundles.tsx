@@ -1,21 +1,23 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { store } from './core/expo';
 import { relativeDay } from './core/days';
-import type { BundleCard, BundleChoices } from './core/store';
+import type { BundleCard, BundleChoices, SuggestionList } from './core/store';
+import { type Card, MaterialCard } from './materials';
 import { colors } from './ui';
 
-/** 묶음 탭·홈이 같은 목록을 쓴다. 화면에 올 때와 자료·묶음이 바뀔 때마다 다시 읽는다. */
-export function useBundles() {
-  const [bundles, setBundles] = useState<BundleCard[] | 'unavailable' | null>(null);
+/** 서버 읽기 하나를 화면에 올 때와 자료·묶음이 바뀔 때마다 다시 읽는다(늦게 온 이전 응답은 버린다). */
+function useLive<T>(read: () => Promise<T>) {
+  const [value, setValue] = useState<T | null>(null);
   useFocusEffect(
     useCallback(() => {
       let current = true;
       let latest = 0;
       const load = () => {
         const request = ++latest;
-        void store.bundles().then((b) => current && request === latest && setBundles(b));
+        void read().then((v) => current && request === latest && setValue(() => v));
       };
       load();
       const unsubscribe = store.subscribe(load);
@@ -23,9 +25,84 @@ export function useBundles() {
         current = false;
         unsubscribe();
       };
-    }, []),
+    }, [read]),
   );
-  return bundles;
+  return value;
+}
+
+const readBundles = () => store.bundles();
+const readSuggestions = () => store.suggestions();
+
+/** 묶음 탭·홈이 같은 목록을 쓴다. */
+export const useBundles = () => useLive(readBundles);
+
+/** 제안 모음·묶음 탭·홈 한 줄이 같은 목록을 쓴다. */
+export const useSuggestions = () => useLive(readSuggestions);
+
+/** 공통 단서 이름: ‘제주시 · 서점’ */
+export const clueText = (clues: { name: string }[]) => clues.map((c) => c.name).join(' · ');
+
+/** 새로 볼 제안 수(새 목적 질문 + 추가 후보가 있는 묶음)와 홈 한 줄 문구 */
+export function freshSuggestions(list: SuggestionList) {
+  const questions = list.questions.filter((q) => q.status === 'shown');
+  const count = questions.length + list.additions.length;
+  const line = questions.length
+    ? `${questions[0].purpose} 자료가 모였어요`
+    : list.additions.length
+      ? `‘${list.additions[0].bundleName}’에 넣을 자료가 있어요`
+      : '';
+  return { count, line };
+}
+
+/**
+ * 고르기 줄(묶음 만들기 검토·추가 후보, Figma M8·M9): 체크 표시는 선택을 바꾸고 카드는 자료를 연다.
+ * 자료를 열어 보고 돌아와도 화면 상태(선택)는 그대로다.
+ */
+export function CheckRow({
+  card,
+  checked,
+  evidence,
+  onToggle,
+}: {
+  card: Card;
+  checked: boolean;
+  evidence?: string;
+  onToggle: () => void;
+}) {
+  return (
+    <View style={styles.checkRow}>
+      <Pressable
+        style={[styles.check, checked && styles.checked]}
+        onPress={onToggle}
+        hitSlop={10}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked }}
+        accessibilityLabel={`${card.preview.split('\n')[0] || '자료'} 고르기`}
+      >
+        {checked && <Ionicons name="checkmark" size={16} color="#fff" />}
+      </Pressable>
+      <View style={styles.checkBody}>
+        <MaterialCard card={card} evidence={evidence} />
+      </View>
+    </View>
+  );
+}
+
+/** 상단 실패 띠(Figma M4·D3). 다시 시도하면 같은 일을 한 번 더 한다. */
+export function FailureBand({ title, body, onRetry, busy }: { title: string; body: string; onRetry?: () => void; busy?: boolean }) {
+  return (
+    <View style={styles.failure} accessibilityLiveRegion="assertive">
+      <View style={styles.failureHead}>
+        <Text style={styles.failureTitle}>{title}</Text>
+        {onRetry && (
+          <Pressable onPress={onRetry} disabled={busy} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.retry}>다시 시도</Text>
+          </Pressable>
+        )}
+      </View>
+      <Text style={styles.failureBody}>{body}</Text>
+    </View>
+  );
 }
 
 /** 선택 하나를 켜거나 끈 새 집합(보관함·묶음 상세 선택 모드) */
@@ -406,4 +483,22 @@ const styles = StyleSheet.create({
   newBundleOn: { borderColor: colors.primary },
   newBundleTitle: { fontSize: 13, fontWeight: '500', color: colors.primary },
   note: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  checkBody: { flex: 1 },
+  check: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checked: { backgroundColor: colors.primary, borderColor: colors.primary },
+  failure: { backgroundColor: colors.dangerSoft, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
+  failureHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  failureTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.danger },
+  failureBody: { fontSize: 12, color: colors.textSecondary },
+  retry: { fontSize: 13, fontWeight: '500', color: colors.primary },
 });
