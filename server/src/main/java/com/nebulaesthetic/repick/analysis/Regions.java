@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +31,9 @@ final class Regions {
             Map.entry("광주", "전남광주통합특별시"), Map.entry("광주광역시", "전남광주통합특별시"),
             Map.entry("전남광주", "전남광주통합특별시"), Map.entry("광주특별시", "전남광주통합특별시"),
             Map.entry("경북", "경상북도"), Map.entry("경남", "경상남도"), Map.entry("제주", "제주특별자치도"),
-            Map.entry("제주도", "제주특별자치도"));
+            Map.entry("제주도", "제주특별자치도"), Map.entry("서울시", "서울특별시"), Map.entry("부산시", "부산광역시"),
+            Map.entry("대구시", "대구광역시"), Map.entry("인천시", "인천광역시"), Map.entry("대전시", "대전광역시"),
+            Map.entry("울산시", "울산광역시"), Map.entry("세종시", "세종특별자치시"));
 
     private static final Map<String, List<String>> SIGUNGU = load();
 
@@ -72,19 +73,16 @@ final class Regions {
         for (var t : tokens) {
             if (t.equals(sidoToken)) continue; // ‘제주’를 시·도로 읽었으면 제주시로 다시 읽지 않는다
             if (t.isEmpty()) continue;
-            var candidates = new HashMap<String, String>(); // 시·군·구 → 시·도
+            var candidates = new ArrayList<Region>(); // 같은 이름이 여러 시·도에 있으면 모두 담긴다
             for (var e : SIGUNGU.entrySet()) {
                 if (sido != null && !sido.equals(e.getKey())) continue;
                 for (var g : e.getValue()) {
                     var bare = g.substring(0, g.length() - 1); // ‘서귀포시’ → ‘서귀포’
-                    if (t.equals(g) || (bare.length() >= 2 && t.equals(bare))) candidates.put(g, e.getKey());
+                    if (t.equals(g) || (bare.length() >= 2 && t.equals(bare))) candidates.add(new Region(e.getKey(), g));
                 }
             }
             // 시·도를 모르면 시·군·구가 하나로 정해질 때만 쓴다(‘중구’처럼 여러 곳이면 버린다).
-            if (candidates.size() == 1) {
-                var only = candidates.entrySet().iterator().next();
-                return new Region(only.getValue(), only.getKey());
-            }
+            if (candidates.size() == 1) return candidates.getFirst();
         }
         return sido == null ? null : new Region(sido, null);
     }

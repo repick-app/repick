@@ -16,6 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class NarrowTest extends S1Test {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    org.springframework.jdbc.core.simple.JdbcClient db;
+
     String token;
 
     @BeforeEach
@@ -124,8 +127,14 @@ class NarrowTest extends S1Test {
         assertThat(byName.get("제주특별자치도")).containsEntry("axis", "region").containsEntry("materials", 2);
         assertThat(byName.get("카페")).containsEntry("axis", "kind").containsEntry("materials", 3);
 
-        assertThat(ids(narrow(Map.of("conditions", List.of(cls("제주특별자치도")))).get("materials")))
-                .containsExactlyInAnyOrder(aewol.toString(), seogwipo.toString());
+        var jeju = narrow(Map.of("conditions", List.of(cls("제주특별자치도"))));
+        assertThat(ids(jeju.get("materials"))).containsExactlyInAnyOrder(aewol.toString(), seogwipo.toString());
+        // 근거에는 실제로 맞은 값(하위 지역)을 보인다.
+        @SuppressWarnings("unchecked")
+        var seogwipoHit = ((List<Map<String, Object>>) jeju.get("materials")).stream()
+                .filter(h -> h.get("id").equals(seogwipo.toString())).findFirst().orElseThrow();
+        assertThat(seogwipoHit.get("conditionMatch"))
+                .isEqualTo(Map.of("item", "카페 섬", "values", List.of("제주특별자치도 › 서귀포시")));
         assertThat(ids(narrow(Map.of("conditions", List.of(cls("서귀포시")))).get("materials")))
                 .containsExactly(seogwipo.toString());
         // 지역을 고르지 않으면 지역 없는 자료도 빠지지 않는다.
@@ -161,5 +170,54 @@ class NarrowTest extends S1Test {
                 .get("materials"))).isEmpty();
         assertThat(ids(narrow(Map.of("savedTo", "2026-11-04T00:00:00Z", "conditions", List.of(attribute)))
                 .get("materials"))).containsExactly(menu.toString());
+    }
+
+    @Test
+    void anAmbiguousDistrictNameIsNotPinnedToOneProvince() {
+        organizedText("고성", organized(mention(1, "바다 횟집", "식당", "고성")));
+        organizedText("서울 중구", organized(mention(1, "골목 식당", "식당", "서울 중구")));
+
+        var byName = new java.util.HashMap<Object, Map<String, Object>>();
+        for (var c : classes()) byName.put(c.get("name"), c);
+        // 고성군은 강원·경남에 다 있어 시·도를 모르면 정하지 않는다.
+        assertThat(byName).containsKey("고성").doesNotContainKey("고성군");
+        assertThat(byName.get("고성")).containsEntry("parentId", null);
+        // 시·도를 알면 그 안의 중구로 정한다.
+        assertThat(byName.get("중구")).containsEntry("parentId", byName.get("서울특별시").get("id"));
+    }
+
+    @Test
+    void aValueForTheWholeMaterialAppliesToEveryItem() {
+        var mixed = organizedText("여행 메모", organized(
+                mention(1, "카페 바다", "카페", "제주"), mention(2, "책방 골목", "서점", "서울")));
+        // 자료 전체 범위 값은 정리 수정(#56)에서 생긴다. 여기서는 직접 넣는다.
+        var topic = UUID.randomUUID();
+        var account = db.sql("select account_id from materials where id = :id").param("id", mixed).query(UUID.class)
+                .single();
+        db.sql("""
+                        insert into class_values (id, account_id, axis, name, name_norm, created_by, created_at)
+                        values (:id, :account, 'topic', '여행', '여행', 'user', now())
+                        """).param("id", topic).param("account", account).update();
+        db.sql("""
+                        insert into info_values (id, account_id, material_id, field, key, value_text, value_norm,
+                                                 class_value_id, basis, state, created_at)
+                        values (gen_random_uuid(), :account, :material, 'classification', 'topic', '여행', '여행',
+                                :class, 'user', 'current', now())
+                        """).param("account", account).param("material", mixed).param("class", topic).update();
+
+        var result = narrow(Map.of("conditions", List.of(cls("여행"), cls("서점"))));
+
+        assertThat(ids(result.get("materials"))).containsExactly(mixed.toString());
+        assertThat(ids(result.get("excluded"))).isEmpty();
+    }
+
+    @Test
+    void anInvalidConditionIsRejected() {
+        var res = http.post().uri("/api/search/narrow").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).body(Map.of("conditions", List.of(Map.of("type", "class"))))
+                .retrieve().toEntity(Map.class);
+
+        assertThat(res.getStatusCode().value()).isEqualTo(400);
+        assertThat(res.getBody()).containsEntry("error", "narrow_invalid");
     }
 }

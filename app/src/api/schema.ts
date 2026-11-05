@@ -973,6 +973,13 @@ export interface operations {
                     "application/json": components["schemas"]["NarrowResult"];
                 };
             };
+            /** @description `narrow_invalid`: 알 수 없는 조건 종류이거나 분류값 ID·속성 이름/값이 없다 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: components["responses"]["Unauthorized"];
         };
     };

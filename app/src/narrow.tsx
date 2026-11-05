@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { store } from './core/expo';
 import type { ConditionCandidates, NarrowCondition, NarrowQuery } from './core/store';
 import { colors } from './ui';
 
@@ -15,7 +14,27 @@ export const NO_FILTERS: Filters = { kinds: [], period: 'all', conditions: [] };
 const KIND: Record<Kind, string> = { image: '사진', link: '링크', text: '텍스트' };
 const PERIOD: Record<Period, string> = { all: '전체', '7d': '최근 7일', '30d': '최근 30일', '365d': '최근 1년' };
 const DAYS: Record<Period, number> = { all: 0, '7d': 7, '30d': 30, '365d': 365 };
-const AXIS: Record<string, string> = { kind: '종류', topic: '주제', region: '지역' };
+/** 분류 기준 이름(좁혀 찾기 성격·단어 일치 근거에서 함께 쓴다) */
+export const AXIS: Record<string, string> = { kind: '종류', topic: '주제', region: '지역' };
+
+/** 같은 내용 조건인가(분류값은 ID, 속성은 이름·값) */
+const sameCondition = (a: NarrowCondition, b: NarrowCondition) =>
+  a.type === b.type && (a.type === 'class' ? a.id === b.id : a.name === b.name && a.value === b.value);
+
+/** 좁혀 찾기 진입·접기 버튼(보관함·다시 찾기 화면) */
+export function NarrowButton({ onPress, expanded }: { onPress: () => void; expanded?: boolean }) {
+  return (
+    <Pressable
+      style={styles.narrowButton}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
+    >
+      <Ionicons name="options-outline" size={16} color={colors.primary} />
+      <Text style={styles.narrowText}>좁혀 찾기</Text>
+    </Pressable>
+  );
+}
 
 export const hasFilters = (f: Filters) => f.kinds.length > 0 || f.period !== 'all' || f.conditions.length > 0;
 
@@ -40,7 +59,12 @@ export function SelectedFilters({ filters, onChange }: { filters: Filters; onCha
   return (
     <View style={styles.selected}>
       <Text style={styles.selectedText}>{labels.join(' · ')}</Text>
-      <Pressable onPress={() => onChange(NO_FILTERS)} accessibilityRole="button" hitSlop={8}>
+      <Pressable
+        onPress={() => onChange(NO_FILTERS)}
+        accessibilityRole="button"
+        accessibilityLabel="좁혀 찾기 조건 모두 해제"
+        hitSlop={8}
+      >
         <Text style={styles.link}>모두 해제</Text>
       </Pressable>
     </View>
@@ -60,29 +84,27 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
   );
 }
 
-/** 좁혀 찾기 패널: 저장 정보(형식·저장 시기)와 보관함에 실제로 있는 내용 조건(성격·자료 수) */
-export function NarrowPanel({ filters, onChange }: { filters: Filters; onChange: (f: Filters) => void }) {
-  const [candidates, setCandidates] = useState<ConditionCandidates | null>(null);
-  useEffect(() => {
-    void store.conditions().then(setCandidates);
-  }, []);
-
+/**
+ * 좁혀 찾기 패널: 저장 정보(형식·저장 시기)와 보관함에 실제로 있는 내용 조건(성격·자료 수).
+ * candidates는 불러오는 중이면 undefined, 불러오지 못했으면 null이다.
+ */
+export function NarrowPanel({
+  filters,
+  onChange,
+  candidates,
+}: {
+  filters: Filters;
+  onChange: (f: Filters) => void;
+  candidates: ConditionCandidates | null | undefined;
+}) {
   const toggleKind = (k: Kind) =>
     onChange({ ...filters, kinds: filters.kinds.includes(k) ? filters.kinds.filter((x) => x !== k) : [...filters.kinds, k] });
-  const toggle = (c: NarrowCondition & { label: string }) => {
-    const same = (x: NarrowCondition) =>
-      x.type === c.type && (c.type === 'class' ? x.id === c.id : x.name === c.name && x.value === c.value);
+  const isOn = (c: NarrowCondition) => filters.conditions.some((x) => sameCondition(x, c));
+  const toggle = (c: NarrowCondition & { label: string }) =>
     onChange({
       ...filters,
-      conditions: filters.conditions.some(same)
-        ? filters.conditions.filter((x) => !same(x))
-        : [...filters.conditions, c],
+      conditions: isOn(c) ? filters.conditions.filter((x) => !sameCondition(x, c)) : [...filters.conditions, c],
     });
-  };
-  const isOn = (c: NarrowCondition) =>
-    filters.conditions.some((x) =>
-      c.type === 'class' ? x.id === c.id : x.type === 'attribute' && x.name === c.name && x.value === c.value,
-    );
 
   const byId = new Map(candidates?.classes.map((c) => [c.id, c]) ?? []);
   // 지역은 상위 지역 이름을 붙여 보인다(‘제주특별자치도 › 서귀포시’).
@@ -104,7 +126,9 @@ export function NarrowPanel({ filters, onChange }: { filters: Filters; onChange:
           <Chip key={p} label={PERIOD[p]} on={filters.period === p} onPress={() => onChange({ ...filters, period: p })} />
         ))}
       </View>
-      {candidates === null ? (
+      {candidates === undefined ? (
+        <Text style={styles.hint}>내용 조건을 불러오는 중…</Text>
+      ) : candidates === null ? (
         <Text style={styles.hint}>내용 조건을 불러오지 못했어요.</Text>
       ) : (
         <>
@@ -182,4 +206,6 @@ const styles = StyleSheet.create({
   },
   selectedText: { flex: 1, fontSize: 13, color: colors.text },
   link: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  narrowButton: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4 },
+  narrowText: { fontSize: 14, fontWeight: '600', color: colors.primary },
 });

@@ -4,12 +4,10 @@ import { useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
-import type { NarrowHit, SearchField, SearchHit, ServerMaterial } from '../core/store';
+import type { ConditionCandidates, NarrowHit, SearchField, SearchHit, ServerMaterial } from '../core/store';
 import type { components } from '../api/schema';
 import { MaterialCard, QuickTerms, serverCard, useOnline } from '../materials';
-import { type Filters, NO_FILTERS, NarrowPanel, SelectedFilters, hasFilters, toQuery } from '../narrow';
-
-type TermMatch = components['schemas']['TermMatch'];
+import { AXIS, type Filters, NO_FILTERS, NarrowButton, NarrowPanel, SelectedFilters, hasFilters, toQuery } from '../narrow';
 import { colors } from '../ui';
 
 const FIELD: Record<SearchField, string> = {
@@ -28,7 +26,7 @@ const FIELD: Record<SearchField, string> = {
   link_body: '링크 본문',
 };
 
-const AXIS: Record<string, string> = { kind: '종류', topic: '주제', region: '지역' };
+type TermMatch = components['schemas']['TermMatch'];
 
 /** 카드 아래 ‘단어 일치’ 근거: 항목 · 필드(속성 이름) · 맞은 값 */
 function termEvidence(match: TermMatch) {
@@ -64,6 +62,11 @@ export default function Search() {
   const [panelOpen, setPanelOpen] = useState(params.narrow === '1');
   const [showExcluded, setShowExcluded] = useState(false);
   const [result, setResult] = useState<Results | null>(null);
+  // 내용 조건 후보는 패널을 처음 열 때 한 번 받는다(undefined: 받는 중, null: 실패).
+  const [candidates, setCandidates] = useState<ConditionCandidates | null | undefined>(undefined);
+  useEffect(() => {
+    if (panelOpen && candidates === undefined) void store.conditions().then(setCandidates);
+  }, [panelOpen, candidates]);
   // 같은 검색어를 다시 보내도(다시 시도) 다시 찾도록 보낸 횟수를 함께 본다.
   const [attempt, setAttempt] = useState(0);
   const narrowing = hasFilters(filters);
@@ -131,16 +134,8 @@ export default function Search() {
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={styles.top}>
-            <Pressable
-              style={styles.narrowButton}
-              onPress={() => setPanelOpen((o) => !o)}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: panelOpen }}
-            >
-              <Ionicons name="options-outline" size={16} color={colors.primary} />
-              <Text style={styles.narrowText}>좁혀 찾기</Text>
-            </Pressable>
-            {panelOpen && online && <NarrowPanel filters={filters} onChange={setFilters} />}
+            <NarrowButton onPress={() => setPanelOpen((o) => !o)} expanded={panelOpen} />
+            {panelOpen && online && <NarrowPanel filters={filters} onChange={setFilters} candidates={candidates} />}
             <SelectedFilters filters={filters} onChange={setFilters} />
             {!active && <QuickTerms onPick={submit} />}
           </View>
@@ -210,8 +205,6 @@ const styles = StyleSheet.create({
   },
   content: { padding: 16, gap: 10 },
   top: { gap: 10 },
-  narrowButton: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4 },
-  narrowText: { fontSize: 14, fontWeight: '600', color: colors.primary },
   excluded: { paddingVertical: 12 },
   excludedText: { fontSize: 14, color: colors.primary, textAlign: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

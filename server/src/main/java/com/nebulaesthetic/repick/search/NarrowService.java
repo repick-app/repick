@@ -2,8 +2,10 @@ package com.nebulaesthetic.repick.search;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import com.nebulaesthetic.repick.storage.MaterialService;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -16,7 +18,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -72,6 +73,11 @@ public class NarrowService {
 
     public Result narrow(CurrentAccount account, Query q) {
         var conditions = q.conditions() == null ? List.<Condition>of() : q.conditions();
+        for (var c : conditions) {
+            var valid = "class".equals(c.type()) ? c.id() != null
+                    : "attribute".equals(c.type()) && notBlank(c.name()) && notBlank(c.value());
+            if (!valid) throw new ApiException(HttpStatus.BAD_REQUEST, "narrow_invalid");
+        }
         // 일반 검색어가 있으면 그 결과 안에서 좁힌다.
         Map<UUID, SearchService.Match> terms = null;
         if (q.query() != null && !q.query().isBlank()) {
@@ -115,13 +121,15 @@ public class NarrowService {
                 // 그 항목의 값 + 자료 전체 범위 값
                 var unitValues = own.stream()
                         .filter(v -> v.itemId() == null || v.itemId().equals(unit.id())).toList();
-                var all = true;
+                var matchedValues = new ArrayList<String>();
                 for (int c = 0; c < conditions.size(); c++) {
-                    var ok = satisfies(conditions.get(c), unitValues, classes);
-                    everyConditionSomewhere[c] |= ok;
-                    all &= ok;
+                    var hit = matchingValue(conditions.get(c), unitValues, classes);
+                    everyConditionSomewhere[c] |= hit != null;
+                    if (hit != null) matchedValues.add(hit);
                 }
-                if (all && match == null) match = new ConditionMatch(unit.name(), labels(conditions, classes));
+                if (matchedValues.size() == conditions.size() && match == null) {
+                    match = new ConditionMatch(unit.name(), matchedValues);
+                }
             }
             if (match != null) matched.put(materialId, match);
             else if (allTrue(everyConditionSomewhere)) excluded.add(materialId);
@@ -150,16 +158,23 @@ public class NarrowService {
                 .query(UUID.class).list());
     }
 
-    private static boolean satisfies(Condition c, List<Value> values, Map<UUID, ClassValue> classes) {
+    /** 조건을 만족하는 값의 표시 이름(근거로 보인다). 없으면 null이다. */
+    private static String matchingValue(Condition c, List<Value> values, Map<UUID, ClassValue> classes) {
         if ("class".equals(c.type())) {
-            // 하위 지역 값도 상위 지역 조건을 만족한다.
+            // 하위 지역 값도 상위 지역 조건을 만족한다. 근거는 실제로 맞은 값(‘제주특별자치도 › 서귀포시’)이다.
             return values.stream().filter(v -> v.classValueId() != null)
-                    .anyMatch(v -> isSelfOrDescendant(v.classValueId(), c.id(), classes));
+                    .filter(v -> isSelfOrDescendant(v.classValueId(), c.id(), classes))
+                    .map(v -> pathName(classes.get(v.classValueId()), classes)).findFirst().orElse(null);
         }
         var name = norm(c.name());
         var value = norm(c.value());
         return values.stream().anyMatch(v -> v.field().equals("attribute")
-                && norm(v.key()).equals(name) && v.valueNorm().equals(value));
+                && norm(v.key()).equals(name) && v.valueNorm().equals(value)) ? c.name() + ": " + c.value() : null;
+    }
+
+    private static String pathName(ClassValue value, Map<UUID, ClassValue> classes) {
+        var parent = value.parentId() == null ? null : classes.get(value.parentId());
+        return parent == null ? value.name() : parent.name() + " › " + value.name();
     }
 
     private static boolean isSelfOrDescendant(UUID id, UUID ancestor, Map<UUID, ClassValue> classes) {
@@ -169,15 +184,13 @@ public class NarrowService {
         return false;
     }
 
-    private static List<String> labels(List<Condition> conditions, Map<UUID, ClassValue> classes) {
-        return conditions.stream().map(c -> "class".equals(c.type())
-                ? Objects.requireNonNullElse(classes.get(c.id()), new ClassValue(c.id(), null, "")).name()
-                : c.name() + ": " + c.value()).toList();
-    }
-
     private static boolean allTrue(boolean[] flags) {
         for (var f : flags) if (!f) return false;
         return true;
+    }
+
+    private static boolean notBlank(String s) {
+        return s != null && !s.isBlank();
     }
 
     private static String norm(String s) {
