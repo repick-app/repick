@@ -2,6 +2,7 @@ package com.nebulaesthetic.repick.bundle;
 
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import com.nebulaesthetic.repick.storage.MaterialDeletionHook;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -16,9 +17,9 @@ import java.util.UUID;
 class BundleDeletionImpacts implements MaterialDeletionHook {
 
     private final BundleService bundles;
-    private final org.springframework.jdbc.core.simple.JdbcClient db;
+    private final JdbcClient db;
 
-    BundleDeletionImpacts(BundleService bundles, org.springframework.jdbc.core.simple.JdbcClient db) {
+    BundleDeletionImpacts(BundleService bundles, JdbcClient db) {
         this.bundles = bundles;
         this.db = db;
     }

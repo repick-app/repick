@@ -1,5 +1,8 @@
 package com.nebulaesthetic.repick.bundle;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -11,12 +14,15 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -26,6 +32,8 @@ import java.util.stream.Collectors;
  * 제안 규칙(모델 호출 없음). 계정의 분류값(지역·주제, 지역은 상위 지역까지), 연결된 대상, 묶음으로
  * 목적 질문과 추가 후보를 계산하고 근거 지문을 만든다. 같은 대상의 자료는 하나로 센다.
  * 같은 지역·주제라는 이유로 같은 대상이 되지는 않는다(연결은 건드리지 않는다).
+ * 묶음 쪽(BundleService)이 자료 빼기·묶음 삭제 트랜잭션 안에서 억제 기록을 남길 수 있게 제안 행 쓰기도 여기 둔다
+ * (BundleSuggestions가 BundleService에 기대므로 반대 방향 의존을 만들지 않는다).
  */
 @Component
 class SuggestionRules {
@@ -94,7 +102,7 @@ class SuggestionRules {
                         """)
                 .param("account", account)
                 .query((rs, n) -> {
-                    clues.computeIfAbsent(rs.getObject("material_id", UUID.class), k -> new java.util.HashSet<>())
+                    clues.computeIfAbsent(rs.getObject("material_id", UUID.class), k -> new HashSet<>())
                             .add(new Clue(rs.getObject("id", UUID.class), rs.getString("axis"), rs.getString("name"),
                                     rs.getObject("parent_id", UUID.class)));
                     return null;
@@ -106,7 +114,7 @@ class SuggestionRules {
                         """)
                 .param("account", account)
                 .query((rs, n) -> targets.computeIfAbsent(rs.getObject("material_id", UUID.class),
-                        k -> new java.util.HashSet<>()).add(rs.getObject("target_id", UUID.class))).list();
+                        k -> new HashSet<>()).add(rs.getObject("target_id", UUID.class))).list();
         var bundles = db.sql("""
                         select b.id, b.created_at,
                                array(select bm.material_id from bundle_materials bm where bm.bundle_id = b.id) as materials
@@ -176,26 +184,40 @@ class SuggestionRules {
     }
 
     /** 이 자료를 이 묶음에 제안할 근거(공통 단서가 없으면 없다). 자료 빼기의 억제 지문에도 쓴다. */
-    java.util.Optional<Addition> addition(Snapshot s, UUID bundleId, UUID materialId, Set<UUID> common) {
+    Optional<Addition> addition(Snapshot s, UUID bundleId, UUID materialId, Set<UUID> common) {
         var shared = s.clues().getOrDefault(materialId, Set.of()).stream().filter(c -> common.contains(c.id()))
                 .sorted(ORDER).toList();
-        if (shared.isEmpty()) return java.util.Optional.empty();
-        return java.util.Optional.of(new Addition(bundleId, materialId, shared,
+        if (shared.isEmpty()) return Optional.empty();
+        return Optional.of(new Addition(bundleId, materialId, shared,
                 fingerprint(ADDITION, List.of(bundleId), List.of(materialId), ids(shared))));
     }
 
     private static final Comparator<Clue> ORDER =
             Comparator.comparing((Clue c) -> !"region".equals(c.axis())).thenComparing(Clue::name).thenComparing(Clue::id);
 
-    /** 서로 다른 대상 수. 연결된 대상이 없는 자료는 자료 하나로 센다. */
+    /**
+     * 서로 다른 대상(또는 대상 없는 자료)의 자료 수: 같은 대상에 이어진 자료끼리 한 묶음으로 센다.
+     * 같은 대상의 재저장은 하나이고, 대상 여럿을 담은 자료 하나도 하나다.
+     */
     private static int sources(Snapshot s, Collection<UUID> materials) {
-        var units = new java.util.HashSet<UUID>();
-        materials.forEach(m -> {
-            var targets = s.targets().getOrDefault(m, Set.of());
-            if (targets.isEmpty()) units.add(m);
-            else units.addAll(targets);
-        });
-        return units.size();
+        var groupOf = new HashMap<UUID, Integer>(); // 대상 → 묶음 번호
+        var parent = new ArrayList<Integer>();
+        for (var m : materials) {
+            int group = parent.size();
+            parent.add(group);
+            for (var t : s.targets().getOrDefault(m, Set.of())) {
+                var other = groupOf.putIfAbsent(t, group);
+                if (other != null) parent.set(root(parent, other), group);
+            }
+        }
+        var roots = new HashSet<Integer>();
+        for (int i = 0; i < parent.size(); i++) roots.add(root(parent, i));
+        return roots.size();
+    }
+
+    private static int root(List<Integer> parent, int i) {
+        while (parent.get(i) != i) i = parent.get(i);
+        return i;
     }
 
     static Set<UUID> ids(Collection<Clue> clues) {
@@ -231,6 +253,7 @@ class SuggestionRules {
     }
 
     /** 자료 빼기(묶음 트랜잭션 안, 뺀 뒤): 뺀 자료를 그 묶음의 추가 후보로 같은 근거에서 다시 내지 않는다. */
+    // shortcut: 빼기·삭제 요청마다 계정 상태(load)를 한 번 읽는다. 자료가 수만 개를 넘으면 그 묶음 자료만 읽게 줄인다.
     void suppressRemoved(UUID account, UUID bundle, Set<UUID> materialIds) {
         var s = load(account);
         var common = majority(s, bundle);
@@ -254,7 +277,7 @@ class SuggestionRules {
         var s = load(account);
         var common = majority(s, bundle);
         for (var q : questions(s)) {
-            if (java.util.Collections.disjoint(q.clueIds(), common)) continue;
+            if (Collections.disjoint(q.clueIds(), common)) continue;
             insert(account, QUESTION, null, q.materialIds(), q.clues(), q.fingerprint(), "suppressed");
         }
         db.sql("""
@@ -266,16 +289,30 @@ class SuggestionRules {
                 .param("account", account).param("bundle", bundle).update();
     }
 
+    /** common_clues(jsonb)에 쓰는 모양: 화면에 보이는 공통 단서 */
     static String json(List<Clue> clues) {
+        return write(clues.stream().map(c -> new BundleSuggestions.Clue(c.id(), c.axis(), c.name())).toList());
+    }
+
+    static String write(Object value) {
         try {
-            return JSON.writeValueAsString(clues.stream()
-                    .map(c -> new BundleSuggestions.Clue(c.id(), c.axis(), c.name())).toList());
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return JSON.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
     }
 
-    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+    static List<BundleSuggestions.Clue> parse(String json) {
+        try {
+            return JSON.readValue(json, CLUES);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final TypeReference<List<BundleSuggestions.Clue>> CLUES = new TypeReference<>() {
+    };
 
     Timestamp now() {
         return Timestamp.from(clock.instant());

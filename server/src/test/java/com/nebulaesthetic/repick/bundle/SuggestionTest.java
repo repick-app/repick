@@ -323,4 +323,43 @@ class SuggestionTest extends LinkFixture {
 
         assertThat(candidateIds(candidates(bundle))).containsExactly(other.toString());
     }
+
+    @Test
+    void losingEvidenceIsNotNewEvidenceSoARejectedQuestionStaysAway() {
+        var first = save(spot("책방 무사", "제주시", "서점"));
+        var id = askAboutJeju("서점");
+        answer(id, "reject");
+
+        assertThat(send("POST", "/api/materials/delete", Map.of("ids", List.of(first))).getStatusCode().value())
+                .isEqualTo(204);
+        suggestions.refreshAll();
+
+        assertThat(questions()).isEmpty();
+    }
+
+    @Test
+    void rejectingAfterAFailedMakeClearsTheProblem() {
+        var id = askAboutJeju("서점");
+        answer(id, "review");
+        db.sql("update suggestions set apply_error = 'scripted' where id = cast(:id as uuid)").param("id", id).update();
+        assertThat(review()).containsEntry("suggestionProblems", 1);
+
+        answer(id, "reject");
+
+        assertThat(review()).containsEntry("suggestionProblems", 0);
+    }
+
+    @Test
+    void oneMaterialAboutSeveralTargetsCountsOnce() {
+        var one = spot("책방 무사", "제주시", "서점");
+        var mention = one.substring(one.indexOf("{\"mention_no\""), one.lastIndexOf("]}"));
+        var three = one.replace(mention, String.join(", ", mention,
+                mention.replace("\"mention_no\": 1", "\"mention_no\": 2").replace("책방 무사", "소리소문"),
+                mention.replace("\"mention_no\": 1", "\"mention_no\": 3").replace("책방 무사", "만춘서점")));
+        save(three);
+        save(spot("새 책방", "제주시", "서점"));
+
+        assertThat(targets()).hasSize(4);
+        assertThat(questions()).isEmpty();
+    }
 }

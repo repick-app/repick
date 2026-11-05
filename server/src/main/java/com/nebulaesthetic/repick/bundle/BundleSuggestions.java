@@ -1,14 +1,12 @@
 package com.nebulaesthetic.repick.bundle;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import com.nebulaesthetic.repick.storage.MaterialService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -34,9 +33,6 @@ import java.util.stream.Collectors;
 public class BundleSuggestions {
 
     private static final Logger log = LoggerFactory.getLogger(BundleSuggestions.class);
-    private static final ObjectMapper JSON = new ObjectMapper();
-    private static final TypeReference<List<Clue>> CLUES = new TypeReference<>() {
-    };
 
     private final JdbcClient db;
     private final TransactionTemplate tx;
@@ -84,7 +80,7 @@ public class BundleSuggestions {
     private record Row(UUID id, String kind, UUID bundleId, String purposeText, String commonClues,
                        UUID[] materialIds, String fingerprint, String status, String applyError, Instant createdAt) {
         List<Clue> clues() {
-            return parse(commonClues);
+            return SuggestionRules.parse(commonClues);
         }
 
         Set<UUID> clueIds() {
@@ -121,15 +117,14 @@ public class BundleSuggestions {
 
     private void refreshQuestions(UUID account, SuggestionRules.Snapshot snapshot, List<Row> rows) {
         var questions = rows.stream().filter(r -> r.kind().equals(SuggestionRules.QUESTION)).toList();
-        var blocked = questions.stream().filter(r -> Set.of("rejected", "suppressed").contains(r.status()))
-                .map(Row::fingerprint).collect(Collectors.toSet());
+        var blocked = questions.stream().filter(r -> Set.of("rejected", "suppressed").contains(r.status())).toList();
         // 그 단서로 확인된 목적이나 묶음이 있으면 묻지 않는다.
         var settled = new HashSet<>(rules.bundleClues(snapshot));
         questions.stream().filter(r -> Set.of("accepted", "confirmed_only").contains(r.status()))
                 .forEach(r -> settled.addAll(r.clueIds()));
         var open = new ArrayList<>(questions.stream().filter(r -> Set.of("shown", "deferred").contains(r.status())).toList());
         for (var q : rules.questions(snapshot)) {
-            if (blocked.contains(q.fingerprint()) || !Collections.disjoint(q.clueIds(), settled)) continue;
+            if (blocked.stream().anyMatch(r -> covers(r, q)) || !Collections.disjoint(q.clueIds(), settled)) continue;
             var same = open.stream().filter(r -> !Collections.disjoint(r.clueIds(), q.clueIds())).findFirst();
             if (same.isPresent()) {
                 open.remove(same.get());
@@ -137,18 +132,21 @@ public class BundleSuggestions {
                     db.sql("""
                                     update suggestions set material_ids = :materials, common_clues = cast(:clues as jsonb),
                                            fingerprint = :fingerprint
-                                    where id = :id and status in ('shown', 'deferred')
+                                    where account_id = :account and id = :id and status in ('shown', 'deferred')
                                     """)
                             .param("materials", q.materialIds().toArray(UUID[]::new)).param("clues", SuggestionRules.json(q.clues()))
-                            .param("fingerprint", q.fingerprint()).param("id", same.get().id()).update();
+                            .param("fingerprint", q.fingerprint()).param("account", account).param("id", same.get().id())
+                            .update();
                 }
             } else {
                 rules.insert(account, SuggestionRules.QUESTION, null, q.materialIds(), q.clues(), q.fingerprint(), "shown");
             }
         }
         // 근거가 사라진 미응답 질문은 지운다(응답한 기록은 남는다).
-        open.forEach(r -> db.sql("delete from suggestions where id = :id and status in ('shown', 'deferred')")
-                .param("id", r.id()).update());
+        open.forEach(r -> db.sql("""
+                        delete from suggestions where account_id = :account and id = :id and status in ('shown', 'deferred')
+                        """)
+                .param("account", account).param("id", r.id()).update());
     }
 
     private void refreshAdditions(UUID account, SuggestionRules.Snapshot snapshot, List<Row> rows) {
@@ -165,13 +163,26 @@ public class BundleSuggestions {
             } else if (!same.fingerprint().equals(a.fingerprint())) {
                 db.sql("""
                                 update suggestions set common_clues = cast(:clues as jsonb), fingerprint = :fingerprint
-                                where id = :id and status = 'shown'
+                                where account_id = :account and id = :id and status = 'shown'
                                 """)
-                        .param("clues", SuggestionRules.json(a.clues())).param("fingerprint", a.fingerprint()).param("id", same.id()).update();
+                        .param("clues", SuggestionRules.json(a.clues())).param("fingerprint", a.fingerprint())
+                        .param("account", account).param("id", same.id()).update();
             }
         }
-        open.values().forEach(r -> db.sql("delete from suggestions where id = :id and status = 'shown'")
-                .param("id", r.id()).update());
+        open.values().forEach(r -> db.sql("""
+                        delete from suggestions where account_id = :account and id = :id and status = 'shown'
+                        """)
+                .param("account", account).param("id", r.id()).update());
+    }
+
+    /**
+     * 억제한 질문이 이 후보를 덮는가: 같은 지문이거나, 근거 자료와 단서가 모두 그 안에 있다.
+     * 근거 자료가 지워지거나 기간을 벗어나 줄어든 것은 새 근거가 아니다(새 자료·새 단서만 새 근거).
+     */
+    private static boolean covers(Row suppressed, SuggestionRules.Question q) {
+        return suppressed.fingerprint().equals(q.fingerprint())
+                || (Set.of(suppressed.materialIds()).containsAll(q.materialIds())
+                    && suppressed.clueIds().containsAll(q.clueIds()));
     }
 
     private static String key(UUID bundle, UUID material) {
@@ -191,7 +202,7 @@ public class BundleSuggestions {
                         """)
                 .param("account", account.id())
                 .query((rs, n) -> {
-                    var clues = parse(rs.getString("common_clues"));
+                    var clues = SuggestionRules.parse(rs.getString("common_clues"));
                     return new Question(rs.getObject("id", UUID.class), rs.getString("status"), clues,
                             purpose(rs.getString("purpose_text"), clues), rs.getLong("n"), rs.getBoolean("apply_failed"),
                             rs.getTimestamp("created_at").toInstant());
@@ -245,10 +256,12 @@ public class BundleSuggestions {
             }
             var purpose = next.equals("accepted") || next.equals("confirmed_only") ? purpose(null, row.clues()) : row.purposeText();
             db.sql("""
-                            update suggestions set status = :status, purpose_text = :purpose, responded_at = :now
-                            where id = :id
+                            update suggestions set status = :status, purpose_text = :purpose, responded_at = :now,
+                                   apply_error = case when :status = 'rejected' then null else apply_error end
+                            where account_id = :account and id = :id
                             """)
-                    .param("status", next).param("purpose", purpose).param("now", rules.now()).param("id", id).update();
+                    .param("status", next).param("purpose", purpose).param("now", rules.now())
+                    .param("account", account.id()).param("id", id).update();
             record(account.id(), "suggestion_response", id, Map.of("answer", answer));
         });
         return question(account, id);
@@ -271,8 +284,8 @@ public class BundleSuggestions {
             var chosen = materialIds.stream().filter(evidence::contains).distinct().toList();
             if (chosen.isEmpty()) throw new ApiException(HttpStatus.BAD_REQUEST, "suggestion_invalid");
             var created = bundles.create(account, name, chosen, "suggestion");
-            db.sql("update suggestions set bundle_id = :bundle, apply_error = null where id = :id")
-                    .param("bundle", created.id()).param("id", id).update();
+            db.sql("update suggestions set bundle_id = :bundle, apply_error = null where account_id = :account and id = :id")
+                    .param("bundle", created.id()).param("account", account.id()).param("id", id).update();
             return created;
         });
     }
@@ -280,7 +293,7 @@ public class BundleSuggestions {
     // ---------------------------------------------------------------- 추가 후보(묶음 상세 띠)
 
     public Candidates candidates(CurrentAccount account, UUID bundle) {
-        bundles.detail(account, bundle); // 없거나 다른 계정의 묶음이면 404
+        bundles.row(account, bundle); // 없거나 다른 계정의 묶음이면 404
         var rows = openCandidates(account.id(), bundle, null, false);
         var byMaterial = rows.stream().collect(Collectors.toMap(r -> r.materialIds()[0], r -> r, (a, b) -> a));
         return new Candidates(materials.summaries(account, byMaterial.keySet()).stream()
@@ -291,6 +304,7 @@ public class BundleSuggestions {
     /** 고른 후보만 묶음에 넣는다. 고르지 않은 후보는 그대로다. 실패하면 아무것도 넣지 않고 고른 후보에 실패를 남긴다. */
     public BundleService.Added addCandidates(CurrentAccount account, UUID bundle, List<UUID> materialIds) {
         var ids = BundleService.ids(materialIds);
+        bundles.row(account, bundle); // 없거나 다른 계정의 묶음이면 404
         var chosen = openCandidates(account.id(), bundle, ids, false).stream().map(Row::id).toList();
         return apply(account, chosen, () -> {
             var rows = openCandidates(account.id(), bundle, ids, true);
@@ -298,9 +312,10 @@ public class BundleSuggestions {
             var added = bundles.add(account, bundle, rows.stream().map(r -> r.materialIds()[0]).toList(), "suggestion");
             db.sql("""
                             update suggestions set status = 'accepted', responded_at = :now, apply_error = null
-                            where id in (:ids)
+                            where account_id = :account and id in (:ids)
                             """)
-                    .param("now", rules.now()).param("ids", rows.stream().map(Row::id).toList()).update();
+                    .param("now", rules.now()).param("account", account.id())
+                    .param("ids", rows.stream().map(Row::id).toList()).update();
             return added;
         });
     }
@@ -308,11 +323,14 @@ public class BundleSuggestions {
     /** ‘이번 후보는 넣지 않기’: 고른 후보를 거절한다. 같은 근거로는 다시 제안하지 않는다. */
     public void dismissCandidates(CurrentAccount account, UUID bundle, List<UUID> materialIds) {
         var ids = BundleService.ids(materialIds);
-        bundles.detail(account, bundle);
+        bundles.row(account, bundle);
         tx.executeWithoutResult(status -> {
             for (var row : openCandidates(account.id(), bundle, ids, true)) {
-                db.sql("update suggestions set status = 'rejected', responded_at = :now where id = :id")
-                        .param("now", rules.now()).param("id", row.id()).update();
+                db.sql("""
+                                update suggestions set status = 'rejected', responded_at = :now, apply_error = null
+                                where account_id = :account and id = :id
+                                """)
+                        .param("now", rules.now()).param("account", account.id()).param("id", row.id()).update();
                 record(account.id(), "suggestion_response", row.id(), Map.of("answer", "reject"));
             }
         });
@@ -321,11 +339,13 @@ public class BundleSuggestions {
     // ---------------------------------------------------------------- 공통
 
     /** 적용 한 번: 성공·실패를 activity_events에 남기고, 예상하지 못한 실패는 고른 제안에 남긴다(입력 오류는 남기지 않는다). */
-    private <T> T apply(CurrentAccount account, List<UUID> suggestionIds, java.util.function.Supplier<T> work) {
+    private <T> T apply(CurrentAccount account, List<UUID> suggestionIds, Supplier<T> work) {
         try {
-            var result = tx.execute(status -> work.get());
-            suggestionIds.forEach(id -> record(account.id(), "suggestion_result", id, Map.of("result", "applied")));
-            return result;
+            return tx.execute(status -> {
+                var result = work.get();
+                suggestionIds.forEach(id -> record(account.id(), "suggestion_result", id, Map.of("result", "applied")));
+                return result;
+            });
         } catch (ApiException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -343,7 +363,7 @@ public class BundleSuggestions {
         }
     }
 
-    private static final org.springframework.jdbc.core.RowMapper<Row> ROW = (rs, n) -> new Row(
+    private static final RowMapper<Row> ROW = (rs, n) -> new Row(
             rs.getObject("id", UUID.class), rs.getString("kind"), rs.getObject("bundle_id", UUID.class),
             rs.getString("purpose_text"), rs.getString("common_clues"), (UUID[]) rs.getArray("material_ids").getArray(),
             rs.getString("fingerprint"), rs.getString("status"), rs.getString("apply_error"),
@@ -378,24 +398,12 @@ public class BundleSuggestions {
         return recorded != null ? recorded : clues.stream().map(Clue::name).collect(Collectors.joining(" · "));
     }
 
-    private static List<Clue> parse(String json) {
-        try {
-            return JSON.readValue(json, CLUES);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
     private void record(UUID account, String type, UUID subject, Map<String, Object> payload) {
-        try {
-            db.sql("""
-                            insert into activity_events (account_id, event_type, subject_id, payload, occurred_at)
-                            values (:account, :type, :subject, cast(:payload as jsonb), :now)
-                            """)
-                    .param("account", account).param("type", type).param("subject", subject.toString())
-                    .param("payload", JSON.writeValueAsString(payload)).param("now", rules.now()).update();
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        db.sql("""
+                        insert into activity_events (account_id, event_type, subject_id, payload, occurred_at)
+                        values (:account, :type, :subject, cast(:payload as jsonb), :now)
+                        """)
+                .param("account", account).param("type", type).param("subject", subject.toString())
+                .param("payload", SuggestionRules.write(payload)).param("now", rules.now()).update();
     }
 }

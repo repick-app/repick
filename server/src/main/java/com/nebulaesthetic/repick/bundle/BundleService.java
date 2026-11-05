@@ -69,7 +69,7 @@ public class BundleService {
     public record Added(int added) {
     }
 
-    private record Row(UUID id, String name, String origin) {
+    record Row(UUID id, String name, String origin) {
     }
 
     public record Ref(UUID id, String name) {
@@ -233,7 +233,7 @@ public class BundleService {
                 .param("account", account.id()).param("ids", ids).query(UUID.class).list());
     }
 
-    private Row row(CurrentAccount account, UUID id) {
+    Row row(CurrentAccount account, UUID id) {
         return db.sql("select id, name, origin from bundles where account_id = :account and id = :id")
                 .param("account", account.id()).param("id", id).query(Row.class).optional()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "bundle_not_found"));
