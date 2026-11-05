@@ -181,6 +181,30 @@ class LinkFetchTest extends S1Test {
         assertThat(stages(id)).containsExactly("LINK_FETCH:ok", "A:ok");
     }
 
+    String fingerprintAfterReanalysisWithBody(UUID id, String body) {
+        db.sql("update materials set link_body = :body where id = :id").param("body", body).param("id", id).update();
+        http.post().uri("/api/materials/{id}/reanalyze", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .retrieve().toBodilessEntity();
+        runAllPendingJobs();
+        return db.sql("""
+                        select input_fingerprint from info_values
+                        where material_id = :id and field = 'descriptive_title' and state = 'current'
+                        """)
+                .param("id", id).query(String.class).single();
+    }
+
+    @Test
+    void onlyTheStartOfTheLinkBodyCountsAsNewEvidence() {
+        var id = saveLink(url("/cafe"));
+        runAllPendingJobs();
+        var head = "가".repeat(AnalysisInput.LINK_BODY_BASIS);
+
+        var first = fingerprintAfterReanalysisWithBody(id, head + "끝 문단 1");
+        // 본문 끝만 바뀌면 같은 근거(설계 Q1: 제목 + 앞부분), 앞부분이 바뀌면 새 근거다.
+        assertThat(fingerprintAfterReanalysisWithBody(id, head + "끝 문단 2")).isEqualTo(first);
+        assertThat(fingerprintAfterReanalysisWithBody(id, "나" + head + "끝 문단 2")).isNotEqualTo(first);
+    }
+
     @Test
     void eachFailureReasonIsRecordedAndTheLinkIsStillOrganizedFromTheUrl() {
         var cases = Map.of("/slow", "timeout", "/private", "access_denied", "/huge", "too_large",

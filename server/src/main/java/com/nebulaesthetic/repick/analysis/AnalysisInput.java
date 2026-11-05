@@ -27,6 +27,8 @@ class AnalysisInput {
     /** Claude가 직접 받는 이미지 형식 */
     private static final Set<String> MODEL_READS = Set.of("image/jpeg", "image/png", "image/gif", "image/webp");
     private static final ObjectMapper JSON = new ObjectMapper();
+    /** 입력 지문에 넣는 링크 본문 앞부분 길이(설계 Q1) */
+    static final int LINK_BODY_BASIS = 2000;
 
     private final JdbcClient db;
     private final OriginalStore originals;
@@ -43,8 +45,7 @@ class AnalysisInput {
      * 같은 지문이면 같은 근거라서, 사용자가 결정한 칸에 같은 근거의 제안을 다시 만들지 않는다.
      * `fingerprint`는 자료 입력(글과 이미지 바이트), `itemFingerprints`는 거기에 그 항목의 사용자 단서·보완 사진 ID를 더한
      * 항목 값의 지문이다(설계 Q1). 한 항목에 단서를 더해도 다른 항목의 지문은 바뀌지 않는다.
-     * shortcut: 링크 본문은 모델에 보낸 글 전체를 해시한다(설계 Q1은 제목 + 앞부분). 본문 끝만 바뀌어도 새 근거가 된다.
-     * 링크를 다시 확보하는 기능이 생기면 Q1대로 줄인다.
+     * 링크 본문은 앞부분({@link #LINK_BODY_BASIS}자)만 지문에 넣는다(설계 Q1: 제목 + 앞부분). 본문 끝만 바뀌면 같은 근거다.
      * `usedLocation`: 이 입력에 사진의 촬영 위치가 들어갔는지(결과가 올 때 위치가 꺼져 있으면 적용하지 않는다).
      */
     record Prepared(List<ClaudeGateway.InputImage> images, String text, Map<String, Object> transform,
@@ -94,6 +95,9 @@ class AnalysisInput {
         var row = found.get();
         var transform = new LinkedHashMap<String, Object>();
         var text = new StringBuilder();
+        // 링크 본문이 글에서 차지하는 자리(지문에 앞부분만 넣으려고)
+        int bodyStart = 0;
+        int bodyEnd = 0;
         List<ClaudeGateway.InputImage> images = List.of();
         switch (row.kind()) {
             case "text" -> text.append("자료 종류: 텍스트 메모\n\n").append(row.textBody());
@@ -102,7 +106,10 @@ class AnalysisInput {
                         .append(row.memo() == null ? "" : "\n사용자 메모: " + row.memo());
                 if ("fetched".equals(row.linkFetchStatus())) {
                     text.append("\n\n[확보한 페이지 내용]\n제목: ").append(row.linkTitle())
-                            .append("\n본문:\n").append(row.linkBody());
+                            .append("\n본문:\n");
+                    bodyStart = text.length();
+                    text.append(row.linkBody());
+                    bodyEnd = text.length();
                     if (row.linkImageKey() != null) {
                         var bytes = originals.read(row.linkImageKey());
                         var type = Images.detectType(bytes).filter(MODEL_READS::contains);
@@ -141,7 +148,10 @@ class AnalysisInput {
                 }
             }
         }
-        var fingerprint = sha256(text.toString(), images.stream().map(ClaudeGateway.InputImage::bytes).toList());
+        // 지문에는 링크 본문 앞부분만 넣는다(설계 Q1).
+        var basis = bodyEnd - bodyStart > LINK_BODY_BASIS
+                ? text.substring(0, bodyStart + LINK_BODY_BASIS) + text.substring(bodyEnd) : text.toString();
+        var fingerprint = sha256(basis, images.stream().map(ClaudeGateway.InputImage::bytes).toList());
         var all = new ArrayList<>(images);
         var itemFingerprints = enrichments(materialId, fingerprint, text, all, transform);
         return Optional.of(new Prepared(List.copyOf(all), text.toString(), transform, fingerprint, itemFingerprints,
@@ -178,6 +188,8 @@ class AnalysisInput {
             text.append("\n\n[보완한 항목]\n원래 읽은 단서: ").append(String.join(", ", clues.stream()
                     .filter(c -> !"user".equals(c.get("basis"))).map(c -> c.get("text")).toList()));
             if (!userClues.isEmpty()) text.append("\n사용자가 더한 단서: ").append(String.join(", ", userClues));
+            // 지문에는 실제로 모델에 보낸 보완 사진만 넣는다(읽지 못해 뺀 사진은 새 근거가 아니다).
+            var sent = new ArrayList<String>();
             for (var photo : photos) {
                 var image = image(photo.originalKey(), photo.contentType());
                 if (image.isEmpty()) {
@@ -185,10 +197,11 @@ class AnalysisInput {
                     continue;
                 }
                 images.add(image.get());
+                sent.add(photo.id().toString());
                 text.append("\n보완 사진: 함께 보낸 이미지 ").append(images.size()).append("번");
             }
             fingerprints.put(item.id(), sha256(base + "|" + String.join("\n", userClues) + "|"
-                    + String.join(",", photos.stream().map(p -> p.id().toString()).toList()), List.of()));
+                    + String.join(",", sent), List.of()));
         }
         if (!fingerprints.isEmpty()) transform.put("enriched_items", fingerprints.size());
         return fingerprints;

@@ -323,6 +323,21 @@ class EnrichTest extends LinkFixture {
     }
 
     @Test
+    void turningLocationOffWithReanalysisWhileOneItemIsBeingEnrichedStillReanalysesTheWholeMaterial() {
+        var id = uploadPhoto(WITH_LOCATION);
+        claude.thenRespond(WINE_AND_CHEESE);
+        runAllPendingJobs();
+        addClue(id, items(id).get(0).get("id"), "보르도");
+        claude.requests.clear();
+
+        setLocation(id, false, true);
+        runAllPendingJobs();
+
+        // 보완 작업과 자료 전체 재분석이 모두 위치 없이 돈다.
+        assertThat(claude.requests).hasSize(2).allSatisfy(r -> assertThat(r.text()).doesNotContain("촬영 위치"));
+    }
+
+    @Test
     void locationCannotBeTurnedOnWithoutACapturedLocation() {
         var id = uploadPhoto(Map.of());
         assertThat(setLocation(id, true, false).getStatusCode().value()).isEqualTo(400);

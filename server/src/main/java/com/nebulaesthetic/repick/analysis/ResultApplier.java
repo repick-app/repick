@@ -53,6 +53,7 @@ class ResultApplier {
     private record Lock(String status, String leaseOwner) {
     }
 
+    /** MATERIAL_GONE: 자료(단서 보완이면 그 항목)가 없어 취소했다. LOCATION_OFF: 위치가 꺼져 적용하지 않고 다시 등록했다. */
     enum Outcome { APPLIED, LOST_LEASE, MATERIAL_GONE, LOCATION_OFF }
 
     private record Alive(boolean locationEnabled) {

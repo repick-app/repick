@@ -401,8 +401,8 @@ public class MaterialService {
     /**
      * 사진별 위치 사용. 켜면 다음 분석부터 위치를 쓴다(‘위치 포함해 다시 분석’은 앱이 따로 요청한다).
      * 끄면 지금 값은 그대로 두고(‘위치 근거’ 배지로 남는다) 아직 적용 전인 위치 근거 제안을 거둔다.
-     * reanalyze면 위치 없이 다시 분석한다. 위치를 쓴 작업이 진행 중이면 그 결과는 적용되지 않고 위치 없이 다시 등록되므로
-     * 여기서 따로 등록하지 않는다.
+     * reanalyze면 위치 없이 다시 분석한다. 위치를 쓴 작업이 진행 중이면 그 결과는 적용되지 않고 같은 작업이 위치 없이
+     * 다시 등록된다.
      */
     public Detail setLocation(CurrentAccount account, UUID id, boolean enabled, boolean reanalyze) {
         tx.executeWithoutResult(status -> {
@@ -423,9 +423,10 @@ public class MaterialService {
                             where material_id = :id and location_based and state = 'proposed'
                             """)
                     .param("id", id).update();
-            if (reanalyze && !analysis.processing(id).state().equals("processing")) {
-                jobs.enqueueReanalyze(account.id(), id);
-            }
+            // 진행 중인 것이 자료 전체 정리면 그 작업이 위치 없이 다시 등록된다. 단서 보완(한 항목)만 진행 중이면 전체를 따로 등록한다.
+            var wholeRunning = analysis.processing(id).state().equals("processing")
+                    && lastJob(id).map(j -> j.itemId() == null).orElse(false);
+            if (reanalyze && !wholeRunning) jobs.enqueueReanalyze(account.id(), id);
         });
         return get(account, id);
     }

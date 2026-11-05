@@ -64,7 +64,7 @@ function lines(preview: DeletePreview, total: number): Line[] {
     ...bundleLine,
     ...clue.map((i) => ({
       title: `${named(i.name)} 항목의 보완 단서예요`,
-      body: '이 사진만 지워지고 원래 자료는 그대로예요. 이미 알아낸 내용도 그대로예요.',
+      body: '이 사진만 지워지고 원래 자료와 지금 알아낸 내용은 그대로예요. 다음 분석부터 이 사진은 쓰지 않아요.',
     })),
     ...photo.map((i) => ({
       title: i.name ? `보완 사진 ‘${i.name}’은 남아요` : '보완 사진은 남아요',
