@@ -795,10 +795,12 @@ export function createStore({
           m.kind === 'image'
             ? { kind: 'image', title: '사진' }
             : m.kind === 'link'
-              ? { kind: 'link', title: m.url ?? '', url: m.url, memo: m.memo }
+              ? { kind: 'link', title: m.url ?? '', url: m.url }
               : { kind: 'text', title: titleOf(m.text ?? ''), text: m.text ?? '' };
         const snapshot: Snapshot = {
           ...base,
+          // 자료 메모는 종류와 상관없이 자료 자체에 붙는다.
+          ...(m.memo ? { memo: m.memo } : {}),
           ...(m.organization ? { organization: m.organization } : {}),
           ...(m.link ? { link: m.link } : {}),
         };
@@ -835,6 +837,19 @@ export function createStore({
         headers: authHeader(session.token),
       });
       if (!response.ok) throw new Error(`reorganize failed: ${response.status}`);
+      notify();
+    },
+
+    /** 자료 메모(자료 자체에 붙인다, 비우면 지운다). 정리 중·정리 대기에도 된다. 실패하면 오류를 던진다. */
+    async saveMaterialMemo(id: string, memo: string) {
+      const session = await auth.current();
+      if (!session) throw new Error('signed out');
+      const { response } = await api.PUT('/api/materials/{id}/memo', {
+        params: { path: { id } },
+        headers: authHeader(session.token),
+        body: { memo },
+      });
+      if (!response.ok) throw new Error(`memo failed: ${response.status}`);
       notify();
     },
 

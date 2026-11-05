@@ -454,6 +454,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/materials/{id}/memo:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: saveMaterialMemo
+      summary: >
+        자료 메모(자료 자체에 붙인다. 대상 메모와 다르다). 정리 중·정리 대기에도 고칠 수 있고 비우면 지운다.
+        메모는 다시 찾기에 쓰인다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                memo:
+                  anyOf:
+                    - type: string
+                    - type: 'null'
+      responses:
+        '200':
+          description: 저장한 뒤의 자료 상세
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaterialDetail'
+        '400':
+          description: 메모가 너무 길다(2000자, `material_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: 없거나 다른 계정의 자료다(`material_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/materials/{id}/original:
     parameters:
       - name: id
