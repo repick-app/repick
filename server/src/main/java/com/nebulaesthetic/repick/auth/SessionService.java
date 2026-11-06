@@ -11,8 +11,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
-import static com.nebulaesthetic.repick.auth.EmailLoginService.ts;
-
 @Service
 class SessionService {
 
@@ -86,5 +84,9 @@ class SessionService {
                 .param("device", deviceInstallId).param("method", provider).param("now", ts(now))
                 .update();
         return new NewSession(token, accountId);
+    }
+
+    static java.sql.Timestamp ts(Instant instant) {
+        return java.sql.Timestamp.from(instant);
     }
 }

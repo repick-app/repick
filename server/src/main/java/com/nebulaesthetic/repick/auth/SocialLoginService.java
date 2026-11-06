@@ -10,7 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 
-import static com.nebulaesthetic.repick.auth.EmailLoginService.ts;
+import static com.nebulaesthetic.repick.auth.SessionService.ts;
 
 /**
  * 소셜 로그인: 서버가 준 일회용 nonce를 담은 공급자 ID 토큰을 검증하고 (공급자, 주체 ID)의 세션을 연다.
@@ -38,6 +38,8 @@ class SocialLoginService {
         this.tx = tx;
     }
 
+    // shortcut: 로그인 전 요청이라 누구나 부를 수 있다. 행은 유효 시간(login-nonce-ttl) 안에서만 쌓이고 다음 발급 때 지운다.
+    // 요청 빈도 제한은 서버 전체에 아직 없어 함께 두지 않았다(배포 전 앞단에서 제한).
     String issueNonce() {
         var now = clock.instant();
         var nonce = Tokens.newToken();

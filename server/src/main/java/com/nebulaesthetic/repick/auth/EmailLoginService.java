@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
+import static com.nebulaesthetic.repick.auth.SessionService.ts;
+
 @Service
 public class EmailLoginService {
 
@@ -103,9 +105,5 @@ public class EmailLoginService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "email_invalid");
         }
         return normalized;
-    }
-
-    static java.sql.Timestamp ts(Instant instant) {
-        return java.sql.Timestamp.from(instant);
     }
 }
