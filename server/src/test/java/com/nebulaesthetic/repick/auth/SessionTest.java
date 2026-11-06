@@ -2,6 +2,9 @@ package com.nebulaesthetic.repick.auth;
 
 import com.nebulaesthetic.repick.S1Test;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.time.Duration;
 import java.util.Map;
@@ -11,11 +14,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionTest extends S1Test {
 
+    @Autowired
+    JdbcClient db;
+
     String login() {
-        var email = "user-" + UUID.randomUUID() + "@example.com";
+        return login("user-" + UUID.randomUUID() + "@example.com", "device-1");
+    }
+
+    String login(String email, String deviceInstallId) {
         post("/api/auth/email/code", Map.of("email", email));
         return (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-1"))
+                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", deviceInstallId))
                 .getBody().get("token");
     }
 
@@ -70,5 +79,48 @@ class SessionTest extends S1Test {
         clock.advance(Duration.ofDays(60));
 
         assertThat(get("/api/me", token).getStatusCode().value()).isEqualTo(200);
+    }
+
+    int logout(String token) {
+        return http.delete().uri("/api/auth/session")
+                .headers(h -> { if (token != null) h.set(HttpHeaders.AUTHORIZATION, "Bearer " + token); })
+                .retrieve().toBodilessEntity().getStatusCode().value();
+    }
+
+    @Test
+    void loggingOutRevokesOnlyThatSession() {
+        var email = "user-" + UUID.randomUUID() + "@example.com";
+        var first = login(email, "device-1");
+        clock.advance(Duration.ofMinutes(2)); // 재발송 간격
+        var other = login(email, "device-2");
+
+        assertThat(logout(first)).isEqualTo(204);
+
+        assertSessionInvalid(first);
+        assertThat(get("/api/me", other).getStatusCode().value()).isEqualTo(200);
+    }
+
+    @Test
+    void loggingOutAgainOrWithAnUnknownTokenStillSucceeds() {
+        // 오프라인 로그아웃은 다음 연결 때 다시 보낸다. 이미 폐기·만료된 세션이어도 성공으로 끝나야 한다.
+        var token = login();
+        logout(token);
+
+        assertThat(logout(token)).isEqualTo(204);
+        assertThat(logout("not-a-real-token")).isEqualTo(204);
+        assertThat(logout(null)).isEqualTo(204);
+    }
+
+    @Test
+    void aDeletedAccountIsToldApartFromAnInvalidSession() {
+        var token = login();
+        var me = get("/api/me", token).getBody();
+        db.sql("update accounts set status = 'deleting' where id = :id")
+                .param("id", UUID.fromString((String) me.get("accountId"))).update();
+
+        var res = get("/api/me", token);
+
+        assertThat(res.getStatusCode().value()).isEqualTo(401);
+        assertThat(res.getBody()).containsEntry("error", "account_deleted");
     }
 }

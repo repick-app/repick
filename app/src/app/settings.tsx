@@ -1,76 +1,145 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { type ComponentProps, useCallback, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LogoutSheet, OtherAccountBand, otherPending, providerLabel, useAccount } from '../account';
 import { store } from '../core/expo';
 import { colors } from '../ui';
 
-// 계정·로그아웃·계정 삭제는 인증 마무리 티켓(#68·#72)에서 붙인다.
+// 계정 삭제는 #72에서 이 화면의 계정 카드에 붙인다.
 export default function Settings() {
   const [cellular, setCellular] = useState(true);
-  const [pendingCount, setPendingCount] = useState(0);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const account = useAccount();
 
   useFocusEffect(
     useCallback(() => {
-      const load = () => {
-        store.cellularUpload().then(setCellular);
-        store.pending().then((list) => setPendingCount(list.length));
-      };
-      load();
-      return store.subscribe(load);
+      void store.cellularUpload().then(setCellular);
     }, []),
   );
 
+  const info = account?.accountId ? account.accounts[account.accountId] : undefined;
+  const pendingCount = account?.accountId ? (account.pending[account.accountId] ?? 0) : 0;
+
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.content}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-          <Text style={styles.link}>뒤로</Text>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Pressable style={styles.header} onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
+          <Ionicons name="chevron-back" size={24} color={colors.text} />
+          <Text style={styles.title}>설정</Text>
         </Pressable>
-        <Text style={styles.title}>설정</Text>
-        <Text style={styles.section}>전송</Text>
-        <View style={styles.row}>
-          <View style={styles.rowText}>
-            <Text style={styles.label}>모바일 데이터로도 원본 보내기</Text>
-            <Text style={styles.hint}>끄면 Wi-Fi에 연결됐을 때만 보내요.</Text>
-          </View>
-          <Switch
-            value={cellular}
-            onValueChange={(value) => {
-              setCellular(value);
-              void store.setCellularUpload(value);
-            }}
-            accessibilityLabel="모바일 데이터로도 원본 보내기"
+
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>계정</Text>
+          <Row
+            icon="person-outline"
+            tone="info"
+            title={info?.label ?? '내 계정'}
+            hint={info ? `${providerLabel(info.provider)}로 로그인됨` : undefined}
           />
         </View>
-        <Pressable style={styles.row} onPress={() => router.push('/pending')} accessibilityRole="button">
-          <Text style={styles.label}>보내지 못한 자료</Text>
-          <Text style={styles.count}>{pendingCount}개</Text>
-        </Pressable>
-      </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardLabel}>전송</Text>
+          <Row
+            icon="wifi"
+            tone="info"
+            title="모바일 데이터로도 원본 보내기"
+            hint="기본은 켜짐 · 끄면 Wi-Fi에 연결됐을 때만 보내요"
+            right={
+              <Switch
+                value={cellular}
+                onValueChange={(value) => {
+                  setCellular(value);
+                  void store.setCellularUpload(value);
+                }}
+                accessibilityLabel="모바일 데이터로도 원본 보내기"
+              />
+            }
+          />
+          {pendingCount > 0 ? (
+            <Row
+              icon="time-outline"
+              tone="warn"
+              title={`보내지 못한 자료 ${pendingCount}개`}
+              hint="이 기기에 보관 중 · 앱이 열려 있을 때 연결되면 보내요"
+              onPress={() => router.push('/pending')}
+            />
+          ) : (
+            <Row icon="time-outline" tone="neutral" title="보내지 못한 자료 없음" hint="이 계정의 자료는 모두 보냈어요" />
+          )}
+        </View>
+
+        {account && <OtherAccountBand count={otherPending(account)} />}
+
+        <View style={styles.card}>
+          <Row
+            icon="log-out-outline"
+            tone="neutral"
+            title="로그아웃"
+            hint="이 기기에서만 로그아웃해요"
+            onPress={() => setLogoutOpen(true)}
+          />
+        </View>
+      </ScrollView>
+      <LogoutSheet visible={logoutOpen} pending={pendingCount} onClose={() => setLogoutOpen(false)} />
     </SafeAreaView>
+  );
+}
+
+const TONES = {
+  info: { backgroundColor: colors.primarySoft, color: colors.primary },
+  warn: { backgroundColor: colors.notice, color: colors.warnText },
+  neutral: { backgroundColor: colors.neutral, color: colors.neutralText },
+};
+
+function Row({
+  icon,
+  tone,
+  title,
+  hint,
+  right,
+  onPress,
+}: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  tone: keyof typeof TONES;
+  title: string;
+  hint?: string;
+  right?: React.ReactNode;
+  onPress?: () => void;
+}) {
+  const body = (
+    <>
+      <View style={[styles.icon, { backgroundColor: TONES[tone].backgroundColor }]}>
+        <Ionicons name={icon} size={20} color={TONES[tone].color} />
+      </View>
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        {hint && <Text style={styles.hint}>{hint}</Text>}
+      </View>
+      {right ?? (onPress && <Ionicons name="chevron-forward" size={20} color={colors.muted} />)}
+    </>
+  );
+  return onPress ? (
+    <Pressable style={styles.row} onPress={onPress} accessibilityRole="button">
+      {body}
+    </Pressable>
+  ) : (
+    <View style={styles.row}>{body}</View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, gap: 12 },
-  link: { fontSize: 16, fontWeight: '600', color: colors.primary },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text, marginTop: 8 },
-  section: { fontSize: 14, fontWeight: '700', color: colors.muted, marginTop: 12 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-  },
-  rowText: { flex: 1, gap: 4 },
-  label: { fontSize: 16, color: colors.text },
-  hint: { fontSize: 13, color: colors.muted },
-  count: { fontSize: 15, color: colors.muted },
+  content: { padding: 16, gap: 14 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 20 },
+  title: { fontSize: 17, fontWeight: '700', color: colors.text },
+  card: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, gap: 8 },
+  cardLabel: { fontSize: 13, fontWeight: '500', color: colors.muted },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
+  icon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  rowText: { flex: 1, gap: 2 },
+  rowTitle: { fontSize: 15, fontWeight: '500', color: colors.text },
+  hint: { fontSize: 12, color: colors.muted, lineHeight: 17 },
 });

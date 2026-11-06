@@ -17,8 +17,13 @@ const baseUrl =
 const api = createClient<paths>({ baseUrl });
 
 export const session = createSessionCore({
-  kv: { get: SecureStore.getItemAsync, set: SecureStore.setItemAsync },
+  kv: { get: SecureStore.getItemAsync, set: SecureStore.setItemAsync, delete: SecureStore.deleteItemAsync },
   api,
+  // 보관 코어는 아래에서 만든다. 정리는 인증 상태가 바뀔 때(그 뒤에) 불린다.
+  device: {
+    clearRecent: (accountId) => store.clearRecent(accountId),
+    forgetAccount: (accountId) => store.forgetAccount(accountId),
+  },
   newId: randomUUID,
 });
 
@@ -87,3 +92,6 @@ export const store = createStore({
   baseUrl,
   newId: randomUUID,
 });
+
+// 인증 상태가 바뀌면(재인증 필요 등) 화면이 목록·상세를 다시 읽어 숨길 것을 숨긴다.
+session.subscribe(store.changed);

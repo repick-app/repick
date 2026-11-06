@@ -1,7 +1,11 @@
 import createClient from 'openapi-fetch';
 import type { paths } from '../api/schema';
-import { createSessionCore, memoryKeyValue } from './session';
+import { createSessionCore as create, memoryKeyValue } from './session';
 import { continueWith } from './socialSignIn';
+
+// 기기 정리는 store.test.ts의 인증 상태 전이 시험에서 본다.
+const device = { clearRecent: async () => {}, forgetAccount: async () => {} };
+const createSessionCore = (deps: Omit<Parameters<typeof create>[0], 'device'>) => create({ ...deps, device });
 
 // S2 경계: 공급자 SDK는 결과를 정해 둔 가짜, 서버는 생성된 클라이언트에 꽂은 가짜 fetch다.
 function fakeServer() {

@@ -1,6 +1,10 @@
 import createClient from 'openapi-fetch';
 import type { paths } from '../api/schema';
-import { createSessionCore, memoryKeyValue } from './session';
+import { createSessionCore as create, memoryKeyValue } from './session';
+
+// 기기 정리는 보관 코어와 함께 store.test.ts의 인증 상태 전이 시험에서 본다.
+const device = { clearRecent: async () => {}, forgetAccount: async () => {} };
+const createSessionCore = (deps: Omit<Parameters<typeof create>[0], 'device'>) => create({ ...deps, device });
 
 // S2 경계: 보안 저장소는 메모리 구현, API는 생성된 클라이언트에 가짜 서버를 꽂는다.
 function fakeServer() {
@@ -25,7 +29,7 @@ function fakeServer() {
     if (url.pathname === '/api/me') {
       const email = tokens.get(req.headers.get('Authorization')?.replace('Bearer ', '') ?? '');
       return email
-        ? json(200, { accountId: '00000000-0000-0000-0000-000000000001', email })
+        ? json(200, { accountId: '00000000-0000-0000-0000-000000000001', email, provider: 'email' })
         : json(401, { error: 'session_invalid' });
     }
     return json(404);
@@ -75,5 +79,5 @@ test('a session the server no longer accepts needs signing in again', async () =
   await createSessionCore({ kv, api: server.api }).verifyCode('a@example.com', '123456');
   server.forgetAllSessions();
 
-  expect(await createSessionCore({ kv, api: server.api }).restore()).toBe('signed_out');
+  expect(await createSessionCore({ kv, api: server.api }).restore()).toBe('reauth_required');
 });

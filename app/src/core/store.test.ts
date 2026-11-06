@@ -1,5 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from '../api/schema';
+import { createSessionCore, memoryKeyValue } from './session';
 import { type Files, type NewMaterial, SendingError, type Sql, createStore } from './store';
 
 // S2 경계: 파일 시스템은 메모리 구현, SQLite는 Node 내장 SQLite(22.13 이상), API는 생성된 클라이언트에 가짜 서버를 꽂는다.
@@ -75,7 +76,6 @@ function fakeServer() {
   let wifi = true;
   let full = false;
   let maxOriginalBytes = 30 * 1024 * 1024;
-  let listGate: Promise<void> | null = null;
   const organized = new Map<string, unknown>();
   const reorganized: string[] = [];
   const reanalyzed: string[] = [];
@@ -98,12 +98,50 @@ function fakeServer() {
   const bundles = new Map<string, { name: string; materials: Set<string>; opened: number }>();
   const bundleRequests: string[] = [];
   let failBundles = false;
+  // 인증: 토큰은 `token-<계정>`이다. 계정마다 거절 사유를 정해 둘 수 있다.
+  const authFailures = new Map<string, 'session_invalid' | 'account_deleted'>();
+  const revoked: string[] = [];
+  let failAll = false;
+  let hangRevoke = false;
+  // 서버가 처리를 끝냈지만 응답이 늦게 도착하는 요청(메서드 + 경로)
+  const heldResponses: { method: string; path: RegExp; gate: Promise<void> }[] = [];
   const fetch = async (req: Request) => {
+    const url = new URL(req.url);
+    // 요청이 들어올 때 붙잡을 것을 꺼내 둔다(동시에 온 다음 요청은 붙잡지 않는다).
+    const index = heldResponses.findIndex((h) => h.method === req.method && h.path.test(url.pathname));
+    const held = index >= 0 ? heldResponses.splice(index, 1)[0] : undefined;
+    const response = await handle(req);
+    if (held) await held.gate;
+    return response;
+  };
+  const handle = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
     const url = new URL(req.url);
     const accountId = req.headers.get('Authorization')?.replace('Bearer token-', '') ?? '';
     const json = (status: number, body: unknown) =>
       new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    if (failAll) return json(503, {});
+    if (url.pathname === '/api/auth/email/session') {
+      const body = (await req.json()) as { email: string; code: string };
+      if (body.code !== '123456') return json(400, { error: 'code_invalid' });
+      const account = body.email.split('@')[0];
+      authFailures.delete(account);
+      return json(201, { token: `token-${account}`, accountId: account });
+    }
+    if (url.pathname === '/api/auth/session' && req.method === 'DELETE') {
+      // 오프라인에서 연결 시도가 끝나지 않는 경우: 요청을 거둘 때까지 답하지 않는다.
+      if (hangRevoke) {
+        return new Promise<Response>((_, reject) =>
+          req.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))),
+        );
+      }
+      revoked.push(req.headers.get('Authorization') ?? '');
+      if (!authFailures.has(accountId)) authFailures.set(accountId, 'session_invalid');
+      return new Response(null, { status: 204 });
+    }
+    const failure = authFailures.get(accountId);
+    if (failure) return json(401, { error: failure });
+    if (url.pathname === '/api/me') return json(200, { accountId, email: `${accountId}@example.com`, provider: 'email' });
     const id = url.pathname.match(/^\/api\/materials\/(.+)$/)?.[1];
     if (url.pathname.startsWith('/api/suggestions')) {
       // 목적 질문 하나(근거 자료는 보낸 자료 전부). 규칙·상태 전이는 서버 S1이 지킨다.
@@ -458,9 +496,6 @@ function fakeServer() {
       });
     }
     if (url.pathname === '/api/materials') {
-      // 목록을 계산한 뒤 응답만 늦춘다(조회 도중 다른 일이 끝나는 경우).
-      const gate = listGate;
-      listGate = null; // 다음 요청 하나만 붙잡는다
       const materials = [...saved.entries()]
         .filter(([, m]) => m.accountId === accountId)
         .map(([mid, m]) => ({
@@ -471,7 +506,6 @@ function fakeServer() {
           hasThumbnail: !!m.file,
           processing: 'processing',
         }));
-      if (gate) await gate;
       return json(200, { materials });
     }
     return json(404, {});
@@ -508,10 +542,15 @@ function fakeServer() {
     bundles,
     bundleRequests,
     setFailBundles: (value: boolean) => (failBundles = value),
-    /** 다음 목록 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
-    holdList: () => {
+    /** 이 계정의 세션을 서버가 더 받지 않는다(재인증 필요 또는 계정 삭제). */
+    rejectSessions: (account: string, reason: 'session_invalid' | 'account_deleted') => authFailures.set(account, reason),
+    revoked,
+    setFailAll: (value: boolean) => (failAll = value),
+    setHangRevoke: (value: boolean) => (hangRevoke = value),
+    /** 다음 한 요청은 서버에서 처리하되 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
+    holdResponse: (method: string, path: RegExp) => {
       let release = () => {};
-      listGate = new Promise((resolve) => (release = resolve));
+      heldResponses.push({ method, path, gate: new Promise((resolve) => (release = resolve)) });
       return release;
     },
   };
@@ -532,7 +571,7 @@ function setup({
     files: files.files,
     sql,
     api: server.api,
-    auth: { current: async () => ({ token: `token-${accountId}`, accountId }) },
+    auth: { current: async () => ({ token: `token-${accountId}`, accountId }), owner: async () => accountId },
     network: server.network,
     recentLimitBytes,
     newId: () => `${accountId}-id-${++n}`,
@@ -1136,7 +1175,7 @@ test('the fallback list never shows a previous account\'s materials', async () =
     files: files.files,
     sql: nodeSql(),
     api: server.api,
-    auth: { current: async () => ({ token: `token-${accountId}`, accountId }) },
+    auth: { current: async () => ({ token: `token-${accountId}`, accountId }), owner: async () => accountId },
     network: server.network,
     baseUrl: 'http://repick.test',
   });
@@ -1159,7 +1198,7 @@ test('a list fetched before an upload finished does not drop the newly sent mate
   await store.sendPending();
   server.setOnline(true);
 
-  const release = server.holdList();
+  const release = server.holdResponse('GET', /^\/api\/materials$/);
   const listing = store.serverList(); // 보내기 전 상태의 목록
   await new Promise((resolve) => setTimeout(resolve, 0));
   await store.sendPending();
@@ -1182,7 +1221,7 @@ test('a stale list response that arrives late does not overwrite a newer one', a
   await store.sendPending();
   server.setOnline(true);
 
-  const releaseOlder = server.holdList();
+  const releaseOlder = server.holdResponse('GET', /^\/api\/materials$/);
   const older = store.serverList(); // 보내기 전 상태로 계산되고 응답이 늦는다
   await new Promise((resolve) => setTimeout(resolve, 0));
   await store.sendPending();
@@ -1741,4 +1780,336 @@ test('a reviewed suggestion becomes a bundle only when made, and a failed make t
   server.setOnline(false);
   expect(await store.suggestions()).toBe('unavailable');
   expect(await store.suggestion('s1')).toBe('unavailable');
+});
+
+// S2 경계: 인증 상태 전이. 실제 세션 코어와 기기 보관 코어를 같은 가짜 서버에 붙인다.
+function signedIn({
+  server = fakeServer(),
+  sql = nodeSql(),
+  files = memoryFiles(),
+  /** 최근 본 사본을 지운 뒤, 로그아웃이 토큰을 지우기 전에 기다린다(그 사이 응답이 도착하는 경우) */
+  afterClear = async () => {},
+} = {}) {
+  let n = 0;
+  let clock = Date.parse('2026-11-06T00:00:00Z');
+  files.downloads.fetch = async (url, headers) => (await server.fetch(new Request(url, { headers }))).text();
+  // 세션 코어가 먼저 생기므로 기기 정리는 나중에 만든 보관 코어로 넘긴다.
+  const device = {
+    clearRecent: async (accountId: string) => {
+      await store.clearRecent(accountId);
+      await afterClear();
+    },
+    forgetAccount: (accountId: string) => store.forgetAccount(accountId),
+  };
+  const session = createSessionCore({ kv: memoryKeyValue(), api: server.api, device, revokeTimeoutMs: 50 });
+  const store = createStore({
+    baseUrl: 'http://repick.test',
+    files: files.files,
+    sql,
+    api: server.api,
+    auth: session,
+    network: server.network,
+    newId: () => `id-${++n}`,
+    now: () => new Date((clock += 1000)),
+  });
+  const signIn = async (account: string) => expect(await session.verifyCode(`${account}@example.com`, '123456')).toEqual({ ok: true });
+  return { session, store, server, sql, files, signIn };
+}
+
+const countRows = (sql: ReturnType<typeof nodeSql>, table: string) =>
+  (sql.db.prepare(`select count(*) as n from ${table}`).get() as { n: number }).n;
+
+test('a session the server rejects needs signing in again: saving goes on for that account, copies hide, sending stops', async () => {
+  const { session, store, server, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  const seen = await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  await store.detail(seen.id);
+  server.rejectSessions('a1', 'session_invalid');
+
+  await store.serverList();
+
+  expect(await session.state()).toBe('reauth_required');
+  const later = await store.save(text('재인증 중 저장'));
+  await store.sendPending();
+  expect(server.saved.has(later.id)).toBe(false);
+  expect(await store.pending()).toMatchObject([{ id: later.id, waitReason: 'waiting_login' }]);
+  expect(await store.serverList()).toEqual([]);
+  expect(await store.detail(seen.id)).toEqual({ source: 'unavailable' });
+});
+
+test('signing back into the same account shows the hidden copies again and resumes sending', async () => {
+  const { session, store, server, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  const seen = await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  await store.detail(seen.id);
+  server.rejectSessions('a1', 'session_invalid');
+  await store.serverList();
+  const later = await store.save(text('재인증 중 저장'));
+
+  await signIn('a1');
+  await store.sendPending();
+
+  expect(await session.state()).toBe('signed_in');
+  expect(server.saved.get(later.id)).toMatchObject({ accountId: 'a1' });
+  server.setOnline(false);
+  expect((await store.detail(seen.id)).source).toBe('recent');
+});
+
+test('being offline or a failing server does not change the sign-in state', async () => {
+  const { session, store, server, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+
+  server.setOnline(false);
+  await store.serverList();
+  expect(await session.restore()).toBe('signed_in');
+  server.setOnline(true);
+  server.setFailAll(true);
+  await store.serverList();
+  await store.sendPending();
+
+  expect(await session.restore()).toBe('signed_in');
+});
+
+test('logging out revokes the session, deletes recent copies and keeps unsent materials for the account', async () => {
+  const { session, store, server, sql, files, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  const seen = await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  await store.detail(seen.id);
+  await store.serverList();
+  server.setOnline(false);
+  const unsent = await store.save(text('보내지 못한 메모'));
+  server.setOnline(true);
+  server.reject(unsent.id);
+
+  await session.logout();
+
+  expect(server.revoked).toEqual(['Bearer token-a1']);
+  expect(await session.state()).toBe('signed_out');
+  expect(countRows(sql, 'recent_views')).toBe(0);
+  expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
+  expect(files.data.get(`originals/${unsent.id}`)).toBe('보내지 못한 메모');
+  expect(await store.pendingCounts()).toEqual({ a1: 1 });
+  expect(await session.accounts()).toEqual({ a1: { label: 'a1@example.com', provider: 'email' } });
+  await expect(store.save(text('로그아웃 뒤 저장'))).rejects.toThrow();
+});
+
+test('a list that arrives after logout does not bring the deleted copies back', async () => {
+  const { session, store, server, sql, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  const seen = await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  const release = server.holdResponse('GET', /^\/api\/materials$/);
+  const listing = store.serverList();
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 목록 요청이 서버에 닿을 때까지
+
+  await session.logout();
+  release();
+  await listing;
+
+  expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
+  expect(await store.detail(seen.id)).toEqual({ source: 'unavailable' });
+});
+
+test('a list that arrives while logout is still finishing does not bring the copies back', async () => {
+  let release = () => {};
+  let listing: Promise<unknown> = Promise.resolve();
+  const { session, store, server, sql, signIn } = signedIn({
+    afterClear: async () => {
+      release();
+      await listing;
+    },
+  });
+  await store.init();
+  await signIn('a1');
+  await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  release = server.holdResponse('GET', /^\/api\/materials$/);
+  listing = store.serverList();
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 목록 요청이 서버에 닿을 때까지
+
+  await session.logout();
+
+  expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
+});
+
+test('a delete that finishes while logout is still finishing does not write the list back', async () => {
+  let release = () => {};
+  let deleting: Promise<unknown> = Promise.resolve();
+  const { session, store, server, sql, signIn } = signedIn({
+    afterClear: async () => {
+      release();
+      await deleting;
+    },
+  });
+  await store.init();
+  await signIn('a1');
+  const gone = await store.save(text('지울 메모'));
+  await store.save(text('남길 메모'));
+  await store.sendPending();
+  await store.serverList();
+  release = server.holdResponse('POST', /^\/api\/materials\/delete$/);
+  deleting = store.deleteMaterials([gone.id]);
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 삭제 요청이 서버에 닿을 때까지
+
+  await session.logout();
+
+  expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
+});
+
+test('a profile that arrives after logout does not sign the account back in', async () => {
+  const { session, store, server, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  const release = server.holdResponse('GET', /^\/api\/me$/);
+  const restoring = session.restore();
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 계정 정보 요청이 서버에 닿을 때까지
+
+  await session.logout();
+  release();
+  await restoring;
+
+  expect(await session.state()).toBe('signed_out');
+  await expect(store.save(text('로그아웃 뒤 저장'))).rejects.toThrow();
+});
+
+test('a detail that arrives after logout is not kept as a recent copy', async () => {
+  const { session, store, server, sql, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  const seen = await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  const release = server.holdResponse('GET', /^\/api\/materials\/[^/]+$/);
+  const opening = store.detail(seen.id);
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 상세 요청이 서버에 닿을 때까지
+
+  await session.logout();
+  release();
+
+  expect(await opening).toEqual({ source: 'unavailable' });
+  expect(countRows(sql, 'recent_views')).toBe(0);
+});
+
+test('a material whose upload finishes after logout is not added to the cached list', async () => {
+  const { session, store, server, sql, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  server.setOnline(false);
+  const { id } = await store.save(text('늦게 도착한 메모'));
+  server.setOnline(true);
+  const release = server.holdResponse('PUT', /^\/api\/materials\//);
+  const sending = store.sendPending();
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 업로드가 서버에 닿을 때까지
+
+  await session.logout();
+  release();
+  await sending;
+
+  expect(server.saved.get(id)).toMatchObject({ accountId: 'a1' });
+  expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
+});
+
+test('an offline logout revokes the session on the next connection', async () => {
+  const { session, store, server, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  server.setOnline(false);
+
+  await session.logout();
+  expect(await session.state()).toBe('signed_out');
+  expect(server.revoked).toEqual([]);
+  server.setOnline(true);
+  await session.restore();
+
+  expect(server.revoked).toEqual(['Bearer token-a1']);
+  await session.restore();
+  expect(server.revoked).toHaveLength(1);
+});
+
+test('a logout whose revoke never answers still finishes and revokes on the next connection', async () => {
+  const { session, store, server, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  server.setHangRevoke(true);
+
+  await session.logout();
+
+  expect(await session.state()).toBe('signed_out');
+  server.setHangRevoke(false);
+  await session.flushRevoke();
+  expect(server.revoked).toEqual(['Bearer token-a1']);
+});
+
+test('another account neither sees nor sends the previous account\'s unsent materials, only their count', async () => {
+  const { session, store, server, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  server.setOnline(false);
+  const unsent = await store.save(text('a1의 메모'));
+  await session.logout();
+  server.setOnline(true);
+
+  await signIn('b2');
+  await store.sendPending();
+
+  expect(server.saved.has(unsent.id)).toBe(false);
+  expect(await store.pending()).toEqual([]);
+  expect(await store.pendingCounts()).toEqual({ a1: 1 });
+  await store.deletePending(unsent.id);
+  expect(await store.pendingCounts()).toEqual({ a1: 1 });
+
+  await session.logout();
+  await signIn('a1');
+  await store.sendPending();
+  expect(server.saved.get(unsent.id)).toMatchObject({ accountId: 'a1' });
+});
+
+test('signing into another account while re-login is needed drops the hidden copies of the previous one', async () => {
+  const { store, server, sql, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  const seen = await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  await store.detail(seen.id);
+  server.rejectSessions('a1', 'session_invalid');
+  await store.serverList();
+
+  await signIn('b2');
+
+  expect(countRows(sql, 'recent_views')).toBe(0);
+});
+
+test('a deleted account has its data removed from this device only, and the app signs out', async () => {
+  const { session, store, server, sql, files, signIn } = signedIn();
+  await store.init();
+  await signIn('b2');
+  server.setOnline(false);
+  const other = await store.save(text('b2의 메모'));
+  await session.logout();
+  server.setOnline(true);
+  await signIn('a1');
+  const seen = await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  await store.detail(seen.id);
+  server.setOnline(false);
+  const unsent = await store.save(text('a1의 미전송'));
+  server.setOnline(true);
+  server.reject(unsent.id);
+  server.rejectSessions('a1', 'account_deleted');
+
+  await store.serverList();
+
+  expect(await session.state()).toBe('signed_out');
+  expect(files.data.has(`originals/${unsent.id}`)).toBe(false);
+  expect(countRows(sql, 'recent_views')).toBe(0);
+  expect(await store.pendingCounts()).toEqual({ b2: 1 });
+  expect(files.data.get(`originals/${other.id}`)).toBe('b2의 메모');
+  expect(Object.keys(await session.accounts())).toEqual(['b2']);
 });

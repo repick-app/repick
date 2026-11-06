@@ -8,6 +8,7 @@ import { planShare } from '../core/share';
 import { SaveError } from '../core/store';
 import { useOnline } from '../materials';
 import { colors } from '../ui';
+import { useAuthState } from './_layout';
 
 const CLOSE_AFTER_MS = 1500;
 
@@ -19,6 +20,7 @@ export default function Share() {
   const { shareIntent, resetShareIntent } = useShareIntentContext();
   const plan = useMemo(() => planShare(shareIntent), [shareIntent]);
   const online = useOnline();
+  const auth = useAuthState();
   const [state, setState] = useState<'ready' | 'saving' | 'saved' | 'failed'>('ready');
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // 다시 시도할 때 이미 처리한 자료를 또 저장하지 않도록 처리한 수를 기억한다.
@@ -111,7 +113,11 @@ export default function Share() {
           <View style={styles.done} accessibilityLiveRegion="polite">
             <Text style={styles.doneText}>{tooLarge > 0 && tooLarge === plan.materials.length ? '저장하지 못했어요' : '저장했어요'}</Text>
             {tooLarge > 0 && <Text style={styles.muted}>너무 큰 사진 {tooLarge}장은 저장하지 않았어요.</Text>}
-            {!online && <Text style={styles.muted}>다음에 repick을 열었을 때 연결되어 있으면 보내요.</Text>}
+            {auth === 'reauth_required' ? (
+              <Text style={styles.muted}>기기에 보관했어요. 다시 로그인하면 보내요.</Text>
+            ) : (
+              !online && <Text style={styles.muted}>다음에 repick을 열었을 때 연결되어 있으면 보내요.</Text>
+            )}
             <Pressable onPress={openApp} accessibilityRole="button" hitSlop={8}>
               <Text style={styles.link}>repick 열기</Text>
             </Pressable>
