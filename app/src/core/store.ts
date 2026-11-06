@@ -42,7 +42,10 @@ export interface Sql {
 export type Session = { token: string; accountId: string };
 
 export interface Auth {
+  /** 서버 요청에 쓸 세션. 로그인 상태에서만 있다(재인증 필요·로그아웃이면 null). */
   current(): Promise<Session | null>;
+  /** 새 저장과 보내지 못한 자료가 귀속되는 계정. 로그인·재인증 필요 상태에서 있다. */
+  owner(): Promise<string | null>;
 }
 
 /** 지금 연결 상태. `wifi`가 아니면 모바일 데이터로 본다. */
@@ -51,7 +54,12 @@ export interface Network {
 }
 
 export type TransferState = 'device_saved' | 'sending' | 'server_saved';
-export type WaitReason = 'waiting_network' | 'waiting_wifi' | 'waiting_server_space' | 'failed_retryable';
+export type WaitReason =
+  | 'waiting_network'
+  | 'waiting_wifi'
+  | 'waiting_server_space'
+  | 'waiting_login'
+  | 'failed_retryable';
 
 export type Kind = 'text' | 'link' | 'image';
 
@@ -386,7 +394,13 @@ export function createStore({
 
   async function sendOnce(): Promise<void> {
     const session = await auth.current();
-    if (!session) return;
+    if (!session) {
+      // 재인증 필요: 보내지 않고 ‘로그인하면 보내요’로 둔다. 같은 계정으로 돌아오면 다시 보낸다.
+      const owner = await auth.owner();
+      if (owner) await waitAll(owner, 'waiting_login');
+      notify();
+      return;
+    }
     const rows = await sql.getAllAsync<Row>(
       `select * from materials where account_id = ? and transfer_state = 'device_saved' and original_lost = 0
        order by saved_at`,
@@ -431,10 +445,10 @@ export function createStore({
         await setState(row.id, 'device_saved', 'failed_retryable');
       } else {
         await setState(row.id, 'device_saved');
-        // shortcut: 401은 대기 사유 없이 멈춘다. ‘로그인하면 보내요’(waiting_login)는 재인증 티켓(#68)에서 붙인다.
         if (result === 'offline') return stop('waiting_network');
         if (result === 'server_full') return stop('waiting_server_space');
-        return stop();
+        // 401: 세션 코어가 이미 재인증 필요(또는 계정 삭제 정리)로 바꿨다.
+        return stop('waiting_login');
       }
       notify();
     }
@@ -657,8 +671,10 @@ export function createStore({
      * 동영상·임의 파일·크기 상한 초과는 쓰기 전에 `SaveError`로 거절한다.
      */
     async save(input: NewMaterial): Promise<{ id: string }> {
-      const session = await auth.current();
-      if (!session) throw new Error('signed out');
+      // 재인증 필요 상태에서도 원래 계정에 저장한다. 로그아웃 상태에서는 받지 않는다.
+      const owner = await auth.owner();
+      if (!owner) throw new Error('signed out');
+      const signedIn = (await auth.current())?.accountId === owner;
       if (input.kind === 'text' && !input.text.trim()) throw new SaveError('invalid');
       if (input.kind === 'link' && !isWebUrl(input.url)) throw new SaveError('invalid');
       const limit = Number((await setting(MAX_ORIGINAL_BYTES)) ?? maxOriginalBytes);
@@ -681,17 +697,18 @@ export function createStore({
         else await files.write(tmp, input.kind === 'text' ? input.text : input.url.trim());
         await files.move(tmp, original(id));
         await sql.runAsync(
-          `insert into materials (id, account_id, kind, input_path, saved_at, original_path, transfer_state,
+          `insert into materials (id, account_id, kind, input_path, saved_at, original_path, transfer_state, wait_reason,
                                   content_type, captured_at, capture_lat, capture_lng, location_enabled, memo,
                                   shared_url, shared_text, supplement_for_item_id)
-           values (?, ?, ?, ?, ?, ?, 'device_saved', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           values (?, ?, ?, ?, ?, ?, 'device_saved', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
-            session.accountId,
+            owner,
             input.kind,
             image ? image.inputPath : (input.inputPath ?? `${input.kind}_input`),
             now().toISOString(),
             original(id),
+            signedIn ? null : 'waiting_login',
             image?.mimeType ?? null,
             image?.capturedAt ?? null,
             image?.location?.lat ?? null,
@@ -715,11 +732,11 @@ export function createStore({
 
     /** 현재 계정에서 아직 서버 보관이 확인되지 않은 자료. 최근 저장순이다. */
     async pending(): Promise<LocalMaterial[]> {
-      const session = await auth.current();
-      if (!session) return [];
+      const owner = await auth.owner();
+      if (!owner) return [];
       const rows = await sql.getAllAsync<Row>(
         `select * from materials where account_id = ? and transfer_state <> 'server_saved' order by saved_at desc`,
-        [session.accountId],
+        [owner],
       );
       return Promise.all(
         rows.map(async (row) => {
@@ -765,11 +782,12 @@ export function createStore({
 
     /** 보내지 않은 자료를 기기에서 지운다. 되찾을 수 없다. 오프라인에서도 된다. */
     async deletePending(id: string) {
-      const session = await auth.current();
-      if (!session) return;
+      // 다른 계정의 자료는 그 계정으로 로그인해야 지울 수 있다.
+      const owner = await auth.owner();
+      if (!owner) return;
       const [row] = await sql.getAllAsync<Row>(
         `select * from materials where id = ? and account_id = ? and transfer_state = 'device_saved'`,
-        [id, session.accountId],
+        [id, owner],
       );
       if (!row) return;
       await sql.runAsync(`delete from materials where id = ?`, [id]);
@@ -929,12 +947,12 @@ export function createStore({
      * 서버를 못 읽으면 최근 본 사본을, 그것도 없으면 `unavailable`을 돌려준다.
      */
     async detail(id: string): Promise<Detail> {
-      const session = await auth.current();
-      if (!session) return { source: 'unavailable' };
+      const owner = await auth.owner();
+      if (!owner) return { source: 'unavailable' };
       const [local] = await sql.getAllAsync<Row>(
         `select * from materials
          where id = ? and account_id = ? and transfer_state <> 'server_saved' and original_lost = 0`,
-        [id, session.accountId],
+        [id, owner],
       );
       const localCopy = local && (await localSnapshot(local));
       if (local && localCopy) {
@@ -944,6 +962,9 @@ export function createStore({
           image: local.kind === 'image' ? { uri: files.uri(local.original_path) } : undefined,
         };
       }
+      // 재인증 필요: 서버도 최근 본 사본도 보이지 않는다(사본은 지우지 않고 숨긴다).
+      const session = await auth.current();
+      if (!session) return { source: 'unavailable' };
       const fetched = await api
         .GET('/api/materials/{id}', { params: { path: { id } }, headers: authHeader(session.token) })
         .catch(() => null);
@@ -1563,6 +1584,52 @@ export function createStore({
       await files.download(remote.uri, remote.headers ?? {}, path);
       return files.uri(path);
     },
+
+    /** 이 기기에 남은 보내지 못한 자료 수(계정별). 로그인 화면·설정의 다른 계정 띠에 쓴다. 내용은 주지 않는다. */
+    async pendingCounts(): Promise<Record<string, number>> {
+      const rows = await sql.getAllAsync<{ account_id: string; n: number }>(
+        `select account_id, count(*) as n from materials where transfer_state <> 'server_saved' group by account_id`,
+        [],
+      );
+      return Object.fromEntries(rows.map((row) => [row.account_id, row.n]));
+    },
+
+    /** 로그아웃·다른 계정 로그인: 그 계정의 최근 본 사본과 마지막 서버 목록을 지운다. 보내지 못한 자료는 남긴다. */
+    async clearRecent(accountId: string) {
+      const views = await sql.getAllAsync<{ snapshot: string }>(
+        `select snapshot from recent_views where account_id = ?`,
+        [accountId],
+      );
+      await sql.runAsync(`delete from recent_views where account_id = ?`, [accountId]);
+      for (const view of views) {
+        const old: Snapshot = JSON.parse(view.snapshot);
+        if (old.thumbnail) await files.remove(old.thumbnail);
+      }
+      const saved = await setting(SERVER_LIST);
+      if (saved && (JSON.parse(saved) as { accountId: string }).accountId === accountId) {
+        await sql.runAsync(`delete from settings where key = ?`, [SERVER_LIST]);
+      }
+      if (lastServerList.accountId === accountId) lastServerList = { accountId: null, materials: [] };
+      notify();
+    },
+
+    /**
+     * 계정 삭제: 이 기기에 남은 그 계정의 모든 것(보내지 못한 자료와 원본 파일, 최근 본 사본)을 지운다.
+     * 다른 계정의 자료와 휴대폰 사진첩의 사본은 건드리지 않는다. 여러 번 불러도 된다.
+     */
+    async forgetAccount(accountId: string) {
+      await store.clearRecent(accountId);
+      const rows = await sql.getAllAsync<{ id: string; original_path: string }>(
+        `select id, original_path from materials where account_id = ?`,
+        [accountId],
+      );
+      await sql.runAsync(`delete from materials where account_id = ?`, [accountId]);
+      for (const row of rows) await files.remove(row.original_path);
+      notify();
+    },
+
+    /** 화면에 다시 읽으라고 알린다(인증 상태가 바뀌었을 때 등). */
+    changed: notify,
 
     subscribe(listener: () => void) {
       listeners.add(listener);
