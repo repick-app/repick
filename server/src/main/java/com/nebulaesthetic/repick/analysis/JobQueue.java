@@ -1,9 +1,11 @@
 package com.nebulaesthetic.repick.analysis;
 
+import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.AccountDeletion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -60,20 +63,27 @@ public class JobQueue {
     }
 
     /**
-     * 계정 삭제 시작: 같은 트랜잭션에서 그 계정의 대기·실행 중 작업을 취소하고 자료 삭제 작업을 등록한다.
-     * 실행 중이던 작업은 임대를 잃어 늦게 온 결과를 적용하지 못한다. 잠금 순서는 자료 삭제와 같다(작업 ID 순).
+     * 계정의 대기·실행 중 작업을 취소한다(materialIds가 있으면 그 자료의 작업만). 호출한 쪽의 트랜잭션에 묶인다.
+     * 정리 결과 적용(작업 → 자료 순으로 잠금)과 같은 순서로 자료보다 먼저 부른다. 실행 중이던 작업은 임대를 잃어
+     * 늦게 온 결과를 적용하지 못한다. 겹치는 취소끼리 교착하지 않게 작업을 ID 순서로 잠근다.
      */
-    @EventListener
-    void onAccountDeleting(AccountDeletion.Started event) {
-        db.sql("""
+    public void cancelPending(UUID accountId, Collection<UUID> materialIds) {
+        var sql = db.sql("""
                         update jobs set status = 'cancelled', finished_at = :now, lease_owner = null,
                                         lease_expires_at = null
                         where id in (select id from jobs
-                                     where account_id = :account
+                                     where account_id = :account %s
                                        and status in ('queued', 'retry_wait', 'running', 'waiting_budget')
                                      order by id for update)
-                        """)
-                .param("now", Timestamp.from(clock.instant())).param("account", event.accountId()).update();
+                        """.formatted(materialIds == null ? "" : "and material_id in (:ids)"))
+                .param("now", Timestamp.from(clock.instant())).param("account", accountId);
+        (materialIds == null ? sql : sql.param("ids", materialIds)).update();
+    }
+
+    /** 계정 삭제 시작: 같은 트랜잭션에서 그 계정의 작업을 모두 취소하고 자료 삭제 작업을 등록한다. */
+    @EventListener
+    void onAccountDeleting(AccountDeletion.Started event) {
+        cancelPending(event.accountId(), null);
         enqueue(event.accountId(), null, DeleteAccountData.KIND);
     }
 
@@ -87,6 +97,12 @@ public class JobQueue {
     }
 
     private void enqueue(UUID accountId, UUID materialId, UUID itemId, String kind) {
+        // 요청 확인을 통과한 뒤 계정 삭제가 시작됐으면 등록하지 않는다(업로드·재분석·단서 보완이 함께 되돌려진다).
+        // 공유 잠금이라 삭제 시작(계정 행 갱신)과 줄을 선다: 먼저 커밋한 작업은 삭제 시작이 취소한다.
+        if (!kind.equals(DeleteAccountData.KIND) && !db.sql("select status = 'active' from accounts where id = :a for share")
+                .param("a", accountId).query(Boolean.class).single()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "account_deleted");
+        }
         var now = Timestamp.from(clock.instant());
         var jobId = db.sql("""
                         insert into jobs (account_id, kind, material_id, item_id, run_after, created_at)

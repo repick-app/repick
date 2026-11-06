@@ -1,7 +1,9 @@
 package com.nebulaesthetic.repick.auth;
 
 import com.nebulaesthetic.repick.analysis.AiBudget;
+import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.linking.LinkFixture;
+import com.nebulaesthetic.repick.storage.MaterialService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -12,12 +14,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.util.LinkedMultiValueMap;
 
 import java.net.URI;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 계정 삭제(#72): 접근 차단(한 트랜잭션) → 자료 삭제 작업. 다른 계정의 자료는 그대로 남는지 함께 본다.
@@ -28,6 +32,9 @@ class AccountDeletionTest extends LinkFixture {
 
     @Autowired
     AiBudget budget;
+
+    @Autowired
+    MaterialService materials;
 
     ResponseEntity<Map> deleteAccount(String as) {
         return http.delete().uri("/api/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + as)
@@ -246,5 +253,31 @@ class AccountDeletionTest extends LinkFixture {
         assertThat(rows("targets", account)).isZero();
         assertThat(db.sql("select status from jobs where material_id = :m order by id desc limit 1")
                 .param("m", material).query(String.class).single()).isEqualTo("cancelled");
+    }
+
+    @Test
+    void anUploadThatPassedAuthenticationJustBeforeDeletionIsRefusedWhenItCommits() throws Exception {
+        var account = UUID.fromString(accountOf(token));
+        assertThat(deleteAccount(token).getStatusCode().value()).isEqualTo(204);
+        var before = countFiles();
+
+        // 요청 확인은 삭제 전에 통과했고, 원본을 쓰는 사이 삭제가 시작됐다(HTTP로는 그 틈을 만들 수 없어 서비스를 직접 부른다).
+        var late = new MaterialService.NewMaterial(UUID.randomUUID(), "text", "text_input",
+                Instant.parse("2026-11-05T01:00:00Z"), "늦은 업로드", null, null, null, null, null, null, null, null,
+                null, null, null);
+        assertThatThrownBy(() -> materials.upload(new CurrentAccount(account), late))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code).isEqualTo("account_deleted"));
+
+        assertThat(rows("materials", account.toString())).isZero();
+        assertThat(rows("jobs", account.toString())).isEqualTo(
+                db.sql("select count(*) from jobs where account_id = :a and kind = 'delete_account_data'")
+                        .param("a", account).query(Long.class).single());
+        assertThat(countFiles()).isEqualTo(before);
+    }
+
+    long countFiles() throws java.io.IOException {
+        try (var files = java.nio.file.Files.walk(ORIGINALS_DIR)) {
+            return files.filter(java.nio.file.Files::isRegularFile).count();
+        }
     }
 }
