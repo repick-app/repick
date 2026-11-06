@@ -1,12 +1,14 @@
-import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PendingForAccounts, useAccount } from '../account';
 import { session } from '../core/expo';
 import type { Result } from '../core/session';
 import { continueWith } from '../core/socialSignIn';
 import { obtainGoogleIdToken } from '../googleSignIn';
 import { colors } from '../ui';
-import { useOnSignedIn } from './_layout';
+import { useAuthState } from './_layout';
 
 // 임시 로그인 경로: Google·카카오 로그인 도입 시 없앤다(#71).
 function reason(result: Result) {
@@ -30,12 +32,23 @@ function reason(result: Result) {
 }
 
 export default function SignIn() {
-  const onSignedIn = useOnSignedIn();
+  const reauth = useAuthState() === 'reauth_required';
+  const account = useAccount();
+  // 재인증: 원래 계정으로 돌아오도록 그 계정을 먼저 채운다(다른 계정으로 들어가면 그 계정이 된다).
+  const original = reauth && account?.accountId ? account.accounts[account.accountId] : undefined;
+  const expected = original?.label ?? undefined;
+  // 재인증: 원래 로그인 수단만 보인다(모르면 모두).
+  const offers = (method: string) => !original || original.loginMethod === method;
+  const returning = account ? Object.keys(account.accounts).length > 0 : false;
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (expected) setEmail((current) => current || expected);
+  }, [expected]);
 
   async function run(action: () => Promise<Result>, onOk: () => void) {
     setBusy(true);
@@ -61,7 +74,8 @@ export default function SignIn() {
       },
     );
 
-  const verify = () => run(() => session.verifyCode(email, code), onSignedIn);
+  // 로그인되면 세션 코어가 알리고 화면이 바뀐다.
+  const verify = () => run(() => session.verifyCode(email, code), () => {});
 
   // 취소·실패면 이 화면에 남아 이유를 보인다.
   async function continueWithGoogle() {
@@ -69,25 +83,37 @@ export default function SignIn() {
     setMessage(null);
     const outcome = await continueWith('google', obtainGoogleIdToken, session);
     setBusy(false);
-    if (outcome.ok) onSignedIn();
-    else setMessage(outcome.message);
+    if (!outcome.ok) setMessage(outcome.message);
   }
 
   return (
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={styles.body} behavior="padding">
-        <View style={styles.intro}>
+        {reauth && (
+          <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
+            <Text style={styles.link}>뒤로</Text>
+          </Pressable>
+        )}
+        <ScrollView contentContainerStyle={styles.intro}>
           <Text style={styles.logo}>repick</Text>
-          <Text style={styles.title}>저장한 관심 정보를{'\n'}필요할 때 다시 찾아요</Text>
-          <Text style={styles.subtitle}>
-            {step === 'email'
-              ? '보관함을 계정에 연결해 두면 휴대폰을 바꿔도 그대로 이어서 쓸 수 있어요.'
-              : `${email.trim()}로 보낸 6자리 코드를 입력해 주세요.`}
+          <Text style={styles.title}>
+            {reauth || returning ? '다시 로그인해 주세요' : `저장한 관심 정보를\n필요할 때 다시 찾아요`}
           </Text>
-        </View>
+          <Text style={styles.subtitle}>
+            {step === 'code'
+              ? `${email.trim()}로 보낸 6자리 코드를 입력해 주세요.`
+              : reauth
+                ? `${expected ?? '원래'} 계정으로 다시 로그인하면 숨겨 둔 자료가 다시 보이고 저장한 자료를 이어서 보내요.`
+                : returning
+                  ? '로그인한 뒤에 새 자료를 저장할 수 있어요.'
+                  : '보관함을 계정에 연결해 두면 휴대폰을 바꿔도 그대로 이어서 쓸 수 있어요.'}
+          </Text>
+          {/* 로그아웃한 계정의 보내지 못한 자료. 재인증 중인 현재 계정 것은 홈에서 보인다. */}
+          {account && <PendingForAccounts view={account} except={reauth ? account.accountId : null} />}
+        </ScrollView>
 
         <View style={styles.form}>
-          {step === 'email' && (
+          {step === 'email' && offers('google') && (
             <>
               <Pressable
                 style={[styles.secondary, busy && styles.disabled]}
@@ -97,10 +123,10 @@ export default function SignIn() {
               >
                 <Text style={styles.secondaryText}>Google로 계속하기</Text>
               </Pressable>
-              <Text style={styles.caption}>또는 이메일 인증 코드로 시작해요.</Text>
+              {offers('email') && <Text style={styles.caption}>또는 이메일 인증 코드로 시작해요.</Text>}
             </>
           )}
-          {step === 'email' ? (
+          {!offers('email') ? null : step === 'email' ? (
             <TextInput
               style={styles.input}
               value={email}
@@ -128,14 +154,16 @@ export default function SignIn() {
               {message}
             </Text>
           )}
-          <Pressable
-            style={[styles.primary, busy && styles.disabled]}
-            disabled={busy}
-            onPress={step === 'email' ? sendCode : verify}
-            accessibilityRole="button"
-          >
-            <Text style={styles.primaryText}>{step === 'email' ? '인증 코드 받기' : '확인'}</Text>
-          </Pressable>
+          {offers('email') && (
+            <Pressable
+              style={[styles.primary, busy && styles.disabled]}
+              disabled={busy}
+              onPress={step === 'email' ? sendCode : verify}
+              accessibilityRole="button"
+            >
+              <Text style={styles.primaryText}>{step === 'email' ? '인증 코드 받기' : '확인'}</Text>
+            </Pressable>
+          )}
           {step === 'code' && (
             <View style={styles.row}>
               <Pressable onPress={sendCode} disabled={busy} accessibilityRole="button" hitSlop={8}>
@@ -162,7 +190,7 @@ export default function SignIn() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   body: { flex: 1, paddingHorizontal: 16, paddingBottom: 16 },
-  intro: { flex: 1, justifyContent: 'center', gap: 12 },
+  intro: { flexGrow: 1, justifyContent: 'center', gap: 12 },
   logo: { fontSize: 22, fontWeight: '800', color: colors.text },
   title: { fontSize: 24, fontWeight: '700', color: colors.text, lineHeight: 34 },
   subtitle: { fontSize: 15, color: colors.muted, lineHeight: 22 },

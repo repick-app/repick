@@ -2,15 +2,18 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ReauthNotice } from '../../account';
 import { freshSuggestions, useBundles, useSuggestions } from '../../bundles';
 import { BudgetBanner, MaterialCard, OfflineBanner, QuickTerms, SearchBar, useMaterials, useReview } from '../../materials';
 import { colors } from '../../ui';
+import { useAuthState } from '../_layout';
 
 const JUST_SAVED = 5;
 const FREQUENT = 4;
 
 export default function Home() {
   const cards = useMaterials();
+  const reauth = useAuthState() === 'reauth_required';
   const review = useReview();
   const hasReview = review && review !== 'unavailable' && (review.materials.length > 0 || review.suggestionProblems > 0);
   const suggestions = useSuggestions();
@@ -55,6 +58,7 @@ export default function Home() {
             <Text style={styles.sectionLink}>보기</Text>
           </Pressable>
         )}
+        {reauth && <ReauthNotice />}
         <OfflineBanner />
         <BudgetBanner cards={cards} />
         <Text style={styles.title}>무엇을 다시 찾을까요?</Text>

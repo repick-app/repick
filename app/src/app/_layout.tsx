@@ -11,8 +11,9 @@ import { colors } from '../ui';
 
 const NOTICE_MS = 3000;
 
-const SignedIn = createContext<() => void>(() => {});
-export const useOnSignedIn = () => useContext(SignedIn);
+const AuthState = createContext<SessionState>('signed_out');
+/** 지금 인증 상태. 재인증 필요 상태에서도 앱 본체(저장 포함)를 쓴다. */
+export const useAuthState = () => useContext(AuthState);
 
 export default function RootLayout() {
   return (
@@ -28,8 +29,9 @@ function App() {
   const { hasShareIntent } = useShareIntentContext();
 
   // Android는 공유가 딥링크 없이 들어오므로 받은 것이 있으면 수신 화면으로 보낸다(iOS는 +native-intent가 보낸다).
+  // 로그아웃 상태에서도 열어 ‘저장하지 않았어요’를 보여 준다.
   useEffect(() => {
-    if (Platform.OS === 'android' && state === 'signed_in' && hasShareIntent) router.push('/share');
+    if (Platform.OS === 'android' && state !== 'loading' && hasShareIntent) router.push('/share');
   }, [state, hasShareIntent]);
 
   useEffect(() => {
@@ -37,6 +39,16 @@ function App() {
       .init()
       .then(() => session.restore())
       .then(setState);
+    // 재인증 필요·로그아웃·계정 삭제·로그인은 세션 코어가 알린다(어느 요청의 401이든).
+    const unsubscribe = session.subscribe(() => void session.state().then(setState));
+    // 오프라인에서 한 로그아웃은 연결되면 서버 세션을 폐기한다.
+    const connectivity = addNetworkStateListener((event) => {
+      if (isOnline(event)) void session.flushRevoke();
+    });
+    return () => {
+      unsubscribe();
+      connectivity.remove();
+    };
   }, []);
 
   const [notice, setNotice] = useState<string | null>(null);
@@ -76,12 +88,13 @@ function App() {
   if (state === 'loading') return null;
 
   return (
-    <SignedIn.Provider value={() => setState('signed_in')}>
+    <AuthState.Provider value={state}>
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={state === 'signed_in'}>
+        {/* 공유 수신은 어느 상태에서도 열린다. 로그아웃 상태면 저장하지 않고 안내만 한다. */}
+        <Stack.Screen name="share" options={{ presentation: 'modal' }} />
+        <Stack.Protected guard={state !== 'signed_out'}>
           <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="share" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' }} />
           <Stack.Screen name="save-text" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save-link" options={{ presentation: 'modal' }} />
@@ -102,7 +115,8 @@ function App() {
           <Stack.Screen name="settings" />
           <Stack.Screen name="pending" />
         </Stack.Protected>
-        <Stack.Protected guard={state === 'signed_out'}>
+        {/* 재인증 필요 상태에서는 홈의 ‘다시 로그인’이 연다. */}
+        <Stack.Protected guard={state !== 'signed_in'}>
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
       </Stack>
@@ -113,7 +127,7 @@ function App() {
           </Text>
         </SafeAreaView>
       )}
-    </SignedIn.Provider>
+    </AuthState.Provider>
   );
 }
 

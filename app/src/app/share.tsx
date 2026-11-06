@@ -8,6 +8,7 @@ import { planShare } from '../core/share';
 import { SaveError } from '../core/store';
 import { useOnline } from '../materials';
 import { colors } from '../ui';
+import { useAuthState } from './_layout';
 
 const CLOSE_AFTER_MS = 1500;
 
@@ -19,6 +20,7 @@ export default function Share() {
   const { shareIntent, resetShareIntent } = useShareIntentContext();
   const plan = useMemo(() => planShare(shareIntent), [shareIntent]);
   const online = useOnline();
+  const auth = useAuthState();
   const [state, setState] = useState<'ready' | 'saving' | 'saved' | 'failed'>('ready');
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // 다시 시도할 때 이미 처리한 자료를 또 저장하지 않도록 처리한 수를 기억한다.
@@ -52,7 +54,7 @@ export default function Share() {
   function openApp() {
     clearTimeout(closeTimer.current);
     resetShareIntent();
-    router.replace('/');
+    router.replace(auth === 'signed_out' ? '/sign-in' : '/');
   }
 
   async function save() {
@@ -78,6 +80,34 @@ export default function Share() {
 
   const images = plan.materials.filter((m) => m.kind === 'image');
   const other = plan.materials.find((m) => m.kind !== 'image');
+
+  // A5: 로그아웃 상태에서는 받은 것을 저장하지 않는다(이전 계정에 몰래 들어가지 않게). 안내와 열기·닫기만 보인다.
+  if (auth === 'signed_out') {
+    const what = images.length
+      ? `받은 사진 ${images.length}장은`
+      : other?.kind === 'link'
+        ? '받은 링크는'
+        : other?.kind === 'text'
+          ? '받은 글은'
+          : '받은 자료는';
+    return (
+      <SafeAreaView style={[styles.screen, styles.signedOut]}>
+        <View style={styles.sheet}>
+          <View style={styles.handle} />
+          <Text style={styles.sheetTitle}>repick에 저장하려면 로그인이 필요해요</Text>
+          <Text style={styles.sheetBody}>
+            {what} 저장하지 않았어요. repick을 열어 로그인한 뒤 다시 공유해 주세요.
+          </Text>
+          <Pressable style={styles.primary} onPress={openApp} accessibilityRole="button">
+            <Text style={styles.primaryText}>repick 열기</Text>
+          </Pressable>
+          <Pressable style={styles.secondary} onPress={close} accessibilityRole="button">
+            <Text style={styles.secondaryText}>닫기</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -111,7 +141,11 @@ export default function Share() {
           <View style={styles.done} accessibilityLiveRegion="polite">
             <Text style={styles.doneText}>{tooLarge > 0 && tooLarge === plan.materials.length ? '저장하지 못했어요' : '저장했어요'}</Text>
             {tooLarge > 0 && <Text style={styles.muted}>너무 큰 사진 {tooLarge}장은 저장하지 않았어요.</Text>}
-            {!online && <Text style={styles.muted}>다음에 repick을 열었을 때 연결되어 있으면 보내요.</Text>}
+            {auth === 'reauth_required' ? (
+              <Text style={styles.muted}>기기에 보관했어요. 다시 로그인하면 보내요.</Text>
+            ) : (
+              !online && <Text style={styles.muted}>다음에 repick을 열었을 때 연결되어 있으면 보내요.</Text>
+            )}
             <Pressable onPress={openApp} accessibilityRole="button" hitSlop={8}>
               <Text style={styles.link}>repick 열기</Text>
             </Pressable>
@@ -161,5 +195,28 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: 14 },
   link: { fontSize: 15, fontWeight: '600', color: colors.primary, textAlign: 'center' },
   done: { gap: 8, alignItems: 'center', marginTop: 8 },
+  signedOut: { justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
+  sheet: {
+    backgroundColor: colors.surface,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 32,
+    gap: 10,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border },
+  sheetTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
+  sheetBody: { fontSize: 12, color: colors.muted, lineHeight: 17 },
+  secondary: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 12,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: { color: colors.text, fontSize: 15, fontWeight: '500' },
   doneText: { fontSize: 17, fontWeight: '700', color: colors.text },
 });

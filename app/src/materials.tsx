@@ -39,6 +39,8 @@ export function badgeFor(m: LocalMaterial) {
       return 'Wi-Fi 연결을 기다려요';
     case 'waiting_server_space':
       return '서버 공간을 기다려요';
+    case 'waiting_login':
+      return '기기에 보관 · 로그인하면 보내요';
     default:
       // 명세의 배지는 일곱 가지뿐이라, 재시도 대기와 사유 없는 대기는 ‘기기에 보관’으로 보인다.
       return '기기에 보관';
