@@ -115,7 +115,7 @@ class SessionTest extends S1Test {
     void aDeletedAccountIsToldApartFromAnInvalidSession() {
         var token = login();
         var me = get("/api/me", token).getBody();
-        db.sql("update accounts set status = 'deleting' where id = :id")
+        db.sql("update accounts set status = 'deleting', blocked_at = now() where id = :id")
                 .param("id", UUID.fromString((String) me.get("accountId"))).update();
 
         var res = get("/api/me", token);

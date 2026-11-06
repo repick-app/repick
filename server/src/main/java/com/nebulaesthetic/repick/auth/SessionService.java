@@ -37,11 +37,13 @@ class SessionService {
                         """)
                 .param("hash", Tokens.sha256(token))
                 .query(Row.class).optional().orElse(null);
-        if (row == null || row.revokedAt() != null || !row.lastUsedAt().plus(props.sessionTtl()).isAfter(now)) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "session_invalid");
-        }
+        if (row == null) throw new ApiException(HttpStatus.UNAUTHORIZED, "session_invalid");
+        // 계정 삭제는 모든 세션을 폐기한다. 폐기된 세션이어도 다른 기기가 같은 정리를 하도록 삭제를 먼저 알린다.
         if (!row.status().equals("active")) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "account_deleted");
+        }
+        if (row.revokedAt() != null || !row.lastUsedAt().plus(props.sessionTtl()).isAfter(now)) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "session_invalid");
         }
         db.sql("update sessions set last_used_at = :now where id = :id")
                 .param("now", ts(now)).param("id", row.id()).update();
@@ -65,7 +67,7 @@ class SessionService {
 
     /**
      * (공급자, 주체 ID)의 계정을 찾거나 만들고 이 기기의 세션을 연다. 이메일은 표시용으로 최신 값을 남긴다.
-     * 같은 이메일이어도 공급자가 다르면 다른 계정이다.
+     * 같은 이메일이어도 공급자가 다르면 다른 계정이다. 삭제 중·삭제된 계정은 찾지 않는다(같은 신원이면 새 빈 계정).
      */
     @Transactional
     NewSession open(String provider, String subject, String email, String deviceInstallId) {
@@ -76,7 +78,7 @@ class SessionService {
         var accountId = db.sql("""
                         insert into accounts (id, provider, subject, email, status, created_at)
                         values (:id, :provider, :subject, :email, 'active', :now)
-                        on conflict (provider, subject) do update set email = coalesce(excluded.email, accounts.email)
+                        on conflict (provider, subject) where status = 'active' do update set email = coalesce(excluded.email, accounts.email)
                         returning id
                         """)
                 .param("id", UUID.randomUUID()).param("provider", provider).param("subject", subject)

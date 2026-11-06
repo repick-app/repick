@@ -1,7 +1,9 @@
 package com.nebulaesthetic.repick.analysis;
 
+import com.nebulaesthetic.repick.auth.AccountDeletion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +57,24 @@ public class JobQueue {
      */
     public void enqueueEnrich(UUID accountId, UUID materialId, UUID itemId) {
         enqueue(accountId, materialId, itemId, "enrich_item");
+    }
+
+    /**
+     * 계정 삭제 시작: 같은 트랜잭션에서 그 계정의 대기·실행 중 작업을 취소하고 자료 삭제 작업을 등록한다.
+     * 실행 중이던 작업은 임대를 잃어 늦게 온 결과를 적용하지 못한다. 잠금 순서는 자료 삭제와 같다(작업 ID 순).
+     */
+    @EventListener
+    void onAccountDeleting(AccountDeletion.Started event) {
+        db.sql("""
+                        update jobs set status = 'cancelled', finished_at = :now, lease_owner = null,
+                                        lease_expires_at = null
+                        where id in (select id from jobs
+                                     where account_id = :account
+                                       and status in ('queued', 'retry_wait', 'running', 'waiting_budget')
+                                     order by id for update)
+                        """)
+                .param("now", Timestamp.from(clock.instant())).param("account", event.accountId()).update();
+        enqueue(event.accountId(), null, DeleteAccountData.KIND);
     }
 
     /** 같은 작업을 새로 등록한다(위치가 꺼져 버린 결과를 ‘위치 없이 다시 확인’). */

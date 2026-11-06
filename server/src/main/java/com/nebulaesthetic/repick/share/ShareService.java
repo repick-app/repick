@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.analysis.AnalysisReader;
+import com.nebulaesthetic.repick.auth.AccountDeletion;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import com.nebulaesthetic.repick.linking.LinkEvents;
 import com.nebulaesthetic.repick.map.MapInfos;
@@ -81,7 +82,7 @@ public class ShareService implements MaterialDeletionHook {
     }
 
     enum EndReason {
-        USER_ENDED, TARGET_DELETED, NO_PUBLIC_MATERIALS;
+        USER_ENDED, TARGET_DELETED, NO_PUBLIC_MATERIALS, ACCOUNT_DELETED;
 
         String code() {
             return name().toLowerCase();
@@ -311,6 +312,17 @@ public class ShareService implements MaterialDeletionHook {
     @EventListener
     void onTargetDeleting(TargetService.Deleting event) {
         endForTarget(event.accountId(), event.targetId(), EndReason.TARGET_DELETED);
+    }
+
+    /** 계정 삭제 시작: 같은 트랜잭션에서 그 계정의 활성 공유를 모두 끝낸다. 페이지 행은 자료 삭제 작업이 지운다. */
+    @EventListener
+    void onAccountDeleting(AccountDeletion.Started event) {
+        db.sql("""
+                        update share_pages set status = 'ended', end_reason = :reason, ended_at = :now
+                        where account_id = :account and status = 'active'
+                        """)
+                .param("reason", EndReason.ACCOUNT_DELETED.code()).param("now", Timestamp.from(clock.instant()))
+                .param("account", event.accountId()).update();
     }
 
     /**

@@ -368,7 +368,7 @@ class AnalysisTest extends S1Test {
         var account = db.sql("select account_id from materials where id = :id").param("id", waiting)
                 .query(UUID.class).single();
         // 계정 삭제 기능 전이라 상태를 직접 바꾼다.
-        db.sql("update accounts set status = 'deleting' where id = :id").param("id", account).update();
+        db.sql("update accounts set status = 'deleting', blocked_at = now() where id = :id").param("id", account).update();
         var before = claude.requests.size();
 
         budget.checkAndResume();
