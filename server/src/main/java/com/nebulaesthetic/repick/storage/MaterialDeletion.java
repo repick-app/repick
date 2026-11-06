@@ -43,12 +43,12 @@ public class MaterialDeletion {
 
     MaterialDeletion(JdbcClient db, TransactionTemplate tx, OriginalStore originals,
                      ObjectProvider<MaterialDeletionHook> hooks, ActivityLog activity, JobQueue jobs) {
-        this.jobs = jobs;
         this.db = db;
         this.tx = tx;
         this.originals = originals;
         this.hooks = hooks;
         this.activity = activity;
+        this.jobs = jobs;
     }
 
     /** count: 이 계정에서 찾은 자료 수(다른 계정·이미 지운 자료는 세지 않는다) */
@@ -69,7 +69,7 @@ public class MaterialDeletion {
     public void delete(CurrentAccount account, Collection<UUID> ids) {
         var request = validate(ids);
         var deleted = tx.execute(status -> {
-            // 작업을 먼저 취소한다(JobQueue.cancelPending의 잠금 순서). 그 뒤 새로 등록된 작업은 자료가 없어 실행될 때 스스로 취소된다.
+            // 작업을 먼저 취소한다(JobQueue의 잠금 순서). 그 뒤 새로 등록된 작업은 자료가 없어 실행될 때 스스로 취소된다.
             jobs.cancelPending(account.id(), request);
             var rows = db.sql("""
                             select id, original_key, thumbnail_key, link_image_key from materials

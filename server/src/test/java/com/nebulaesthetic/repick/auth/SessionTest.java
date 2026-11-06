@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionTest extends S1Test {
 
-
     String login() {
         return login("user-" + UUID.randomUUID() + "@example.com", "device-1");
     }

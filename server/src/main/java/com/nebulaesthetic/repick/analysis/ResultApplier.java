@@ -80,8 +80,8 @@ class ResultApplier {
     Outcome apply(JobQueue.Job job, String owner, OrganizeOutput out, Map<Integer, SearchSupplement.Searched> searched,
                   AnalysisInput.Prepared prepared) {
         return tx.execute(status -> {
-            // 계정 삭제 시작(계정 행 → 작업)과 같은 순서로 계정 행을 먼저 잠근다. 위치가 꺼진 결과의 재등록이
-            // 계정 행을 잠가도 삭제 시작과 교착하지 않고, 삭제가 먼저면 여기서 기다렸다가 임대를 잃은 것을 본다.
+            // 계정 행을 먼저 잠근다(JobQueue의 잠금 순서). 위치가 꺼진 결과의 재등록이 계정 행을 잠가도 계정 삭제 시작과
+            // 교착하지 않고, 삭제가 먼저면 여기서 기다렸다가 임대를 잃은 것을 본다.
             db.sql("select id from accounts where id = :account for share").param("account", job.accountId())
                     .query(UUID.class).single();
             var lock = db.sql("select status, lease_owner from jobs where id = :id for update")

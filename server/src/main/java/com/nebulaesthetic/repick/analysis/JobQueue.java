@@ -20,6 +20,8 @@ import java.util.UUID;
 /**
  * `jobs` 테이블 작업 큐. 실행 중 상태 변경은 모두 ‘아직 running이고 임대 소유자가 나’일 때만 한다.
  * 예외로 AI 예산 재개({@link #resumeWaitingBudget()})는 임대가 없는 waiting_budget 작업만 바꾼다.
+ *
+ * <p>잠금 순서: 계정 행 → 작업(ID 순) → 자료. 계정 삭제 시작·결과 적용·자료 삭제·작업 등록이 모두 이 순서를 따른다.
  */
 @Component
 public class JobQueue {
@@ -63,27 +65,34 @@ public class JobQueue {
     }
 
     /**
-     * 계정의 대기·실행 중 작업을 취소한다(materialIds가 있으면 그 자료의 작업만). 호출한 쪽의 트랜잭션에 묶인다.
-     * 정리 결과 적용(작업 → 자료 순으로 잠금)과 같은 순서로 자료보다 먼저 부른다. 실행 중이던 작업은 임대를 잃어
-     * 늦게 온 결과를 적용하지 못한다. 겹치는 취소끼리 교착하지 않게 작업을 ID 순서로 잠근다.
+     * 자료들의 대기·실행 중 작업을 취소한다. 호출한 쪽의 트랜잭션에 묶인다.
+     * 자료보다 먼저 부른다(클래스 설명의 잠금 순서). 실행 중이던 작업은 임대를 잃어 늦게 온 결과를 적용하지 못한다.
      */
     public void cancelPending(UUID accountId, Collection<UUID> materialIds) {
-        var sql = db.sql("""
+        cancelStatement(accountId, "and material_id in (:ids)").param("ids", materialIds).update();
+    }
+
+    /** 계정의 모든 대기·실행 중 작업을 취소한다. */
+    void cancelAllPending(UUID accountId) {
+        cancelStatement(accountId, "").update();
+    }
+
+    private JdbcClient.StatementSpec cancelStatement(UUID accountId, String materialFilter) {
+        return db.sql("""
                         update jobs set status = 'cancelled', finished_at = :now, lease_owner = null,
                                         lease_expires_at = null
                         where id in (select id from jobs
                                      where account_id = :account %s
                                        and status in ('queued', 'retry_wait', 'running', 'waiting_budget')
                                      order by id for update)
-                        """.formatted(materialIds == null ? "" : "and material_id in (:ids)"))
+                        """.formatted(materialFilter))
                 .param("now", Timestamp.from(clock.instant())).param("account", accountId);
-        (materialIds == null ? sql : sql.param("ids", materialIds)).update();
     }
 
     /** 계정 삭제 시작: 같은 트랜잭션에서 그 계정의 작업을 모두 취소하고 자료 삭제 작업을 등록한다. */
     @EventListener
     void onAccountDeleting(AccountDeletion.Started event) {
-        cancelPending(event.accountId(), null);
+        cancelAllPending(event.accountId());
         enqueue(event.accountId(), null, DeleteAccountData.KIND);
     }
 
@@ -98,7 +107,7 @@ public class JobQueue {
 
     private void enqueue(UUID accountId, UUID materialId, UUID itemId, String kind) {
         // 요청 확인을 통과한 뒤 계정 삭제가 시작됐으면 등록하지 않는다(업로드·재분석·단서 보완이 함께 되돌려진다).
-        // 공유 잠금이라 삭제 시작(계정 행 갱신)과 줄을 선다: 먼저 커밋한 작업은 삭제 시작이 취소한다.
+        // 공유 잠금이라 삭제 시작(계정 행 갱신)과 줄을 선다: 먼저 커밋한 작업은 삭제 시작이 취소한다(클래스 설명의 잠금 순서).
         if (!kind.equals(DeleteAccountData.KIND) && !db.sql("select status = 'active' from accounts where id = :a for share")
                 .param("a", accountId).query(Boolean.class).single()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "account_deleted");

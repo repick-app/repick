@@ -13,7 +13,9 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.LinkedMultiValueMap;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -256,12 +258,13 @@ class AccountDeletionTest extends LinkFixture {
     }
 
     @Test
-    void anUploadThatPassedAuthenticationJustBeforeDeletionIsRefusedWhenItCommits() throws Exception {
+    void anUploadThatReachesTheDatabaseAfterDeletionStartedIsRolledBack() throws Exception {
         var account = UUID.fromString(accountOf(token));
         assertThat(deleteAccount(token).getStatusCode().value()).isEqualTo(204);
         var before = countFiles();
 
-        // 요청 확인은 삭제 전에 통과했고, 원본을 쓰는 사이 삭제가 시작됐다(HTTP로는 그 틈을 만들 수 없어 서비스를 직접 부른다).
+        // 요청 확인을 삭제 전에 통과한 업로드가 삭제 시작 뒤에 기록에 닿는 경우. HTTP로는 그 틈을 만들 수 없어
+        // 확인을 통과한 뒤의 서비스를 직접 부른다(동시 실행 순서는 계정 행 잠금이 정한다: JobQueue.enqueue).
         var late = new MaterialService.NewMaterial(UUID.randomUUID(), "text", "text_input",
                 Instant.parse("2026-11-05T01:00:00Z"), "늦은 업로드", null, null, null, null, null, null, null, null,
                 null, null, null);
@@ -275,9 +278,9 @@ class AccountDeletionTest extends LinkFixture {
         assertThat(countFiles()).isEqualTo(before);
     }
 
-    long countFiles() throws java.io.IOException {
-        try (var files = java.nio.file.Files.walk(ORIGINALS_DIR)) {
-            return files.filter(java.nio.file.Files::isRegularFile).count();
+    long countFiles() throws IOException {
+        try (var files = Files.walk(ORIGINALS_DIR)) {
+            return files.filter(Files::isRegularFile).count();
         }
     }
 }
