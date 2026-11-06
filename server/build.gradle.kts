@@ -30,6 +30,8 @@ dependencies {
     implementation("com.anthropic:anthropic-java:3.4.0")
     // 링크 페이지 HTML에서 제목·본문·대표 이미지 읽기
     implementation("org.jsoup:jsoup:1.24.1")
+    // 소셜 로그인 ID 토큰(OIDC JWT) 서명·클레임 검증. 공급자 JWKS로 키를 받는다.
+    implementation("com.nimbusds:nimbus-jose-jwt:10.10")
     // 썸네일: WebP 읽기와 EXIF 방향
     implementation("com.twelvemonkeys.imageio:imageio-webp:3.15.3")
     implementation("com.drewnoakes:metadata-extractor:2.22.0")

@@ -26,8 +26,14 @@ repick:
     code-max-attempts: 5
     code-resend-interval: 60s
     session-ttl: 90d
+    # 소셜 로그인 nonce(서버가 로그인마다 주는 일회용 값)의 유효 시간
+    login-nonce-ttl: 10m
     # 로컬 개발용 값. 배포 환경에서는 REPICK_AUTH_CODE_HASH_SECRET로 바꾼다.
     code-hash-secret: ${REPICK_AUTH_CODE_HASH_SECRET:local-dev-only-secret}
+    google:
+      # ID 토큰 aud로 받아들일 Google OAuth 클라이언트 ID(웹 클라이언트 ID와 iOS 클라이언트 ID, 쉼표로 구분).
+      # 저장소에 넣지 않는다. 비어 있으면 Google 로그인은 identity_invalid로 거절된다(README ‘Google 로그인 설정’).
+      client-ids: ${REPICK_AUTH_GOOGLE_CLIENT_IDS:}
   storage:
     # 원본 저장소(로컬 디스크) 위치
     originals-dir: ${REPICK_ORIGINALS_DIR:./data/originals}

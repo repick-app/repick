@@ -11,6 +11,7 @@ export type Api = Client<paths>;
 export type ErrorCode = components['schemas']['Error']['error'];
 export type Result = { ok: true } | { ok: false; error: ErrorCode; retryAfterSeconds?: number };
 export type SessionState = 'signed_in' | 'signed_out';
+export type SocialProvider = components['schemas']['SocialProvider'];
 
 const TOKEN = 'session_token';
 const DEVICE_INSTALL_ID = 'device_install_id';
@@ -33,6 +34,21 @@ export function createSessionCore({
   api: Api;
   newId?: () => string;
 }) {
+  async function deviceInstallId() {
+    let id = await kv.get(DEVICE_INSTALL_ID);
+    if (!id) {
+      id = newId();
+      await kv.set(DEVICE_INSTALL_ID, id);
+    }
+    return id;
+  }
+
+  async function signedIn(data: components['schemas']['Session']): Promise<Result> {
+    await kv.set(ACCOUNT_ID, data.accountId);
+    await kv.set(TOKEN, data.token);
+    return { ok: true };
+  }
+
   return {
     async restore(): Promise<SessionState> {
       const token = await kv.get(TOKEN);
@@ -53,18 +69,26 @@ export function createSessionCore({
     },
 
     async verifyCode(email: string, code: string): Promise<Result> {
-      let deviceInstallId = await kv.get(DEVICE_INSTALL_ID);
-      if (!deviceInstallId) {
-        deviceInstallId = newId();
-        await kv.set(DEVICE_INSTALL_ID, deviceInstallId);
-      }
       const { data, error } = await api.POST('/api/auth/email/session', {
-        body: { email, code, deviceInstallId },
+        body: { email, code, deviceInstallId: await deviceInstallId() },
       });
-      if (error) return { ok: false, ...error };
-      await kv.set(ACCOUNT_ID, data.accountId);
-      await kv.set(TOKEN, data.token);
-      return { ok: true };
+      return error ? { ok: false, ...error } : signedIn(data);
+    },
+
+    /** 소셜 로그인 한 번에 쓸 서버의 일회용 nonce. 공급자 SDK에 넘겨 ID 토큰에 담는다. */
+    async loginNonce(): Promise<string> {
+      const { data } = await api.POST('/api/auth/nonce');
+      if (!data) throw new Error('nonce unavailable');
+      return data.nonce;
+    },
+
+    /** 공급자 SDK가 준 ID 토큰으로 로그인한다. 서버가 검증하고 (공급자, 주체 ID)의 계정을 찾거나 만든다. */
+    async signInWithIdToken(provider: SocialProvider, idToken: string, nonce: string): Promise<Result> {
+      const { data, error } = await api.POST('/api/auth/{provider}/session', {
+        params: { path: { provider } },
+        body: { idToken, nonce, deviceInstallId: await deviceInstallId() },
+      });
+      return error ? { ok: false, ...error } : signedIn(data);
     },
 
     /** 현재 로그인한 계정의 토큰과 ID. 로그인 전이면 null이다. */

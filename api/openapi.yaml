@@ -58,6 +58,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/auth/nonce:
+    post:
+      operationId: issueLoginNonce
+      summary: >
+        소셜 로그인 한 번에 쓸 일회용 nonce를 준다. 앱은 이 값을 공급자 SDK에 넘겨 ID 토큰에 담고, 로그인 요청에 함께 보낸다.
+        유효 시간(설정값)이 지나거나 한 번 쓰면 다시 쓸 수 없다.
+      security: []
+      responses:
+        '201':
+          description: nonce를 만들었다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginNonce'
+  /api/auth/{provider}/session:
+    post:
+      operationId: socialLogin
+      summary: >
+        공급자 SDK로 받은 ID 토큰을 검증하고 기기 세션을 만든다. 계정은 (공급자, 공급자 주체 ID)로 찾고 처음이면 만든다.
+        이메일이 같아도 공급자가 다르면 다른 계정이다.
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/SocialProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SocialLogin'
+      responses:
+        '201':
+          description: 로그인했다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '401':
+          description: >
+            ID 토큰의 서명·발급자·대상(aud)·만료가 맞지 않거나, 토큰의 nonce가 서버가 준 유효한 일회용 값이 아니다(`identity_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 지원하지 않는 공급자다(`provider_unsupported`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/me:
     get:
       operationId: getMe
@@ -1797,12 +1850,38 @@ components:
           format: uuid
     Me:
       type: object
-      required: [accountId, email]
+      required: [accountId, provider]
       properties:
         accountId:
           type: string
           format: uuid
+        provider:
+          type: string
+          enum: [email, google]
+          description: 이 계정의 로그인 수단(설정의 ‘로그인 수단’)
         email:
+          type: string
+          description: 공급자가 알려 준 이메일(표시용). 공급자가 주지 않으면 없다.
+    SocialProvider:
+      type: string
+      enum: [google]
+    LoginNonce:
+      type: object
+      required: [nonce]
+      properties:
+        nonce:
+          type: string
+    SocialLogin:
+      type: object
+      required: [idToken, nonce, deviceInstallId]
+      properties:
+        idToken:
+          type: string
+          description: 공급자 SDK가 준 OIDC ID 토큰
+        nonce:
+          type: string
+          description: '`/api/auth/nonce`로 받아 SDK에 넘긴 값(토큰의 nonce와 같아야 한다)'
+        deviceInstallId:
           type: string
     MaterialUpload:
       type: object
@@ -3427,6 +3506,8 @@ components:
             - code_used
             - session_invalid
             - account_deleted
+            - identity_invalid
+            - provider_unsupported
             - material_invalid
             - material_id_taken
             - material_not_found
