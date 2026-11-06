@@ -3,6 +3,8 @@ import { KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { session } from '../core/expo';
 import type { Result } from '../core/session';
+import { continueWith } from '../core/socialSignIn';
+import { obtainGoogleIdToken } from '../googleSignIn';
 import { colors } from '../ui';
 import { useOnSignedIn } from './_layout';
 
@@ -61,6 +63,16 @@ export default function SignIn() {
 
   const verify = () => run(() => session.verifyCode(email, code), onSignedIn);
 
+  // 취소·실패면 이 화면에 남아 이유를 보인다.
+  async function continueWithGoogle() {
+    setBusy(true);
+    setMessage(null);
+    const outcome = await continueWith('google', obtainGoogleIdToken, session);
+    setBusy(false);
+    if (outcome.ok) onSignedIn();
+    else setMessage(outcome.message);
+  }
+
   return (
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView style={styles.body} behavior="padding">
@@ -68,11 +80,26 @@ export default function SignIn() {
           <Text style={styles.logo}>repick</Text>
           <Text style={styles.title}>저장한 관심 정보를{'\n'}필요할 때 다시 찾아요</Text>
           <Text style={styles.subtitle}>
-            {step === 'email' ? '이메일로 받은 인증 코드로 시작해요.' : `${email.trim()}로 보낸 6자리 코드를 입력해 주세요.`}
+            {step === 'email'
+              ? '보관함을 계정에 연결해 두면 휴대폰을 바꿔도 그대로 이어서 쓸 수 있어요.'
+              : `${email.trim()}로 보낸 6자리 코드를 입력해 주세요.`}
           </Text>
         </View>
 
         <View style={styles.form}>
+          {step === 'email' && (
+            <>
+              <Pressable
+                style={[styles.secondary, busy && styles.disabled]}
+                disabled={busy}
+                onPress={continueWithGoogle}
+                accessibilityRole="button"
+              >
+                <Text style={styles.secondaryText}>Google로 계속하기</Text>
+              </Pressable>
+              <Text style={styles.caption}>또는 이메일 인증 코드로 시작해요.</Text>
+            </>
+          )}
           {step === 'email' ? (
             <TextInput
               style={styles.input}
@@ -154,6 +181,19 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 15, alignItems: 'center' },
   disabled: { opacity: 0.5 },
   primaryText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  // Figma A1 ‘Google로 계속하기’(Secondary 버튼)
+  secondary: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 12,
+    height: 48,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryText: { color: colors.text, fontSize: 15, fontWeight: '500' },
+  caption: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 4 },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
   link: { color: colors.primary, fontSize: 15, fontWeight: '500' },
 });
