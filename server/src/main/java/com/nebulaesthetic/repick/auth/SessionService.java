@@ -48,6 +48,13 @@ class SessionService {
         return new CurrentAccount(row.accountId());
     }
 
+    /** 로그아웃: 이 토큰의 세션만 폐기한다. 없거나 이미 폐기·만료된 토큰도 조용히 성공한다(다음 연결 때 다시 보내는 경우). */
+    void revoke(String token) {
+        if (token == null) return;
+        db.sql("update sessions set revoked_at = :now where token_hash = :hash and revoked_at is null")
+                .param("now", ts(clock.instant())).param("hash", Tokens.sha256(token)).update();
+    }
+
     record Profile(String provider, String email) {
     }
 

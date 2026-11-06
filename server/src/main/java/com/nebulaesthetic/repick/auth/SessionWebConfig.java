@@ -33,12 +33,15 @@ class SessionWebConfig implements WebMvcConfigurer {
         registry.addInterceptor(new HandlerInterceptor() {
             @Override
             public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-                var header = request.getHeader(HttpHeaders.AUTHORIZATION);
-                var token = header != null && header.startsWith("Bearer ") ? header.substring(7) : null;
-                request.setAttribute(ATTRIBUTE, sessions.authenticate(token));
+                request.setAttribute(ATTRIBUTE, sessions.authenticate(bearer(request)));
                 return true;
             }
         }).addPathPatterns("/api/**").excludePathPatterns("/api/auth/**");
+    }
+
+    static String bearer(HttpServletRequest request) {
+        var header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        return header != null && header.startsWith("Bearer ") ? header.substring(7) : null;
     }
 
     @Override

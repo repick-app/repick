@@ -2,7 +2,9 @@ package com.nebulaesthetic.repick.auth;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.nebulaesthetic.repick.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -64,6 +66,13 @@ class AuthController {
         var provider = SocialProvider.of(providerId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "provider_unsupported"));
         return socialLogin.login(provider, req.idToken(), req.nonce(), req.deviceInstallId());
+    }
+
+    /** 로그아웃. 세션 확인 없이 받는다: 오프라인에서 한 로그아웃을 나중에 보낼 때 세션이 이미 만료됐을 수 있다. */
+    @DeleteMapping("/api/auth/session")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void logout(HttpServletRequest request) {
+        sessions.revoke(SessionWebConfig.bearer(request));
     }
 
     @GetMapping("/api/me")
