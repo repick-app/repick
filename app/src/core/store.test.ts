@@ -1964,6 +1964,22 @@ test('a delete that finishes while logout is still finishing does not write the 
   expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
 });
 
+test('a profile that arrives after logout does not sign the account back in', async () => {
+  const { session, store, server, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  const release = server.holdResponse('GET', /^\/api\/me$/);
+  const restoring = session.restore();
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 계정 정보 요청이 서버에 닿을 때까지
+
+  await session.logout();
+  release();
+  await restoring;
+
+  expect(await session.state()).toBe('signed_out');
+  await expect(store.save(text('로그아웃 뒤 저장'))).rejects.toThrow();
+});
+
 test('a detail that arrives after logout is not kept as a recent copy', async () => {
   const { session, store, server, sql, signIn } = signedIn();
   await store.init();

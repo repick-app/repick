@@ -73,8 +73,11 @@ export function createSessionCore({
 
   const accounts = () => readJson<Record<string, AccountInfo>>(ACCOUNTS, {});
 
+  /** 계정 표시 정보를 남긴다. 새 이메일을 모르면 알던 이메일을 그대로 둔다. */
   async function remember(accountId: string, info: AccountInfo) {
-    await kv.set(ACCOUNTS, JSON.stringify({ ...(await accounts()), [accountId]: info }));
+    const known = await accounts();
+    const label = info.label ?? known[accountId]?.label ?? null;
+    await kv.set(ACCOUNTS, JSON.stringify({ ...known, [accountId]: { ...info, label } }));
   }
 
   /** 지금 토큰과 귀속 계정. 둘 다 있어야 로그인 상태다. */
@@ -173,10 +176,10 @@ export function createSessionCore({
   /** 서버의 계정 표시 정보(이메일·로그인 수단)를 받아 둔다. 401은 응답 감시가 처리하고, 네트워크 오류는 상태를 바꾸지 않는다. */
   async function refreshProfile(token: string) {
     const { data } = await api.GET('/api/me', { headers: bearer(token) }).catch(() => ({ data: undefined }));
-    if (!data) return;
+    // 기다리는 사이 로그아웃·다른 로그인이 있었으면 계정을 되살리지 않는다(확인 바로 뒤에 쓴다).
+    if (!data || (await kv.get(TOKEN)) !== token) return;
     await kv.set(ACCOUNT_ID, data.accountId);
-    const known = (await accounts())[data.accountId];
-    await remember(data.accountId, { label: data.email ?? known?.label ?? null, provider: data.provider });
+    await remember(data.accountId, { label: data.email ?? null, provider: data.provider });
   }
 
   return {
