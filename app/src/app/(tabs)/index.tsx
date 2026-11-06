@@ -72,7 +72,8 @@ export default function Home() {
             ))}
           </>
         ) : (
-          <Text style={styles.empty}>{'아직 저장한 자료가 없어요.\n‘+ 저장’으로 첫 자료를 남겨 보세요.'}</Text>
+          // 재인증 필요면 서버 자료가 숨겨져 있을 뿐이라 ‘저장한 자료가 없어요’라고 하지 않는다.
+          !reauth && <Text style={styles.empty}>{'아직 저장한 자료가 없어요.\n‘+ 저장’으로 첫 자료를 남겨 보세요.'}</Text>
         )}
         {frequent.length > 0 && (
           <>

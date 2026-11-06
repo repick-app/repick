@@ -1,8 +1,10 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useShareIntentContext } from 'expo-share-intent';
+import { useCallback, useMemo, useState } from 'react';
+import { BackHandler, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { session, store } from './core/expo';
 import type { AccountInfo } from './core/session';
+import { planShare } from './core/share';
 import { colors } from './ui';
 
 /**
@@ -138,6 +140,39 @@ export function LogoutSheet({ visible, pending, onClose }: { visible: boolean; p
           </Pressable>
           <Pressable style={styles.secondary} disabled={busy} onPress={onClose} accessibilityRole="button">
             <Text style={styles.secondaryText}>취소</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+/**
+ * A5 로그아웃 상태에서 다른 앱의 공유를 받았을 때. 받은 것은 저장하지 않는다(이전 계정에 몰래 들어가지 않게).
+ * ‘repick 열기’는 로그인 화면에 남고, ‘닫기’는 원래 앱으로 돌아간다(Android).
+ */
+export function SignedOutShareSheet() {
+  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
+  const plan = useMemo(() => planShare(shareIntent), [shareIntent]);
+  const images = plan.materials.filter((m) => m.kind === 'image').length;
+  const kind = plan.materials[0]?.kind;
+  const what = images ? `받은 사진 ${images}장은` : kind === 'link' ? '받은 링크는' : kind === 'text' ? '받은 글은' : '받은 자료는';
+  const close = () => {
+    resetShareIntent();
+    if (Platform.OS === 'android') BackHandler.exitApp();
+  };
+  return (
+    <Modal visible={hasShareIntent} transparent animationType="slide" onRequestClose={close}>
+      <View style={styles.backdrop}>
+        <View style={styles.sheet}>
+          <View style={styles.handle} />
+          <Text style={styles.title}>repick에 저장하려면 로그인이 필요해요</Text>
+          <Text style={styles.muted12}>{what} 저장하지 않았어요. repick을 열어 로그인한 뒤 다시 공유해 주세요.</Text>
+          <Pressable style={styles.primary} onPress={() => resetShareIntent()} accessibilityRole="button">
+            <Text style={styles.primaryText}>repick 열기</Text>
+          </Pressable>
+          <Pressable style={styles.secondary} onPress={close} accessibilityRole="button">
+            <Text style={styles.secondaryText}>닫기</Text>
           </Pressable>
         </View>
       </View>

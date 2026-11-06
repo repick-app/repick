@@ -103,6 +103,7 @@ function fakeServer() {
   const authFailures = new Map<string, 'session_invalid' | 'account_deleted'>();
   const revoked: string[] = [];
   let failAll = false;
+  let hangRevoke = false;
   const fetch = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
     const url = new URL(req.url);
@@ -118,6 +119,12 @@ function fakeServer() {
       return json(201, { token: `token-${account}`, accountId: account });
     }
     if (url.pathname === '/api/auth/session' && req.method === 'DELETE') {
+      // 오프라인에서 연결 시도가 끝나지 않는 경우: 요청을 거둘 때까지 답하지 않는다.
+      if (hangRevoke) {
+        return new Promise<Response>((_, reject) =>
+          req.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))),
+        );
+      }
       revoked.push(req.headers.get('Authorization') ?? '');
       if (!authFailures.has(accountId)) authFailures.set(accountId, 'session_invalid');
       return new Response(null, { status: 204 });
@@ -533,6 +540,7 @@ function fakeServer() {
     rejectSessions: (account: string, reason: 'session_invalid' | 'account_deleted') => authFailures.set(account, reason),
     revoked,
     setFailAll: (value: boolean) => (failAll = value),
+    setHangRevoke: (value: boolean) => (hangRevoke = value),
     /** 다음 목록 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
     holdList: () => {
       let release = () => {};
@@ -1778,7 +1786,7 @@ function signedIn({ server = fakeServer(), sql = nodeSql(), files = memoryFiles(
     clearRecent: (accountId: string) => store.clearRecent(accountId),
     forgetAccount: (accountId: string) => store.forgetAccount(accountId),
   };
-  const session = createSessionCore({ kv: memoryKeyValue(), api: server.api, device });
+  const session = createSessionCore({ kv: memoryKeyValue(), api: server.api, device, revokeTimeoutMs: 50 });
   const store = createStore({
     baseUrl: 'http://repick.test',
     files: files.files,
@@ -1892,6 +1900,20 @@ test('an offline logout revokes the session on the next connection', async () =>
   expect(server.revoked).toEqual(['Bearer token-a1']);
   await session.restore();
   expect(server.revoked).toHaveLength(1);
+});
+
+test('a logout whose revoke never answers still finishes and revokes on the next connection', async () => {
+  const { session, store, server, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  server.setHangRevoke(true);
+
+  await session.logout();
+
+  expect(await session.state()).toBe('signed_out');
+  server.setHangRevoke(false);
+  await session.flushRevoke();
+  expect(server.revoked).toEqual(['Bearer token-a1']);
 });
 
 test('another account neither sees nor sends the previous account\'s unsent materials, only their count', async () => {

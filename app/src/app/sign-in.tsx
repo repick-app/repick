@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PendingForAccounts, useAccount } from '../account';
+import { PendingForAccounts, SignedOutShareSheet, useAccount } from '../account';
 import { session } from '../core/expo';
 import type { Result } from '../core/session';
 import { continueWith } from '../core/socialSignIn';
@@ -183,6 +183,7 @@ export default function SignIn() {
           )}
         </View>
       </KeyboardAvoidingView>
+      {!reauth && <SignedOutShareSheet />}
     </SafeAreaView>
   );
 }

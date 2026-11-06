@@ -51,11 +51,14 @@ export function createSessionCore({
   api,
   device,
   newId = () => crypto.randomUUID(),
+  revokeTimeoutMs = 5000,
 }: {
   kv: KeyValue;
   api: Api;
   device: DeviceCleanup;
   newId?: () => string;
+  /** 로그아웃 때 서버 세션 폐기를 기다리는 시간. 넘으면 다음 연결 때 다시 보낸다. */
+  revokeTimeoutMs?: number;
 }) {
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((listener) => listener());
@@ -111,17 +114,26 @@ export function createSessionCore({
     },
   });
 
+  /** 서버 세션 폐기. 오프라인에서 연결 시도가 오래 걸려도 로그아웃을 붙잡지 않게 시간을 제한한다. */
+  async function revoke(token: string) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), revokeTimeoutMs);
+    try {
+      const { response } = await api.DELETE('/api/auth/session', { headers: bearer(token), signal: abort.signal });
+      return response.ok;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** 오프라인 로그아웃에서 남은 토큰을 서버에서 폐기한다. 앱 시작·연결 복구 때 부른다. */
   async function flushRevoke() {
     const tokens = await readJson<string[]>(PENDING_REVOKE, []);
     if (!tokens.length) return;
     const left: string[] = [];
-    for (const token of tokens) {
-      const ok = await api
-        .DELETE('/api/auth/session', { headers: bearer(token) })
-        .then(({ response }) => response.ok, () => false);
-      if (!ok) left.push(token);
-    }
+    for (const token of tokens) if (!(await revoke(token))) left.push(token);
     if (left.length) await kv.set(PENDING_REVOKE, JSON.stringify(left));
     else await kv.delete(PENDING_REVOKE);
   }
@@ -214,11 +226,8 @@ export function createSessionCore({
      */
     async logout() {
       const [token, accountId] = await Promise.all([kv.get(TOKEN), kv.get(ACCOUNT_ID)]);
-      if (token) {
-        const ok = await api
-          .DELETE('/api/auth/session', { headers: bearer(token) })
-          .then(({ response }) => response.ok, () => false);
-        if (!ok) await kv.set(PENDING_REVOKE, JSON.stringify([...(await readJson<string[]>(PENDING_REVOKE, [])), token]));
+      if (token && !(await revoke(token))) {
+        await kv.set(PENDING_REVOKE, JSON.stringify([...(await readJson<string[]>(PENDING_REVOKE, [])), token]));
       }
       if (accountId) await device.clearRecent(accountId);
       await kv.delete(TOKEN);

@@ -54,7 +54,7 @@ export default function Share() {
   function openApp() {
     clearTimeout(closeTimer.current);
     resetShareIntent();
-    router.replace(auth === 'signed_out' ? '/sign-in' : '/');
+    router.replace('/');
   }
 
   async function save() {
@@ -80,34 +80,6 @@ export default function Share() {
 
   const images = plan.materials.filter((m) => m.kind === 'image');
   const other = plan.materials.find((m) => m.kind !== 'image');
-
-  // A5: 로그아웃 상태에서는 받은 것을 저장하지 않는다(이전 계정에 몰래 들어가지 않게). 안내와 열기·닫기만 보인다.
-  if (auth === 'signed_out') {
-    const what = images.length
-      ? `받은 사진 ${images.length}장은`
-      : other?.kind === 'link'
-        ? '받은 링크는'
-        : other?.kind === 'text'
-          ? '받은 글은'
-          : '받은 자료는';
-    return (
-      <SafeAreaView style={[styles.screen, styles.signedOut]}>
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-          <Text style={styles.sheetTitle}>repick에 저장하려면 로그인이 필요해요</Text>
-          <Text style={styles.sheetBody}>
-            {what} 저장하지 않았어요. repick을 열어 로그인한 뒤 다시 공유해 주세요.
-          </Text>
-          <Pressable style={styles.primary} onPress={openApp} accessibilityRole="button">
-            <Text style={styles.primaryText}>repick 열기</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} onPress={close} accessibilityRole="button">
-            <Text style={styles.secondaryText}>닫기</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
-    );
-  }
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -195,28 +167,5 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, fontSize: 14 },
   link: { fontSize: 15, fontWeight: '600', color: colors.primary, textAlign: 'center' },
   done: { gap: 8, alignItems: 'center', marginTop: 8 },
-  signedOut: { justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 32,
-    gap: 10,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-  },
-  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border },
-  sheetTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-  sheetBody: { fontSize: 12, color: colors.muted, lineHeight: 17 },
-  secondary: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 12,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryText: { color: colors.text, fontSize: 15, fontWeight: '500' },
   doneText: { fontSize: 17, fontWeight: '700', color: colors.text },
 });

@@ -29,9 +29,11 @@ function App() {
   const { hasShareIntent } = useShareIntentContext();
 
   // Android는 공유가 딥링크 없이 들어오므로 받은 것이 있으면 수신 화면으로 보낸다(iOS는 +native-intent가 보낸다).
-  // 로그아웃 상태에서도 열어 ‘저장하지 않았어요’를 보여 준다.
+  // 로그아웃 상태에서는 로그인 화면이 ‘저장하지 않았어요’ 시트를 띄운다(iOS의 /share도 가드가 로그인 화면으로 보낸다).
   useEffect(() => {
-    if (Platform.OS === 'android' && state !== 'loading' && hasShareIntent) router.push('/share');
+    if (Platform.OS === 'android' && (state === 'signed_in' || state === 'reauth_required') && hasShareIntent) {
+      router.push('/share');
+    }
   }, [state, hasShareIntent]);
 
   useEffect(() => {
@@ -91,10 +93,9 @@ function App() {
     <AuthState.Provider value={state}>
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }}>
-        {/* 공유 수신은 어느 상태에서도 열린다. 로그아웃 상태면 저장하지 않고 안내만 한다. */}
-        <Stack.Screen name="share" options={{ presentation: 'modal' }} />
         <Stack.Protected guard={state !== 'signed_out'}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="share" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' }} />
           <Stack.Screen name="save-text" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save-link" options={{ presentation: 'modal' }} />
