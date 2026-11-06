@@ -18,10 +18,13 @@ class SessionTest extends S1Test {
     JdbcClient db;
 
     String login() {
-        var email = "user-" + UUID.randomUUID() + "@example.com";
+        return login("user-" + UUID.randomUUID() + "@example.com", "device-1");
+    }
+
+    String login(String email, String deviceInstallId) {
         post("/api/auth/email/code", Map.of("email", email));
         return (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-1"))
+                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", deviceInstallId))
                 .getBody().get("token");
     }
 
@@ -87,15 +90,9 @@ class SessionTest extends S1Test {
     @Test
     void loggingOutRevokesOnlyThatSession() {
         var email = "user-" + UUID.randomUUID() + "@example.com";
-        post("/api/auth/email/code", Map.of("email", email));
-        var first = (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-1"))
-                .getBody().get("token");
-        clock.advance(Duration.ofMinutes(2));
-        post("/api/auth/email/code", Map.of("email", email));
-        var other = (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-2"))
-                .getBody().get("token");
+        var first = login(email, "device-1");
+        clock.advance(Duration.ofMinutes(2)); // 재발송 간격
+        var other = login(email, "device-2");
 
         assertThat(logout(first)).isEqualTo(204);
 

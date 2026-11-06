@@ -69,13 +69,27 @@ export function createSessionCore({
     return value ? (JSON.parse(value) as T) : fallback;
   }
 
+  const accounts = () => readJson<Record<string, AccountInfo>>(ACCOUNTS, {});
+
   async function remember(accountId: string, info: AccountInfo) {
-    const accounts = await readJson<Record<string, AccountInfo>>(ACCOUNTS, {});
-    await kv.set(ACCOUNTS, JSON.stringify({ ...accounts, [accountId]: info }));
+    await kv.set(ACCOUNTS, JSON.stringify({ ...(await accounts()), [accountId]: info }));
+  }
+
+  /** 지금 토큰과 귀속 계정. 둘 다 있어야 로그인 상태다. */
+  const stored = async () => {
+    const [token, accountId] = await Promise.all([kv.get(TOKEN), kv.get(ACCOUNT_ID)]);
+    return { token, accountId };
+  };
+
+  /** 이 기기에서 지금 계정을 내려놓는다(로그아웃·계정 삭제). 표시 정보는 로그아웃이면 남는다. */
+  async function release() {
+    await kv.delete(TOKEN);
+    await kv.delete(ACCOUNT_ID);
+    changed();
   }
 
   async function state(): Promise<SessionState> {
-    const [token, accountId] = await Promise.all([kv.get(TOKEN), kv.get(ACCOUNT_ID)]);
+    const { token, accountId } = await stored();
     if (token && accountId) return 'signed_in';
     return accountId ? 'reauth_required' : 'signed_out';
   }
@@ -86,19 +100,26 @@ export function createSessionCore({
     if ((await kv.get(TOKEN)) !== token) return;
     if (error === 'session_invalid') {
       await kv.delete(TOKEN);
+      changed();
     } else if (error === 'account_deleted') {
       const accountId = await kv.get(ACCOUNT_ID);
       // 정리 뒤에 토큰을 지운다. 도중에 앱이 꺼지면 다음 시작에서 같은 응답을 받아 다시 정리한다.
       if (accountId) {
         await device.forgetAccount(accountId);
-        const { [accountId]: _, ...rest } = await readJson<Record<string, AccountInfo>>(ACCOUNTS, {});
+        const { [accountId]: _, ...rest } = await accounts();
         await kv.set(ACCOUNTS, JSON.stringify(rest));
       }
-      await kv.delete(TOKEN);
-      await kv.delete(ACCOUNT_ID);
-    } else {
-      return;
+      await release();
     }
+  }
+
+  /** 로그인 성공. 다른 계정으로 들어오면 이전 계정의 숨겨 둔 최근 본 사본을 지운다(보내지 못한 자료는 남긴다). */
+  async function signedIn(accountId: string, token: string, info: AccountInfo) {
+    const previous = await kv.get(ACCOUNT_ID);
+    if (previous && previous !== accountId) await device.clearRecent(previous);
+    await remember(accountId, info);
+    await kv.set(ACCOUNT_ID, accountId);
+    await kv.set(TOKEN, token);
     changed();
   }
 
@@ -152,7 +173,7 @@ export function createSessionCore({
     const { data } = await api.GET('/api/me', { headers: bearer(token) }).catch(() => ({ data: undefined }));
     if (!data) return;
     await kv.set(ACCOUNT_ID, data.accountId);
-    const known = (await readJson<Record<string, AccountInfo>>(ACCOUNTS, {}))[data.accountId];
+    const known = (await accounts())[data.accountId];
     await remember(data.accountId, { label: data.email ?? known?.label ?? null, loginMethod: data.provider });
   }
 
@@ -210,7 +231,7 @@ export function createSessionCore({
 
     /** 서버 요청에 쓸 세션. 로그인 상태에서만 있다. */
     async current(): Promise<{ token: string; accountId: string } | null> {
-      const [token, accountId] = await Promise.all([kv.get(TOKEN), kv.get(ACCOUNT_ID)]);
+      const { token, accountId } = await stored();
       return token && accountId ? { token, accountId } : null;
     },
 
@@ -218,33 +239,21 @@ export function createSessionCore({
     owner: () => kv.get(ACCOUNT_ID),
 
     /** 이 기기에서 로그인했던 계정들의 표시 정보 */
-    accounts: () => readJson<Record<string, AccountInfo>>(ACCOUNTS, {}),
+    accounts,
 
     /**
      * 로그아웃: 서버 세션 폐기 시도(오프라인이면 다음 연결 때) → 최근 본 사본 삭제 → 토큰 삭제.
      * 보내지 못한 자료는 이 계정에 남는다.
      */
     async logout() {
-      const [token, accountId] = await Promise.all([kv.get(TOKEN), kv.get(ACCOUNT_ID)]);
+      const { token, accountId } = await stored();
       if (token && !(await revoke(token))) {
         await kv.set(PENDING_REVOKE, JSON.stringify([...(await readJson<string[]>(PENDING_REVOKE, [])), token]));
       }
       if (accountId) await device.clearRecent(accountId);
-      await kv.delete(TOKEN);
-      await kv.delete(ACCOUNT_ID);
-      changed();
+      await release();
     },
   };
-
-  /** 로그인 성공. 다른 계정으로 들어오면 이전 계정의 숨겨 둔 최근 본 사본을 지운다(보내지 못한 자료는 남긴다). */
-  async function signedIn(accountId: string, token: string, info: AccountInfo) {
-    const previous = await kv.get(ACCOUNT_ID);
-    if (previous && previous !== accountId) await device.clearRecent(previous);
-    await remember(accountId, info);
-    await kv.set(ACCOUNT_ID, accountId);
-    await kv.set(TOKEN, token);
-    changed();
-  }
 }
 
 export type SessionCore = ReturnType<typeof createSessionCore>;

@@ -14,6 +14,7 @@ export const colors = {
   card: '#F2F2F4',
   wallpaper: '#E6E2DA',
   neutral: '#ECEAE4',
+  neutralText: '#4A4A46',
   warnText: '#7A4B00',
   dangerSoft: '#FDE7E4',
 };

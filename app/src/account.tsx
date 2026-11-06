@@ -147,6 +147,8 @@ export function LogoutSheet({ visible, pending, onClose }: { visible: boolean; p
   );
 }
 
+const RECEIVED = { image: '받은 사진은', link: '받은 링크는', text: '받은 글은' };
+
 /**
  * A5 로그아웃 상태에서 다른 앱의 공유를 받았을 때. 받은 것은 저장하지 않는다(이전 계정에 몰래 들어가지 않게).
  * ‘repick 열기’는 로그인 화면에 남고, ‘닫기’는 원래 앱으로 돌아간다(Android).
@@ -156,7 +158,7 @@ export function SignedOutShareSheet() {
   const plan = useMemo(() => planShare(shareIntent), [shareIntent]);
   const images = plan.materials.filter((m) => m.kind === 'image').length;
   const kind = plan.materials[0]?.kind;
-  const what = images ? `받은 사진 ${images}장은` : kind === 'link' ? '받은 링크는' : kind === 'text' ? '받은 글은' : '받은 자료는';
+  const what = images ? `받은 사진 ${images}장은` : kind ? RECEIVED[kind] : '받은 자료는';
   const close = () => {
     resetShareIntent();
     if (Platform.OS === 'android') BackHandler.exitApp();
@@ -180,12 +182,13 @@ export function SignedOutShareSheet() {
   );
 }
 
+// shortcut: 시트·버튼 스타일이 deletion.tsx·enrich.tsx와 같다. 다른 티켓 화면을 건드리지 않으려고 공용 시트로 빼지 않았다.
 const styles = StyleSheet.create({
   warn: { backgroundColor: colors.notice, borderRadius: 14, padding: 14, gap: 4 },
   warnTitle: { fontSize: 15, fontWeight: '500', color: colors.warnText },
   warnBody: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
   neutral: { backgroundColor: colors.neutral, borderRadius: 14, padding: 14, gap: 4 },
-  neutralTitle: { fontSize: 15, fontWeight: '500', color: '#4A4A46' },
+  neutralTitle: { fontSize: 15, fontWeight: '500', color: colors.neutralText },
   section: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 6 },
   card: { backgroundColor: colors.surface, borderRadius: 14, padding: 14 },
   muted: { fontSize: 15, color: colors.muted },

@@ -91,7 +91,7 @@ export default function Settings() {
 const TONES = {
   info: { backgroundColor: colors.primarySoft, color: colors.primary },
   warn: { backgroundColor: colors.notice, color: colors.warnText },
-  neutral: { backgroundColor: colors.neutral, color: colors.textSecondary },
+  neutral: { backgroundColor: colors.neutral, color: colors.neutralText },
 };
 
 function Row({
