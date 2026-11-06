@@ -97,6 +97,10 @@ repick은 분야와 관계없이 여러 곳에서 발견한 취향과 관심 정
 네이티브 앱 키는 저장소에 넣지 않는다. REST API 키·Client Secret은 쓰지 않는다.
 카카오 Android SDK는 Maven Central이 아니라 카카오 저장소에 있어 `app.json`의 `expo-build-properties`가
 `https://devrepo.kakao.com/nexus/content/groups/public/`을 더한다(키가 없어도 모듈이 링크되므로 늘 둔다).
+iOS에서는 같은 플러그인이 개발 클라이언트의 네트워크 검사기를 끈다(`"ios": { "networkInspector": false }`).
+검사기(`ExpoRequestInterceptorProtocol`)가 카카오 iOS SDK가 쓰는 Alamofire의 URLSession 델리게이트를 다른 큐에서 불러,
+로그인 뒤 토큰 요청에서 `Session.request(for:)`의 `dispatchPrecondition`에 걸려 앱이 죽기 때문이다
+(Podfile.properties.json의 `EX_DEV_CLIENT_NETWORK_INSPECTOR`가 `false`가 된다. 개발 빌드를 다시 만들어야 적용된다).
 
 - [ ] [카카오 Developers](https://developers.kakao.com/)에서 앱을 만든다. 앱 키 중 **네이티브 앱 키**를 쓴다.
 - [ ] 카카오 로그인을 사용 설정(ON)하고, **OpenID Connect**도 활성화한다. 꺼져 있으면 ID 토큰이 오지 않아
