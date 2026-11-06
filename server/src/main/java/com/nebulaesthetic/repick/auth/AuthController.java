@@ -2,8 +2,6 @@ package com.nebulaesthetic.repick.auth;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.nebulaesthetic.repick.ApiException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,16 +15,14 @@ import java.util.UUID;
 @RestController
 class AuthController {
 
-    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
-
     private final EmailLoginService emailLogin;
     private final SessionService sessions;
-    private final SocialIdentityVerifier identities;
+    private final SocialLoginService socialLogin;
 
-    AuthController(EmailLoginService emailLogin, SessionService sessions, SocialIdentityVerifier identities) {
+    AuthController(EmailLoginService emailLogin, SessionService sessions, SocialLoginService socialLogin) {
         this.emailLogin = emailLogin;
         this.sessions = sessions;
-        this.identities = identities;
+        this.socialLogin = socialLogin;
     }
 
     record EmailCodeRequest(String email) {
@@ -35,7 +31,10 @@ class AuthController {
     record EmailCodeVerification(String email, String code, String deviceInstallId) {
     }
 
-    record SocialLogin(String idToken, String deviceInstallId) {
+    record LoginNonce(String nonce) {
+    }
+
+    record SocialLogin(String idToken, String nonce, String deviceInstallId) {
     }
 
     record Me(UUID accountId, String provider, @JsonInclude(JsonInclude.Include.NON_NULL) String email) {
@@ -53,19 +52,18 @@ class AuthController {
         return emailLogin.verify(req.email(), req.code(), req.deviceInstallId());
     }
 
+    @PostMapping("/api/auth/nonce")
+    @ResponseStatus(HttpStatus.CREATED)
+    LoginNonce nonce() {
+        return new LoginNonce(socialLogin.issueNonce());
+    }
+
     @PostMapping("/api/auth/{provider}/session")
     @ResponseStatus(HttpStatus.CREATED)
     NewSession socialLogin(@PathVariable("provider") String providerId, @RequestBody SocialLogin req) {
         var provider = SocialProvider.of(providerId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "provider_unsupported"));
-        SocialIdentityVerifier.VerifiedIdentity identity;
-        try {
-            identity = identities.verify(provider, req.idToken());
-        } catch (SocialIdentityVerifier.InvalidIdentity e) {
-            log.info("{} ID 토큰 거절: {}", provider.id, e.getMessage());
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "identity_invalid");
-        }
-        return sessions.open(provider.id, identity.subject(), identity.email(), req.deviceInstallId());
+        return socialLogin.login(provider, req.idToken(), req.nonce(), req.deviceInstallId());
     }
 
     @GetMapping("/api/me")

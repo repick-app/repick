@@ -26,6 +26,8 @@ repick:
     code-max-attempts: 5
     code-resend-interval: 60s
     session-ttl: 90d
+    # 소셜 로그인 nonce(서버가 로그인마다 주는 일회용 값)의 유효 시간
+    login-nonce-ttl: 10m
     # 로컬 개발용 값. 배포 환경에서는 REPICK_AUTH_CODE_HASH_SECRET로 바꾼다.
     code-hash-secret: ${REPICK_AUTH_CODE_HASH_SECRET:local-dev-only-secret}
     google:

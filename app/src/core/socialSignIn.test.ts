@@ -6,14 +6,16 @@ import { continueWith } from './socialSignIn';
 // S2 경계: 공급자 SDK는 결과를 정해 둔 가짜, 서버는 생성된 클라이언트에 꽂은 가짜 fetch다.
 function fakeServer() {
   const bodies: unknown[] = [];
+  let issued = 0;
   const fetch = async (req: Request) => {
     const url = new URL(req.url);
     const json = (status: number, body?: unknown) =>
       new Response(JSON.stringify(body ?? null), { status, headers: { 'Content-Type': 'application/json' } });
+    if (url.pathname === '/api/auth/nonce') return json(201, { nonce: `nonce-${++issued}` });
     if (url.pathname === '/api/auth/google/session') {
       const body = await req.json();
       bodies.push(body);
-      if (body.idToken !== 'good-token') return json(401, { error: 'identity_invalid' });
+      if (body.idToken !== `good-token-for-${body.nonce}`) return json(401, { error: 'identity_invalid' });
       return json(201, { token: 'session-1', accountId: '00000000-0000-0000-0000-000000000009' });
     }
     if (url.pathname === '/api/me') {
@@ -33,13 +35,16 @@ function setup() {
   return { kv, server, session };
 }
 
-test('a Google ID token signs in and the session survives reopening', async () => {
+// 공급자가 서버 nonce를 담아 발급한 토큰
+const google = async (nonce: string) => ({ type: 'token' as const, idToken: `good-token-for-${nonce}` });
+
+test('a Google ID token carrying the server nonce signs in and the session survives reopening', async () => {
   const { kv, server, session } = setup();
 
-  const outcome = await continueWith('google', async () => ({ type: 'token', idToken: 'good-token' }), session);
+  const outcome = await continueWith('google', google, session);
 
   expect(outcome).toEqual({ ok: true });
-  expect(server.bodies).toEqual([{ idToken: 'good-token', deviceInstallId: 'install-1' }]);
+  expect(server.bodies).toEqual([{ idToken: 'good-token-for-nonce-1', nonce: 'nonce-1', deviceInstallId: 'install-1' }]);
   expect(await createSessionCore({ kv, api: server.api }).restore()).toBe('signed_in');
   expect(await session.current()).toEqual({ token: 'session-1', accountId: '00000000-0000-0000-0000-000000000009' });
 });
@@ -84,6 +89,15 @@ test('an SDK that throws is a failure, not a crash', async () => {
   expect(outcome).toEqual({ ok: false, message: 'Google 로그인을 마치지 못했어요. 잠시 후 다시 시도해 주세요.' });
 });
 
+test('each attempt asks the server for a fresh nonce', async () => {
+  const { server, session } = setup();
+  await continueWith('google', async () => ({ type: 'cancelled' }), session);
+
+  await continueWith('google', google, session);
+
+  expect(server.bodies).toEqual([expect.objectContaining({ nonce: 'nonce-2' })]);
+});
+
 test('a token the server rejects stays signed out', async () => {
   const { session } = setup();
 
@@ -104,7 +118,7 @@ test('the server being unreachable stays signed out with a reason', async () => 
     }),
   });
 
-  const outcome = await continueWith('google', async () => ({ type: 'token', idToken: 'good-token' }), session);
+  const outcome = await continueWith('google', google, session);
 
   expect(outcome).toEqual({ ok: false, message: '연결할 수 없어요. 잠시 후 다시 시도해 주세요.' });
 });

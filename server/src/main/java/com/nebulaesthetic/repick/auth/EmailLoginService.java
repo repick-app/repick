@@ -5,7 +5,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.security.MessageDigest;
 import java.time.Duration;
@@ -67,9 +66,6 @@ public class EmailLoginService {
     @Transactional(noRollbackFor = ApiException.class)
     public NewSession verify(String rawEmail, String code, String deviceInstallId) {
         var email = normalize(rawEmail);
-        if (deviceInstallId == null || deviceInstallId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "deviceInstallId is required");
-        }
         var now = clock.instant();
         var row = db.sql("""
                         select code_hash, expires_at, attempts, consumed_at

@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/nonce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 소셜 로그인 한 번에 쓸 일회용 nonce를 준다. 앱은 이 값을 공급자 SDK에 넘겨 ID 토큰에 담고, 로그인 요청에 함께 보낸다. 유효 시간(설정값)이 지나거나 한 번 쓰면 다시 쓸 수 없다. */
+        post: operations["issueLoginNonce"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/{provider}/session": {
         parameters: {
             query?: never;
@@ -927,9 +944,14 @@ export interface components {
         };
         /** @enum {string} */
         SocialProvider: "google";
+        LoginNonce: {
+            nonce: string;
+        };
         SocialLogin: {
             /** @description 공급자 SDK가 준 OIDC ID 토큰 */
             idToken: string;
+            /** @description `/api/auth/nonce`로 받아 SDK에 넘긴 값(토큰의 nonce와 같아야 한다) */
+            nonce: string;
             deviceInstallId: string;
         };
         /** @description 종류별 입력 경로는 `text`→`text_input`, `link`→`link_input`, `image`→`photo_import`·`camera`이고, 다른 앱의 공유로 받은 자료는 종류와 관계없이 `share_in`이다. */
@@ -1778,6 +1800,26 @@ export interface operations {
             };
         };
     };
+    issueLoginNonce: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description nonce를 만들었다. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginNonce"];
+                };
+            };
+        };
+    };
     socialLogin: {
         parameters: {
             query?: never;
@@ -1802,7 +1844,7 @@ export interface operations {
                     "application/json": components["schemas"]["Session"];
                 };
             };
-            /** @description ID 토큰의 서명·발급자·대상(aud)·만료 중 하나가 맞지 않는다(`identity_invalid`). */
+            /** @description ID 토큰의 서명·발급자·대상(aud)·만료가 맞지 않거나, 토큰의 nonce가 서버가 준 유효한 일회용 값이 아니다(`identity_invalid`). */
             401: {
                 headers: {
                     [name: string]: unknown;

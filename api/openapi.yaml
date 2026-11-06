@@ -58,6 +58,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/auth/nonce:
+    post:
+      operationId: issueLoginNonce
+      summary: >
+        소셜 로그인 한 번에 쓸 일회용 nonce를 준다. 앱은 이 값을 공급자 SDK에 넘겨 ID 토큰에 담고, 로그인 요청에 함께 보낸다.
+        유효 시간(설정값)이 지나거나 한 번 쓰면 다시 쓸 수 없다.
+      security: []
+      responses:
+        '201':
+          description: nonce를 만들었다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginNonce'
   /api/auth/{provider}/session:
     post:
       operationId: socialLogin
@@ -85,7 +99,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Session'
         '401':
-          description: ID 토큰의 서명·발급자·대상(aud)·만료 중 하나가 맞지 않는다(`identity_invalid`).
+          description: >
+            ID 토큰의 서명·발급자·대상(aud)·만료가 맞지 않거나, 토큰의 nonce가 서버가 준 유효한 일회용 값이 아니다(`identity_invalid`).
           content:
             application/json:
               schema:
@@ -1850,13 +1865,22 @@ components:
     SocialProvider:
       type: string
       enum: [google]
+    LoginNonce:
+      type: object
+      required: [nonce]
+      properties:
+        nonce:
+          type: string
     SocialLogin:
       type: object
-      required: [idToken, deviceInstallId]
+      required: [idToken, nonce, deviceInstallId]
       properties:
         idToken:
           type: string
           description: 공급자 SDK가 준 OIDC ID 토큰
+        nonce:
+          type: string
+          description: '`/api/auth/nonce`로 받아 SDK에 넘긴 값(토큰의 nonce와 같아야 한다)'
         deviceInstallId:
           type: string
     MaterialUpload:

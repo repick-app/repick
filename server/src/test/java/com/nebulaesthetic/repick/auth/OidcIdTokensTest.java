@@ -11,8 +11,10 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
@@ -36,10 +38,13 @@ class OidcIdTokensTest {
         }
     }
 
+    static final Instant NOW = Instant.parse("2026-11-03T00:00:00Z");
+    static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
     final OidcIdTokens google = new OidcIdTokens(
             Set.of("https://accounts.google.com", "accounts.google.com"),
             List.of(CLIENT_ID, "ios-client.apps.googleusercontent.com"),
-            new ImmutableJWKSet<>(new JWKSet(GOOGLE_KEY.toPublicJWK())));
+            new ImmutableJWKSet<>(new JWKSet(GOOGLE_KEY.toPublicJWK())), CLOCK);
 
     static String token(RSAKey key, Consumer<JWTClaimsSet.Builder> change) {
         try {
@@ -48,8 +53,9 @@ class OidcIdTokensTest {
                     .audience(CLIENT_ID)
                     .subject("1234567890")
                     .claim("email", "a@gmail.com")
-                    .issueTime(new Date())
-                    .expirationTime(Date.from(Instant.now().plus(Duration.ofHours(1))));
+                    .claim("nonce", "server-nonce")
+                    .issueTime(Date.from(NOW))
+                    .expirationTime(Date.from(NOW.plus(Duration.ofHours(1))));
             change.accept(claims);
             var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims.build());
             jwt.sign(new RSASSASigner(key));
@@ -60,11 +66,12 @@ class OidcIdTokensTest {
     }
 
     @Test
-    void validTokenGivesSubjectAndEmail() {
+    void validTokenGivesSubjectEmailAndNonce() {
         var identity = google.verify(token(GOOGLE_KEY, c -> { }));
 
         assertThat(identity.subject()).isEqualTo("1234567890");
         assertThat(identity.email()).isEqualTo("a@gmail.com");
+        assertThat(identity.nonce()).isEqualTo("server-nonce");
     }
 
     @Test
@@ -92,7 +99,7 @@ class OidcIdTokensTest {
 
     @Test
     void expiredTokenIsRejected() {
-        assertRejected(token(GOOGLE_KEY, c -> c.expirationTime(Date.from(Instant.now().minus(Duration.ofMinutes(10))))));
+        assertRejected(token(GOOGLE_KEY, c -> c.expirationTime(Date.from(NOW.minus(Duration.ofMinutes(10))))));
     }
 
     @Test
@@ -114,7 +121,7 @@ class OidcIdTokensTest {
     @Test
     void withoutConfiguredClientIdsEveryTokenIsRejected() {
         var unconfigured = new OidcIdTokens(Set.of("https://accounts.google.com"), List.of(),
-                new ImmutableJWKSet<>(new JWKSet(GOOGLE_KEY.toPublicJWK())));
+                new ImmutableJWKSet<>(new JWKSet(GOOGLE_KEY.toPublicJWK())), CLOCK);
 
         assertThatThrownBy(() -> unconfigured.verify(token(GOOGLE_KEY, c -> { })))
                 .isInstanceOf(SocialIdentityVerifier.InvalidIdentity.class);

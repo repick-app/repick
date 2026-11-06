@@ -5,10 +5,11 @@ import type { ProviderOutcome } from './core/socialSignIn';
 const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
 const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 
-let configured = false;
-
-/** react-native-nitro-google-signin(Android Credential Manager, iOS Google Sign-In SDK)으로 Google ID 토큰을 받는다. */
-export async function obtainGoogleIdToken(): Promise<ProviderOutcome> {
+/**
+ * react-native-nitro-google-signin(Android Credential Manager, iOS Google Sign-In SDK)으로 Google ID 토큰을 받는다.
+ * nonce는 서버가 이 로그인에 준 값이며 SDK가 그대로 토큰의 nonce에 담는다.
+ */
+export async function obtainGoogleIdToken(nonce: string): Promise<ProviderOutcome> {
   if (!webClientId) return { type: 'unavailable' };
   // 이 모듈이 없는 예전 개발 빌드에서도 로그인 화면이 열리도록 누를 때 불러온다.
   let sdk: typeof import('react-native-nitro-google-signin');
@@ -19,10 +20,8 @@ export async function obtainGoogleIdToken(): Promise<ProviderOutcome> {
   }
   const { GoogleOneTapSignIn, isCancelledResponse, isErrorWithCode, isSuccessResponse, statusCodes } = sdk;
   try {
-    if (!configured) {
-      GoogleOneTapSignIn.configure({ webClientId, iosClientId });
-      configured = true;
-    }
+    // nonce가 로그인마다 달라 매번 설정한다.
+    GoogleOneTapSignIn.configure({ webClientId, iosClientId, nonce });
     await GoogleOneTapSignIn.checkPlayServices();
     // 버튼을 눌렀으니 계정 선택을 바로 보인다. 기기에 Google 계정이 없으면 계정을 더하는 화면으로 간다.
     let response = await GoogleOneTapSignIn.createAccount();

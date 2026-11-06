@@ -11,11 +11,16 @@ export type SignInOutcome = { ok: true } | { ok: false; message: string };
 
 const NAMES: Record<SocialProvider, string> = { google: 'Google' };
 
-/** ‘○○로 계속하기’: 공급자 SDK로 ID 토큰을 받아 서버 세션을 연다. 실패하면 로그인 화면에 보일 이유를 돌려준다. */
+const UNREACHABLE = { ok: false as const, message: '연결할 수 없어요. 잠시 후 다시 시도해 주세요.' };
+
+/**
+ * ‘○○로 계속하기’: 서버의 일회용 nonce를 담아 공급자 SDK로 ID 토큰을 받고 서버 세션을 연다.
+ * 실패하면 로그인 화면에 보일 이유를 돌려준다.
+ */
 export async function continueWith(
   provider: SocialProvider,
-  obtain: () => Promise<ProviderOutcome>,
-  session: Pick<SessionCore, 'signInWithIdToken'>,
+  obtain: (nonce: string) => Promise<ProviderOutcome>,
+  session: Pick<SessionCore, 'loginNonce' | 'signInWithIdToken'>,
 ): Promise<SignInOutcome> {
   const name = NAMES[provider];
   const failed = (code?: string) => ({
@@ -23,9 +28,16 @@ export async function continueWith(
     message: `${name} 로그인을 마치지 못했어요. 잠시 후 다시 시도해 주세요.${code ? ` (${code})` : ''}`,
   });
 
+  let nonce: string;
+  try {
+    nonce = await session.loginNonce();
+  } catch {
+    return UNREACHABLE;
+  }
+
   let outcome: ProviderOutcome;
   try {
-    outcome = await obtain();
+    outcome = await obtain(nonce);
   } catch {
     return failed();
   }
@@ -39,12 +51,12 @@ export async function continueWith(
   }
 
   try {
-    const result = await session.signInWithIdToken(provider, outcome.idToken);
+    const result = await session.signInWithIdToken(provider, outcome.idToken, nonce);
     if (result.ok) return { ok: true };
     return result.error === 'identity_invalid'
       ? { ok: false, message: `${name} 계정을 확인하지 못했어요. 다시 시도해 주세요.` }
       : failed();
   } catch {
-    return { ok: false, message: '연결할 수 없어요. 잠시 후 다시 시도해 주세요.' };
+    return UNREACHABLE;
   }
 }

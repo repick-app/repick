@@ -10,6 +10,8 @@ import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 
 import java.text.ParseException;
+import java.time.Clock;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -25,14 +27,19 @@ class OidcIdTokens {
     private final DefaultJWTProcessor<SecurityContext> processor;
     private final boolean configured;
 
-    OidcIdTokens(Set<String> issuers, List<String> clientIds, JWKSource<SecurityContext> keys) {
+    OidcIdTokens(Set<String> issuers, List<String> clientIds, JWKSource<SecurityContext> keys, Clock clock) {
         this.issuers = Set.copyOf(issuers);
-        // aud 허용 값이 비면 nimbus는 aud를 보지 않는다. 클라이언트 ID가 없으면 모든 토큰을 거절해야 한다.
+        // 클라이언트 ID가 없으면(설정 전) 어떤 토큰도 받지 않는다.
         this.configured = !clientIds.isEmpty();
         this.processor = new DefaultJWTProcessor<>();
         processor.setJWSKeySelector(new JWSVerificationKeySelector<>(JWSAlgorithm.RS256, keys));
         processor.setJWTClaimsSetVerifier(new DefaultJWTClaimsVerifier<>(
-                new HashSet<>(clientIds), null, Set.of("iss", "sub", "exp", "iat"), null));
+                new HashSet<>(clientIds), null, Set.of("iss", "sub", "exp", "iat"), null) {
+            @Override
+            protected Date currentTime() {
+                return Date.from(clock.instant());
+            }
+        });
     }
 
     SocialIdentityVerifier.VerifiedIdentity verify(String idToken) {
@@ -47,7 +54,8 @@ class OidcIdTokens {
             if (!issuers.contains(claims.getIssuer())) {
                 throw new SocialIdentityVerifier.InvalidIdentity("발급자가 다르다: " + claims.getIssuer());
             }
-            return new SocialIdentityVerifier.VerifiedIdentity(claims.getSubject(), claims.getStringClaim("email"));
+            return new SocialIdentityVerifier.VerifiedIdentity(
+                    claims.getSubject(), claims.getStringClaim("email"), claims.getStringClaim("nonce"));
         } catch (ParseException | BadJOSEException | JOSEException e) {
             throw new SocialIdentityVerifier.InvalidIdentity(e.getMessage(), e);
         }

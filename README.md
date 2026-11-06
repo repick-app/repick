@@ -57,7 +57,8 @@ repick은 분야와 관계없이 여러 곳에서 발견한 취향과 관심 정
 
 앱은 [react-native-nitro-google-signin](https://github.com/react-native-nitro-google-sign-in/google-signin) 2.3.1
 (Android Credential Manager, iOS Google Sign-In SDK, `react-native-nitro-modules` 0.37.2)로 Google ID 토큰을 받고,
-서버가 Google 공개 키로 서명·발급자·대상(aud)·만료를 검증해 (공급자, Google `sub`)의 계정을 찾거나 만든다.
+서버가 Google 공개 키로 서명·발급자·대상(aud)·만료와 서버가 이 로그인에 준 일회용 nonce를 확인해
+(공급자, Google `sub`)의 계정을 찾거나 만든다.
 이메일이 같아도 다른 로그인 수단의 계정과 합치지 않는다. 클라이언트 ID는 저장소에 넣지 않는다.
 
 - [ ] [Google Cloud 콘솔](https://console.cloud.google.com/)에서 프로젝트를 만들고 OAuth 동의 화면(Google 인증 플랫폼)을 설정한다.

@@ -1,12 +1,14 @@
 package com.nebulaesthetic.repick.auth;
 
+import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
+import com.nimbusds.jose.proc.SecurityContext;
 import org.springframework.stereotype.Component;
 
 import java.net.MalformedURLException;
 import java.net.URI;
+import java.time.Clock;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /** 소셜 신원 검증 포트의 실제 구현: 공급자마다 OIDC ID 토큰을 검증한다. */
@@ -17,15 +19,15 @@ class OidcSocialIdentityVerifier implements SocialIdentityVerifier {
     private static final Set<String> GOOGLE_ISSUERS = Set.of("https://accounts.google.com", "accounts.google.com");
     private static final String GOOGLE_JWKS = "https://www.googleapis.com/oauth2/v3/certs";
 
-    private final Map<SocialProvider, OidcIdTokens> providers;
+    private final OidcIdTokens google;
 
-    OidcSocialIdentityVerifier(AuthProperties props) {
-        var google = props.google() == null ? List.<String>of() : props.google().clientIds();
-        // 키는 처음 검증할 때 받아 캐시한다(공급자 키 회전 때 kid가 없으면 다시 받는다).
-        this.providers = Map.of(SocialProvider.GOOGLE, new OidcIdTokens(GOOGLE_ISSUERS, google, remoteKeys(GOOGLE_JWKS)));
+    OidcSocialIdentityVerifier(AuthProperties props, Clock clock) {
+        var clientIds = props.google() == null ? List.<String>of() : props.google().clientIds();
+        this.google = new OidcIdTokens(GOOGLE_ISSUERS, clientIds, remoteKeys(GOOGLE_JWKS), clock);
     }
 
-    private static com.nimbusds.jose.jwk.source.JWKSource<com.nimbusds.jose.proc.SecurityContext> remoteKeys(String url) {
+    // 키는 처음 검증할 때 받아 캐시한다(공급자 키 회전 때 모르는 kid가 오면 다시 받는다).
+    private static JWKSource<SecurityContext> remoteKeys(String url) {
         try {
             return JWKSourceBuilder.create(URI.create(url).toURL()).retrying(true).build();
         } catch (MalformedURLException e) {
@@ -35,6 +37,9 @@ class OidcSocialIdentityVerifier implements SocialIdentityVerifier {
 
     @Override
     public VerifiedIdentity verify(SocialProvider provider, String idToken) {
-        return providers.get(provider).verify(idToken);
+        var tokens = switch (provider) {
+            case GOOGLE -> google;
+        };
+        return tokens.verify(idToken);
     }
 }

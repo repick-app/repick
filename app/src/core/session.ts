@@ -75,11 +75,18 @@ export function createSessionCore({
       return error ? { ok: false, ...error } : signedIn(data);
     },
 
+    /** 소셜 로그인 한 번에 쓸 서버의 일회용 nonce. 공급자 SDK에 넘겨 ID 토큰에 담는다. */
+    async loginNonce(): Promise<string> {
+      const { data } = await api.POST('/api/auth/nonce');
+      if (!data) throw new Error('nonce unavailable');
+      return data.nonce;
+    },
+
     /** 공급자 SDK가 준 ID 토큰으로 로그인한다. 서버가 검증하고 (공급자, 주체 ID)의 계정을 찾거나 만든다. */
-    async signInWithIdToken(provider: SocialProvider, idToken: string): Promise<Result> {
+    async signInWithIdToken(provider: SocialProvider, idToken: string, nonce: string): Promise<Result> {
       const { data, error } = await api.POST('/api/auth/{provider}/session', {
         params: { path: { provider } },
-        body: { idToken, deviceInstallId: await deviceInstallId() },
+        body: { idToken, nonce, deviceInstallId: await deviceInstallId() },
       });
       return error ? { ok: false, ...error } : signedIn(data);
     },
