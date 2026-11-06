@@ -1,9 +1,8 @@
 package com.nebulaesthetic.repick.linking;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.evaluation.ActivityLog;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -27,7 +26,6 @@ import java.util.UUID;
 @Service
 class LinkDecisions {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<String> DECISIONS = Set.of("link", "none", "defer", "keep", "unlink");
 
     private final JdbcClient db;
@@ -35,14 +33,16 @@ class LinkDecisions {
     private final Clock clock;
     private final LinkReview review;
     private final ApplicationEventPublisher events;
+    private final ActivityLog activity;
 
     LinkDecisions(JdbcClient db, TransactionTemplate tx, Clock clock, LinkReview review,
-                  ApplicationEventPublisher events) {
+                  ApplicationEventPublisher events, ActivityLog activity) {
         this.db = db;
         this.tx = tx;
         this.clock = clock;
         this.review = review;
         this.events = events;
+        this.activity = activity;
     }
 
     /**
@@ -59,10 +59,12 @@ class LinkDecisions {
         if (d == null || !DECISIONS.contains(d.decision()) || (d.decision().equals("link") && d.targetId() == null)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "link_invalid");
         }
-        item(account, itemId);
+        var item = item(account, itemId);
         var payload = new LinkedHashMap<String, Object>();
         payload.put("decision", d.decision());
         payload.put("itemId", itemId);
+        // 무엇을 보고 답했는지: 응답 당시 항목의 입력 지문(연결 판단 기록 link_decision과 맞춰 본다)
+        payload.put("inputFingerprint", item.fingerprint());
         if (d.targetId() != null) payload.put("targetId", d.targetId());
         // 응답은 처리 결과와 따로, 처리가 되돌려져도 남도록 트랜잭션 밖에서 먼저 기록한다.
         record(account.id(), "link_response", itemId, payload);
@@ -195,16 +197,6 @@ class LinkDecisions {
     }
 
     private void record(UUID accountId, String type, UUID itemId, Map<String, Object> payload) {
-        try {
-            db.sql("""
-                            insert into activity_events (account_id, event_type, subject_id, payload, occurred_at)
-                            values (:account, :type, :subject, cast(:payload as jsonb), :now)
-                            """)
-                    .param("account", accountId).param("type", type).param("subject", itemId.toString())
-                    .param("payload", JSON.writeValueAsString(payload))
-                    .param("now", Timestamp.from(clock.instant())).update();
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
+        activity.record(accountId, type, itemId, payload);
     }
 }

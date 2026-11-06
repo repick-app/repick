@@ -3,6 +3,7 @@ package com.nebulaesthetic.repick.analysis;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nebulaesthetic.repick.evaluation.Evaluation;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -19,9 +20,11 @@ public class AnalysisReader {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final JdbcClient db;
+    private final Evaluation evaluation;
 
-    AnalysisReader(JdbcClient db) {
+    AnalysisReader(JdbcClient db, Evaluation evaluation) {
         this.db = db;
+        this.evaluation = evaluation;
     }
 
     /**
@@ -90,8 +93,11 @@ public class AnalysisReader {
                 .param("id", materialId).query(Processing.class).single();
     }
 
-    /** 적용된 정리 내용이 없으면 null이다. */
+    /**
+     * 적용된 정리 내용이 없으면 null이다. 평가 조건에 따라 원본 목록이면 정리 내용 전체(null), AI 정리면 항목의 연결을 뺀다.
+     */
     public Organization organization(UUID accountId, UUID materialId) {
+        if (!evaluation.showsOrganization()) return null;
         var rows = db.sql("""
                         select id, item_id, field, key, value_text, basis, state, evidence::text as evidence,
                                location_based
@@ -132,7 +138,7 @@ public class AnalysisReader {
                             one(values, "identity_unit"), text(one(values, "target_type")), item.identification(),
                             item.supplementNeeded(), item.searchOutcome(), item.reason(), all(values, "attribute"),
                             all(values, "classification"), clues(item.clues()), proposals(values),
-                            link(item, links.stream().filter(l -> l.itemId().equals(item.id())).toList()));
+                            !evaluation.showsLinks() ? null : link(item, links.stream().filter(l -> l.itemId().equals(item.id())).toList()));
                 }).toList();
         return new Organization(one(material, "descriptive_title"), one(material, "summary"),
                 text(one(material, "page_kind")), all(material, "keyword"), all(material, "classification"),

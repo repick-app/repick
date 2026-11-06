@@ -3,6 +3,7 @@ package com.nebulaesthetic.repick;
 import com.nebulaesthetic.repick.analysis.AnalysisWorker;
 import com.nebulaesthetic.repick.analysis.ClaudeGateway;
 import com.nebulaesthetic.repick.auth.AuthMailSender;
+import com.nebulaesthetic.repick.evaluation.Evaluation;
 import com.nebulaesthetic.repick.storage.MaterialDeletionHook;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,9 +94,13 @@ public abstract class S1Test {
 
     protected RestClient http;
 
+    @Autowired
+    protected MutableEvaluation evaluation;
+
     @BeforeEach
     void resetClaude() {
         claude.reset();
+        evaluation.condition = null; // 평가 조건은 그 시험만 바꾼다
     }
 
     @BeforeEach
@@ -283,6 +288,20 @@ public abstract class S1Test {
         }
     }
 
+    /** 평가 조건을 시험 안에서 바꾼다(운영은 시작할 때 설정 하나로 정한다). */
+    public static class MutableEvaluation extends Evaluation {
+        public volatile Condition condition;
+
+        MutableEvaluation() {
+            super("");
+        }
+
+        @Override
+        public Condition condition() {
+            return condition;
+        }
+    }
+
     public static class MutableClock extends Clock {
         private Instant now = Instant.parse("2026-11-03T00:00:00Z");
 
@@ -329,6 +348,12 @@ public abstract class S1Test {
         @Bean
         FailingDeletionHook failingDeletionHook() {
             return new FailingDeletionHook();
+        }
+
+        @Bean
+        @Primary
+        MutableEvaluation mutableEvaluation() {
+            return new MutableEvaluation();
         }
 
         @Bean

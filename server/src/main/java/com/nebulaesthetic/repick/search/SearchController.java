@@ -26,7 +26,7 @@ class SearchController {
 
     @GetMapping("/api/search")
     SearchResult search(CurrentAccount account, @RequestParam(defaultValue = "") String q) {
-        return new SearchResult(q.strip(), search.search(account, q), SearchService.SCOPE);
+        return new SearchResult(q.strip(), search.search(account, q), search.scope());
     }
 
     record QuickTerms(List<String> terms) {

@@ -1,6 +1,7 @@
 package com.nebulaesthetic.repick.organize;
 
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.evaluation.Evaluation;
 import com.nebulaesthetic.repick.storage.MaterialService;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -18,12 +19,29 @@ import java.util.UUID;
 @Service
 class Review {
 
+    /** 연결·지도(대상) 할 일 */
+    private static final List<String> LINK_KINDS = List.of("link_candidates", "link_held", "link_needs_confirmation",
+            "map_conflict");
+
+    /** 정리 결과에서 나온 할 일(값 제안 — 제안·충돌 값 모두 value_proposal —, 묶음 제안 실패) */
+    private static final List<String> ORGANIZATION_KINDS = List.of("value_proposal", "suggestion_apply_failed");
+
     private final JdbcClient db;
     private final MaterialService materials;
+    private final Evaluation evaluation;
 
-    Review(JdbcClient db, MaterialService materials) {
+    Review(JdbcClient db, MaterialService materials, Evaluation evaluation) {
         this.db = db;
         this.materials = materials;
+        this.evaluation = evaluation;
+    }
+
+    /** 평가 조건이 보이지 않게 하는 할 일. 처리 문제(processing_failed)는 늘 보인다. */
+    private List<String> hiddenKinds() {
+        var hidden = new ArrayList<String>(List.of("")); // 빈 목록은 SQL `in ()`이 되지 않게 자리만 둔다
+        if (!evaluation.showsLinks()) hidden.addAll(LINK_KINDS);
+        if (!evaluation.showsOrganization()) hidden.addAll(ORGANIZATION_KINDS);
+        return hidden;
     }
 
     /**
@@ -48,6 +66,7 @@ class Review {
     }
 
     Result list(CurrentAccount account) {
+        var hiddenKinds = hiddenKinds();
         var rows = db.sql("""
                         select r.material_id, r.category, r.kind, r.item_id, n.value_text as item_name,
                                count(*) as count, r.deferred, mi.target_id
@@ -56,22 +75,22 @@ class Review {
                         left join items i on i.id = r.item_id
                         left join info_values n on n.item_id = r.item_id and n.field = 'target_name'
                              and n.state = 'current'
-                        where r.account_id = :account and r.material_id is not null
+                        where r.account_id = :account and r.material_id is not null and r.kind not in (:hidden)
                         group by r.material_id, r.category, r.kind, r.item_id, n.value_text, i.mention_no, r.deferred,
                                  mi.target_id
                         order by r.category, i.mention_no nulls first
                         """)
-                .param("account", account.id()).query(Row.class).list();
+                .param("account", account.id()).param("hidden", hiddenKinds).query(Row.class).list();
         var badge = db.sql("""
                         select count(distinct material_id) from review_items
-                        where account_id = :account and category = 'confirm' and not deferred
+                        where account_id = :account and category = 'confirm' and not deferred and kind not in (:hidden)
                         """)
-                .param("account", account.id()).query(Long.class).single();
+                .param("account", account.id()).param("hidden", hiddenKinds).query(Long.class).single();
         var suggestionProblems = db.sql("""
                         select count(*) from review_items
-                        where account_id = :account and kind = 'suggestion_apply_failed'
+                        where account_id = :account and kind = 'suggestion_apply_failed' and kind not in (:hidden)
                         """)
-                .param("account", account.id()).query(Long.class).single();
+                .param("account", account.id()).param("hidden", hiddenKinds).query(Long.class).single();
         var tasks = new LinkedHashMap<UUID, List<Task>>();
         for (var r : rows) {
             tasks.computeIfAbsent(r.materialId(), k -> new ArrayList<>())

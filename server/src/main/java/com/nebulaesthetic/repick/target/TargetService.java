@@ -2,6 +2,7 @@ package com.nebulaesthetic.repick.target;
 
 import com.nebulaesthetic.repick.ApiException;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
+import com.nebulaesthetic.repick.evaluation.ActivityLog;
 import com.nebulaesthetic.repick.storage.MaterialService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -37,14 +38,16 @@ public class TargetService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final ApplicationEventPublisher events;
+    private final ActivityLog activity;
 
     TargetService(JdbcClient db, MaterialService materials, TransactionTemplate tx, Clock clock,
-                  ApplicationEventPublisher events) {
+                  ApplicationEventPublisher events, ActivityLog activity) {
         this.db = db;
         this.materials = materials;
         this.tx = tx;
         this.clock = clock;
         this.events = events;
+        this.activity = activity;
     }
 
     /** badge: 카드 배지 하나(확인 필요 > 연결 자료 없음). match: 검색했을 때 어디서 맞았는지 */
@@ -294,12 +297,7 @@ public class TargetService {
                                 """)
                         .param("ids", affected).update();
             }
-            db.sql("""
-                            insert into activity_events (account_id, event_type, subject_id, payload, occurred_at)
-                            values (:account, 'target_delete', :subject, jsonb_build_object('unlinked', :unlinked), :now)
-                            """)
-                    .param("account", account.id()).param("subject", id.toString()).param("unlinked", unlinked)
-                    .param("now", now).update();
+            activity.record(account.id(), "target_delete", id, Map.of("unlinked", unlinked));
         });
     }
 

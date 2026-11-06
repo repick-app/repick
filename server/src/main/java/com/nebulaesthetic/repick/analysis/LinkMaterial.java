@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
+import com.nebulaesthetic.repick.evaluation.ActivityLog;
 import com.nebulaesthetic.repick.linking.LinkCandidates;
 import com.nebulaesthetic.repick.linking.LinkEvents;
 import org.springframework.context.ApplicationEventPublisher;
@@ -20,6 +21,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -32,6 +34,10 @@ import java.util.UUID;
  * 같음인데 구분 단서 없음 → 보류 / 모두 다름·후보 없음 → identified면 새 대상, 아니면 미확인 / not_needed → 판단 안 함.
  * 대상에 구분 단위가 있으면 새 항목의 구분 단위가 그중 하나와 같아야 같음으로 본다. 새 항목에 없으면 구분 단서 누락(보류),
  * 다르면 충돌(후보 확인)이다(이름만 같은 다른 지점·모델을 자동으로 잇지 않는다 — 판단 결과와 구분 단서 일치가 모두 필요하다).
+ *
+ * <p>항목마다 적용한 판단은 activity_events(link_decision)에, 연결된 항목을 새 근거로 다시 본 결과는 link_recheck에
+ * 근거(후보별 판단·구분 단서·이유, 항목의 구분 단위·입력 지문)와 함께 남는다. item_links는 사용자 결정으로 바뀌므로
+ * 자동 판단 당시의 모습은 이 기록으로 본다.
  *
  * <p>이미 연결된 항목은 입력 지문이 바뀌었을 때(새 근거)만 지금 대상과 다시 견준다. 다름이나 구분 단위 충돌이 나오면
  * 연결을 유지한 채 확인 필요(needs_confirmation)로 둔다.
@@ -74,12 +80,13 @@ class LinkMaterial {
     private final LinkCandidates candidates;
     private final JobQueue queue;
     private final ApplicationEventPublisher events;
+    private final ActivityLog activity;
     private final String system = resource("analysis/prompt-link-v1.txt");
     private final String schema = resource("analysis/schema-link-v1.json");
 
     LinkMaterial(JdbcClient db, TransactionTemplate tx, Clock clock, ClaudeGateway gateway, AnalysisRuns runs,
                  AnalysisProperties props, LinkCandidates candidates, JobQueue queue,
-                 ApplicationEventPublisher events) {
+                 ApplicationEventPublisher events, ActivityLog activity) {
         this.db = db;
         this.tx = tx;
         this.clock = clock;
@@ -89,6 +96,7 @@ class LinkMaterial {
         this.candidates = candidates;
         this.queue = queue;
         this.events = events;
+        this.activity = activity;
     }
 
     static class Invalid extends Exception {
@@ -103,11 +111,13 @@ class LinkMaterial {
     record Judged(UUID targetId, Judgment judgment, List<String> clues, String reason) {
     }
 
-    record Decision(UUID itemId, String fingerprint, String targetType, Kind kind, List<Judged> judged) {
+    record Decision(UUID itemId, String fingerprint, String targetType, String identityUnit, Kind kind,
+                    List<Judged> judged) {
     }
 
     /** 새 근거로 다시 본 기존 연결. contrary면 연결을 유지한 채 확인 필요가 된다. */
-    record Recheck(UUID linkId, UUID itemId, String fingerprint, boolean contrary) {
+    record Recheck(UUID linkId, UUID itemId, String fingerprint, String identityUnit, boolean contrary,
+                   List<Judged> judged) {
     }
 
     private record LinkedRow(UUID id, String identification, String fingerprint, String name, String unit,
@@ -156,7 +166,7 @@ class LinkMaterial {
                     item.name(), item.unit(), item.fingerprint()));
             var judged = found.isEmpty() ? List.<Judged>of()
                     : judge(job, item, found.stream().map(LinkCandidates.Candidate::targetId).toList());
-            decisions.add(new Decision(item.id(), item.fingerprint(), item.targetType(),
+            decisions.add(new Decision(item.id(), item.fingerprint(), item.targetType(), item.unit(),
                     decide(item, judged), judged));
         }
         var rechecks = new ArrayList<Recheck>();
@@ -169,7 +179,7 @@ class LinkMaterial {
             var contrary = judged.stream().anyMatch(j -> j.judgment() == Judgment.DIFFERENT)
                     || (!judged.isEmpty() && unitCheck(InfoValues.norm(item.unit()), linked.targetId(), item.id())
                     == UnitCheck.DIFFERENT);
-            rechecks.add(new Recheck(linked.linkId(), item.id(), item.fingerprint(), contrary));
+            rechecks.add(new Recheck(linked.linkId(), item.id(), item.fingerprint(), item.unit(), contrary, judged));
         }
         return apply(job, owner, decisions, rechecks);
     }
@@ -409,6 +419,7 @@ class LinkMaterial {
         };
         db.sql("update items set link_outcome = :outcome where id = :id")
                 .param("outcome", outcome).param("id", d.itemId()).update();
+        recordDecision(job, d, kind);
         switch (kind) {
             case NEW_TARGET -> {
                 var targetId = UUID.randomUUID();
@@ -438,6 +449,28 @@ class LinkMaterial {
     }
 
     /**
+     * 평가 기록: 적용한 판단과 근거. outcome은 new_target(새 대상 — judgments가 비었으면 후보 없음, 모두 different면 별개) /
+     * auto_linked / candidates / held / no_match(미확인 항목의 후보 없음·모두 다름).
+     */
+    private void recordDecision(JobQueue.Job job, Decision d, Kind kind) {
+        recordJudgment(job.accountId(), "link_decision", d.itemId(), job.materialId(),
+                kind == Kind.AUTO ? "auto_linked" : kind.name().toLowerCase(Locale.ROOT), d.identityUnit(),
+                d.fingerprint(), d.judged());
+    }
+
+    private void recordJudgment(UUID accountId, String type, UUID itemId, UUID materialId, String outcome,
+                                String identityUnit, String fingerprint, List<Judged> judged) {
+        var payload = new LinkedHashMap<String, Object>();
+        payload.put("outcome", outcome);
+        payload.put("materialId", materialId);
+        payload.put("identityUnit", identityUnit);
+        payload.put("inputFingerprint", fingerprint);
+        payload.put("judgments", judged.stream().map(j -> Map.of("targetId", j.targetId(),
+                "judgment", j.judgment().db, "decidingClues", j.clues(), "reason", j.reason())).toList());
+        activity.record(accountId, type, itemId, payload);
+    }
+
+    /**
      * 다시 본 연결을 지금 근거로 확인한 것으로 남긴다(같은 근거로 다시 보지 않음). 반대 근거면 연결은 그대로 두고 확인 필요로 한다.
      * 판단하는 사이 사용자가 연결을 바꿨으면(같은 대상에 다시 연결해 행이 바뀐 경우도) 버린다.
      */
@@ -454,6 +487,8 @@ class LinkMaterial {
                 .query(LinkEvents.NeedsConfirmation.class).optional();
         // 확인 필요를 켜는 곳은 여기 하나다. 공유는 같은 트랜잭션에서 그 자료를 공개 보류한다.
         if (r.contrary()) held.ifPresent(events::publishEvent);
+        held.ifPresent(h -> recordJudgment(h.accountId(), "link_recheck", r.itemId(), h.materialId(),
+                r.contrary() ? "needs_confirmation" : "confirmed", r.identityUnit(), r.fingerprint(), r.judged()));
     }
 
     private void link(JobQueue.Job job, Decision d, UUID targetId, String status, String judgment,

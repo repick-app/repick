@@ -375,8 +375,9 @@ export default function MaterialDetail() {
                 linkWork={editable ? store.linkState : undefined}
               />
             )}
-            {editable && !detail.snapshot.organization && (
+            {editable && !detail.snapshot.organization && detail.processing !== 'done' && (
               // 정리 전(정리 중·정리 대기)에도 메모(아래)와 분류를 직접 더할 수 있다.
+              // 정리를 마쳤는데 정리 내용이 없으면(평가의 원본 목록 조건) 이 자리 없이 메모만 보인다.
               <View style={styles.pending}>
                 <View style={styles.cardHead}>
                   <Text style={styles.cardLabel}>알아낸 내용</Text>
@@ -396,7 +397,7 @@ export default function MaterialDetail() {
               </View>
             )}
             {editable && <SupplementCards detail={detail} />}
-            {(detail.snapshot.organization || !editable) && (editable || detail.snapshot.memo) && (
+            {(detail.snapshot.organization || !editable || detail.processing === 'done') && (editable || detail.snapshot.memo) && (
               <MemoSection memo={detail.snapshot.memo} onSave={editable ? saveMemo : undefined} />
             )}
             {detail.snapshot.kind !== 'image' && <Text style={styles.title}>{detail.snapshot.title}</Text>}
