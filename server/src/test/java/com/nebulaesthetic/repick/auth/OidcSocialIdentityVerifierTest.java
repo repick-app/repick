@@ -29,8 +29,8 @@ class OidcSocialIdentityVerifierTest {
 
     // 공급자 JWKS 주소마다 시험 키를 준다. 주소가 다르면 다른 키로 서명한 토큰은 통과하지 않는다.
     static final Map<String, RSAKey> KEYS_BY_URL = Map.of(
-            "https://www.googleapis.com/oauth2/v3/certs", GOOGLE_KEY,
-            "https://kauth.kakao.com/.well-known/jwks.json", KAKAO_KEY);
+            OidcSocialIdentityVerifier.GOOGLE_JWKS, GOOGLE_KEY,
+            OidcSocialIdentityVerifier.KAKAO_JWKS, KAKAO_KEY);
 
     static OidcSocialIdentityVerifier verifier(List<String> kakaoAppKeys) {
         var props = new AuthProperties(null, 0, null, null, null, Duration.ofMinutes(10),

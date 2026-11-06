@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.time.Clock;
-import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -19,11 +18,11 @@ class OidcSocialIdentityVerifier implements SocialIdentityVerifier {
 
     // https://developers.google.com/identity/sign-in/android/backend-auth (iss 두 형태, JWKS 주소)
     private static final Set<String> GOOGLE_ISSUERS = Set.of("https://accounts.google.com", "accounts.google.com");
-    private static final String GOOGLE_JWKS = "https://www.googleapis.com/oauth2/v3/certs";
+    static final String GOOGLE_JWKS = "https://www.googleapis.com/oauth2/v3/certs";
     // https://developers.kakao.com/docs/ko/kakaologin/utilize#oidc (iss, RS256),
     // jwks_uri는 https://kauth.kakao.com/.well-known/openid-configuration 값
     private static final Set<String> KAKAO_ISSUERS = Set.of("https://kauth.kakao.com");
-    private static final String KAKAO_JWKS = "https://kauth.kakao.com/.well-known/jwks.json";
+    static final String KAKAO_JWKS = "https://kauth.kakao.com/.well-known/jwks.json";
 
     private final OidcIdTokens google;
     private final OidcIdTokens kakao;
@@ -35,10 +34,8 @@ class OidcSocialIdentityVerifier implements SocialIdentityVerifier {
 
     /** @param keys JWKS 주소로 공급자 키 집합을 준다(시험에서는 만든 키). */
     OidcSocialIdentityVerifier(AuthProperties props, Clock clock, Function<String, JWKSource<SecurityContext>> keys) {
-        var clientIds = props.google() == null ? List.<String>of() : props.google().clientIds();
-        var appKeys = props.kakao() == null ? List.<String>of() : props.kakao().appKeys();
-        this.google = new OidcIdTokens(GOOGLE_ISSUERS, clientIds, keys.apply(GOOGLE_JWKS), clock);
-        this.kakao = new OidcIdTokens(KAKAO_ISSUERS, appKeys, keys.apply(KAKAO_JWKS), clock);
+        this.google = new OidcIdTokens(GOOGLE_ISSUERS, props.google().clientIds(), keys.apply(GOOGLE_JWKS), clock);
+        this.kakao = new OidcIdTokens(KAKAO_ISSUERS, props.kakao().appKeys(), keys.apply(KAKAO_JWKS), clock);
     }
 
     // 키는 처음 검증할 때 받아 캐시한다(공급자 키 회전 때 모르는 kid가 오면 다시 받는다).

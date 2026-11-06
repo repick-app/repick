@@ -112,6 +112,7 @@ repick은 분야와 관계없이 여러 곳에서 발견한 취향과 관심 정
       EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY=<네이티브 앱 키>
 
 - [ ] 서버에 받아들일 앱 키(ID 토큰의 aud, 쉼표로 여러 개)를 준다. 비어 있으면 카카오 로그인은 모두 `identity_invalid`로 거절된다.
+      카카오 회원번호는 앱마다 달라, 다른 카카오 앱의 키를 섞으면 같은 사람이 다른 계정이 된다. 한 앱의 키만 넣는다.
 
       REPICK_AUTH_KAKAO_APP_KEYS=<네이티브 앱 키> ./gradlew bootRun
 
