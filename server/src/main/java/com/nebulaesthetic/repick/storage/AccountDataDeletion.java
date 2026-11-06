@@ -23,6 +23,12 @@ import java.util.stream.Stream;
 public class AccountDataDeletion {
 
     private static final Logger log = LoggerFactory.getLogger(AccountDataDeletion.class);
+    /**
+     * 계정 행이 있는 표. 참조하는 쪽부터 지운다: 자료 → 대상 순서여야 연결 행(item_links)이 대상 삭제 검사에 걸리지 않고,
+     * 정보값이 먼저 지워져야 분류 값을 지울 수 있다.
+     */
+    private static final List<String> TABLES_IN_DELETE_ORDER =
+            List.of("share_pages", "suggestions", "bundles", "materials", "targets", "class_values");
 
     private final JdbcClient db;
     private final OriginalStore originals;
@@ -42,8 +48,7 @@ public class AccountDataDeletion {
                 .param("a", accountId).query(Keys.class).list().stream()
                 .flatMap(k -> Stream.of(k.originalKey(), k.thumbnailKey(), k.linkImageKey()))
                 .filter(Objects::nonNull).toList();
-        // 참조하는 쪽부터 지운다. 자료 → 대상 순서여야 연결 행(item_links)이 대상 삭제 검사에 걸리지 않는다.
-        for (var table : List.of("share_pages", "suggestions", "bundles", "materials", "targets", "class_values")) {
+        for (var table : TABLES_IN_DELETE_ORDER) {
             db.sql("delete from " + table + " where account_id = :a").param("a", accountId).update();
         }
         db.sql("update analysis_runs set output = null where job_id in (select id from jobs where account_id = :a)")

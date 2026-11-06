@@ -2,9 +2,7 @@ package com.nebulaesthetic.repick.auth;
 
 import com.nebulaesthetic.repick.S1Test;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
-import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.time.Duration;
 import java.util.Map;
@@ -14,8 +12,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionTest extends S1Test {
 
-    @Autowired
-    JdbcClient db;
 
     String login() {
         return login("user-" + UUID.randomUUID() + "@example.com", "device-1");
@@ -114,9 +110,7 @@ class SessionTest extends S1Test {
     @Test
     void aDeletedAccountIsToldApartFromAnInvalidSession() {
         var token = login();
-        var me = get("/api/me", token).getBody();
-        db.sql("update accounts set status = 'deleting', blocked_at = now() where id = :id")
-                .param("id", UUID.fromString((String) me.get("accountId"))).update();
+        http.delete().uri("/api/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token).retrieve().toBodilessEntity();
 
         var res = get("/api/me", token);
 

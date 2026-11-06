@@ -367,7 +367,7 @@ class AnalysisTest extends S1Test {
         runAllPendingJobs();
         var account = db.sql("select account_id from materials where id = :id").param("id", waiting)
                 .query(UUID.class).single();
-        // 계정 삭제 기능 전이라 상태를 직접 바꾼다.
+        // 계정 삭제 시작은 대기 작업을 함께 취소한다(AccountDeletionTest). 재개 쪽 안전장치만 보려고 상태를 직접 바꾼다.
         db.sql("update accounts set status = 'deleting', blocked_at = now() where id = :id").param("id", account).update();
         var before = claude.requests.size();
 
