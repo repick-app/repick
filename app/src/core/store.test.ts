@@ -1896,7 +1896,7 @@ test('logging out revokes the session, deletes recent copies and keeps unsent ma
   expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
   expect(files.data.get(`originals/${unsent.id}`)).toBe('보내지 못한 메모');
   expect(await store.pendingCounts()).toEqual({ a1: 1 });
-  expect(await session.accounts()).toEqual({ a1: { label: 'a1@example.com', loginMethod: 'email' } });
+  expect(await session.accounts()).toEqual({ a1: { label: 'a1@example.com', provider: 'email' } });
   await expect(store.save(text('로그아웃 뒤 저장'))).rejects.toThrow();
 });
 

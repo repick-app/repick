@@ -4,7 +4,7 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInpu
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PendingForAccounts, SignedOutShareSheet, useAccount } from '../account';
 import { session } from '../core/expo';
-import type { Result } from '../core/session';
+import type { Provider, Result } from '../core/session';
 import { continueWith } from '../core/socialSignIn';
 import { obtainGoogleIdToken } from '../googleSignIn';
 import { colors } from '../ui';
@@ -38,7 +38,7 @@ export default function SignIn() {
   const original = reauth && account?.accountId ? account.accounts[account.accountId] : undefined;
   const expected = original?.label ?? undefined;
   // 재인증: 원래 로그인 수단만 보인다(모르면 모두).
-  const offers = (method: string) => !original || original.loginMethod === method;
+  const offers = (provider: Provider) => !original || original.provider === provider;
   const returning = account ? Object.keys(account.accounts).length > 0 : false;
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');

@@ -27,7 +27,9 @@ export type Result = { ok: true } | { ok: false; error: ErrorCode; retryAfterSec
 export type SessionState = 'signed_in' | 'reauth_required' | 'signed_out';
 export type SocialProvider = components['schemas']['SocialProvider'];
 /** 이 기기에서 로그인했던 계정의 표시 정보. 로그아웃 뒤에도 남겨 ‘그 계정으로 로그인하면 이어서 보내요’에 쓴다. */
-export type AccountInfo = { label: string | null; loginMethod: string };
+export type AccountInfo = { label: string | null; provider: Provider };
+/** 계정의 로그인 수단(서버 `Me.provider`) */
+export type Provider = components['schemas']['Me']['provider'];
 
 const TOKEN = 'session_token';
 const DEVICE_INSTALL_ID = 'device_install_id';
@@ -174,7 +176,7 @@ export function createSessionCore({
     if (!data) return;
     await kv.set(ACCOUNT_ID, data.accountId);
     const known = (await accounts())[data.accountId];
-    await remember(data.accountId, { label: data.email ?? known?.label ?? null, loginMethod: data.provider });
+    await remember(data.accountId, { label: data.email ?? known?.label ?? null, provider: data.provider });
   }
 
   return {
@@ -205,7 +207,7 @@ export function createSessionCore({
         body: { email, code, deviceInstallId: await deviceInstallId() },
       });
       if (error) return { ok: false, ...error };
-      await signedIn(data.accountId, data.token, { label: email.trim().toLowerCase(), loginMethod: 'email' });
+      await signedIn(data.accountId, data.token, { label: email.trim().toLowerCase(), provider: 'email' });
       return { ok: true };
     },
 
@@ -224,7 +226,7 @@ export function createSessionCore({
       });
       if (error) return { ok: false, ...error };
       // 표시 이메일은 공급자가 알려 준 값을 서버에서 받는다(못 받으면 다음 시작 때).
-      await signedIn(data.accountId, data.token, { label: null, loginMethod: provider });
+      await signedIn(data.accountId, data.token, { label: null, provider });
       await refreshProfile(data.token);
       return { ok: true };
     },

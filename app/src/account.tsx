@@ -3,16 +3,16 @@ import { useShareIntentContext } from 'expo-share-intent';
 import { useCallback, useMemo, useState } from 'react';
 import { BackHandler, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { session, store } from './core/expo';
-import type { AccountInfo } from './core/session';
+import type { AccountInfo, Provider } from './core/session';
 import { planShare } from './core/share';
 import { colors } from './ui';
 
 /**
- * 로그인 수단 표시 이름. 서버의 `loginMethod`는 열린 문자열이라 공급자가 늘면 여기에만 더한다
- * (모르는 값은 그대로 보인다).
+ * 로그인 수단 표시 이름. 서버 `Me.provider`에 공급자가 늘면 타입 검사가 여기 이름을 요구하고, 화면은 바꾸지 않는다
+ * (기기에 남은 모르는 값은 그대로 보인다).
  */
-const LOGIN_METHODS: Record<string, string> = { email: '이메일', google: 'Google', kakao: '카카오' };
-export const loginMethodLabel = (method: string) => LOGIN_METHODS[method] ?? method;
+const PROVIDER_NAMES: Record<Provider, string> = { email: '이메일', google: 'Google' };
+export const providerLabel = (provider: Provider) => PROVIDER_NAMES[provider] ?? provider;
 
 export type AccountView = {
   /** 새 저장이 귀속되는 계정(로그인·재인증 필요). 로그아웃이면 null */
@@ -64,7 +64,7 @@ export function ReauthNotice() {
       </View>
       <Pressable style={styles.primary} onPress={() => router.push('/sign-in')} accessibilityRole="button">
         <Text style={styles.primaryText}>
-          {info ? `${loginMethodLabel(info.loginMethod)}로 다시 로그인` : '다시 로그인'}
+          {info ? `${providerLabel(info.provider)}로 다시 로그인` : '다시 로그인'}
         </Text>
       </Pressable>
       <Text style={styles.section}>최근 본 자료</Text>

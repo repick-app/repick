@@ -1,10 +1,10 @@
 import createClient from 'openapi-fetch';
 import type { paths } from '../api/schema';
-import { type KeyValue, createSessionCore as create, memoryKeyValue } from './session';
+import { createSessionCore as create, memoryKeyValue } from './session';
 
 // 기기 정리는 보관 코어와 함께 store.test.ts의 인증 상태 전이 시험에서 본다.
 const device = { clearRecent: async () => {}, forgetAccount: async () => {} };
-const createSessionCore = (deps: { kv: KeyValue; api: Parameters<typeof create>[0]['api'] }) => create({ ...deps, device });
+const createSessionCore = (deps: Omit<Parameters<typeof create>[0], 'device'>) => create({ ...deps, device });
 
 // S2 경계: 보안 저장소는 메모리 구현, API는 생성된 클라이언트에 가짜 서버를 꽂는다.
 function fakeServer() {

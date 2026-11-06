@@ -3,7 +3,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { type ComponentProps, useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LogoutSheet, OtherAccountBand, loginMethodLabel, otherPending, useAccount } from '../account';
+import { LogoutSheet, OtherAccountBand, otherPending, providerLabel, useAccount } from '../account';
 import { store } from '../core/expo';
 import { colors } from '../ui';
 
@@ -36,7 +36,7 @@ export default function Settings() {
             icon="person-outline"
             tone="info"
             title={info?.label ?? '내 계정'}
-            hint={info ? `${loginMethodLabel(info.loginMethod)}로 로그인됨` : undefined}
+            hint={info ? `${providerLabel(info.provider)}로 로그인됨` : undefined}
           />
         </View>
 
