@@ -99,7 +99,7 @@ export function createSessionCore({
     return accountId ? 'reauth_required' : 'signed_out';
   }
 
-  /** 서버가 지금 토큰을 거절했다. 네트워크 오류·5xx·시간초과는 여기에 오지 않는다. */
+  /** 서버가 지금 토큰을 거절했거나(네트워크 오류·5xx·시간초과는 여기에 오지 않는다) 계정 삭제를 받아들였다. */
   async function rejected(token: string, error: unknown) {
     // 이전 토큰으로 보낸 늦은 요청이 지금 세션을 바꾸지 않게 한다.
     if ((await kv.get(TOKEN)) !== token) return;
@@ -245,6 +245,23 @@ export function createSessionCore({
 
     /** 이 기기에서 로그인했던 계정들의 표시 정보 */
     accounts,
+
+    /**
+     * 계정 삭제. 서버가 접근을 막았다고 답한 뒤에만 `account_deleted`와 같은 정리(이 계정의 기기 자료·토큰 삭제)를 한다.
+     * 응답을 못 받은 삭제를 다시 보내면 서버가 `account_deleted`로 답하고, 응답 감시가 같은 정리를 한다.
+     * 오프라인·서버 오류면 아무것도 바꾸지 않는다.
+     */
+    async deleteAccount(): Promise<'deleted' | 'offline' | 'failed'> {
+      const { token } = await stored();
+      if (!token) return 'failed';
+      const response = await api
+        .DELETE('/api/me', { headers: bearer(token) })
+        .then((r) => r.response)
+        .catch(() => null);
+      if (!response) return 'offline';
+      if (response.ok) await rejected(token, 'account_deleted');
+      return (await state()) === 'signed_out' ? 'deleted' : 'failed';
+    },
 
     /**
      * 로그아웃: 서버 세션 폐기 시도(오프라인이면 다음 연결 때) → 최근 본 사본 삭제 → 토큰 삭제.

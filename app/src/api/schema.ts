@@ -100,7 +100,8 @@ export interface paths {
         get: operations["getMe"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** 계정 삭제를 시작한다. 한 트랜잭션에서 접근을 막고(모든 세션 폐기·활성 공유 종료·대기 작업 취소) 응답하며, 원본·자료·정리 결과는 그 뒤 작업이 지운다. 응답을 받은 뒤에만 앱이 이 계정의 기기 자료를 지운다. 응답을 못 받고 다시 보내면 `account_deleted`(401)이며, 앱은 이것도 삭제 완료로 처리한다. */
+        delete: operations["deleteAccount"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1916,6 +1917,25 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Me"];
                 };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    deleteAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 접근을 막았다. 같은 신원으로 다시 로그인하면 새 빈 계정이 된다. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
         };
