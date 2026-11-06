@@ -19,6 +19,13 @@ import java.util.UUID;
 @Service
 class Review {
 
+    /** 연결·지도(대상) 할 일 */
+    private static final List<String> LINK_KINDS = List.of("link_candidates", "link_held", "link_needs_confirmation",
+            "map_conflict");
+
+    /** 정리 결과에서 나온 할 일(값 제안 — 제안·충돌 값 모두 value_proposal —, 묶음 제안 실패) */
+    private static final List<String> ORGANIZATION_KINDS = List.of("value_proposal", "suggestion_apply_failed");
+
     private final JdbcClient db;
     private final MaterialService materials;
     private final Evaluation evaluation;
@@ -28,13 +35,6 @@ class Review {
         this.materials = materials;
         this.evaluation = evaluation;
     }
-
-    /** 연결·지도(대상) 할 일 */
-    private static final List<String> LINK_KINDS = List.of("link_candidates", "link_held", "link_needs_confirmation",
-            "map_conflict");
-
-    /** 정리 결과에서 나온 할 일(값 제안·충돌·묶음 제안 실패) */
-    private static final List<String> ORGANIZATION_KINDS = List.of("value_proposal", "suggestion_apply_failed");
 
     /** 평가 조건이 보이지 않게 하는 할 일. 처리 문제(processing_failed)는 늘 보인다. */
     private List<String> hiddenKinds() {

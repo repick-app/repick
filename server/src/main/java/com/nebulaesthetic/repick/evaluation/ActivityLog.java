@@ -27,7 +27,7 @@ public class ActivityLog {
     }
 
     /** subject: 행동 대상의 ID(없으면 null). payload는 JSON으로 남는다. */
-    public void record(UUID accountId, String type, Object subject, Map<String, ?> payload) {
+    public void record(UUID accountId, String type, UUID subject, Map<String, ?> payload) {
         var condition = evaluation.condition();
         db.sql("""
                         insert into activity_events (account_id, event_type, subject_id, payload, eval_condition,
