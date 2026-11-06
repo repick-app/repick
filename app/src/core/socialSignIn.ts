@@ -1,6 +1,6 @@
 import type { SessionCore, SocialProvider } from './session';
 
-/** 공급자 SDK에서 받은 결과. 네이티브 SDK 어댑터(googleSignIn.ts)가 이 모양으로 바꿔 준다. */
+/** 공급자 SDK에서 받은 결과. 네이티브 SDK 어댑터(googleSignIn.ts·kakaoSignIn.ts)가 이 모양으로 바꿔 준다. */
 export type ProviderOutcome =
   | { type: 'token'; idToken: string }
   | { type: 'cancelled' }
@@ -9,7 +9,7 @@ export type ProviderOutcome =
 
 export type SignInOutcome = { ok: true } | { ok: false; message: string };
 
-const NAMES: Record<SocialProvider, string> = { google: 'Google' };
+const NAMES: Record<SocialProvider, string> = { google: 'Google', kakao: '카카오' };
 
 const UNREACHABLE = { ok: false as const, message: '연결할 수 없어요. 잠시 후 다시 시도해 주세요.' };
 

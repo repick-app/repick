@@ -4,9 +4,10 @@ import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInpu
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PendingForAccounts, SignedOutShareSheet, useAccount } from '../account';
 import { session } from '../core/expo';
-import type { Provider, Result } from '../core/session';
-import { continueWith } from '../core/socialSignIn';
+import type { Provider, Result, SocialProvider } from '../core/session';
+import { continueWith, type ProviderOutcome } from '../core/socialSignIn';
 import { obtainGoogleIdToken } from '../googleSignIn';
+import { obtainKakaoIdToken } from '../kakaoSignIn';
 import { colors } from '../ui';
 import { useAuthState } from './_layout';
 
@@ -78,10 +79,10 @@ export default function SignIn() {
   const verify = () => run(() => session.verifyCode(email, code), () => {});
 
   // 취소·실패면 이 화면에 남아 이유를 보인다.
-  async function continueWithGoogle() {
+  async function continueWithProvider(provider: SocialProvider, obtain: (nonce: string) => Promise<ProviderOutcome>) {
     setBusy(true);
     setMessage(null);
-    const outcome = await continueWith('google', obtainGoogleIdToken, session);
+    const outcome = await continueWith(provider, obtain, session);
     setBusy(false);
     if (!outcome.ok) setMessage(outcome.message);
   }
@@ -113,17 +114,29 @@ export default function SignIn() {
         </ScrollView>
 
         <View style={styles.form}>
-          {step === 'email' && offers('google') && (
+          {step === 'email' && (
             <>
-              <Pressable
-                style={[styles.secondary, busy && styles.disabled]}
-                disabled={busy}
-                onPress={continueWithGoogle}
-                accessibilityRole="button"
-              >
-                <Text style={styles.secondaryText}>Google로 계속하기</Text>
-              </Pressable>
-              {offers('email') && <Text style={styles.caption}>또는 이메일 인증 코드로 시작해요.</Text>}
+              {offers('google') && (
+                <Pressable
+                  style={[styles.secondary, busy && styles.disabled]}
+                  disabled={busy}
+                  onPress={() => continueWithProvider('google', obtainGoogleIdToken)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.secondaryText}>Google로 계속하기</Text>
+                </Pressable>
+              )}
+              {offers('kakao') && (
+                <Pressable
+                  style={[styles.secondary, busy && styles.disabled]}
+                  disabled={busy}
+                  onPress={() => continueWithProvider('kakao', obtainKakaoIdToken)}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.secondaryText}>카카오로 계속하기</Text>
+                </Pressable>
+              )}
+              {!original && <Text style={styles.caption}>또는 이메일 인증 코드로 시작해요.</Text>}
             </>
           )}
           {!offers('email') ? null : step === 'email' ? (
@@ -210,7 +223,7 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 15, alignItems: 'center' },
   disabled: { opacity: 0.5 },
   primaryText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  // Figma A1 ‘Google로 계속하기’(Secondary 버튼)
+  // Figma A1 ‘Google로 계속하기’·‘카카오로 계속하기’(Secondary 버튼)
   secondary: {
     backgroundColor: colors.surface,
     borderColor: colors.border,

@@ -34,6 +34,10 @@ repick:
       # ID 토큰 aud로 받아들일 Google OAuth 클라이언트 ID(웹 클라이언트 ID와 iOS 클라이언트 ID, 쉼표로 구분).
       # 저장소에 넣지 않는다. 비어 있으면 Google 로그인은 identity_invalid로 거절된다(README ‘Google 로그인 설정’).
       client-ids: ${REPICK_AUTH_GOOGLE_CLIENT_IDS:}
+    kakao:
+      # ID 토큰 aud로 받아들일 카카오 앱 키. 앱 SDK 로그인의 aud는 SDK를 초기화한 네이티브 앱 키다(쉼표로 여러 개).
+      # 저장소에 넣지 않는다. 비어 있으면 카카오 로그인은 identity_invalid로 거절된다(README ‘카카오 로그인 설정’).
+      app-keys: ${REPICK_AUTH_KAKAO_APP_KEYS:}
   storage:
     # 원본 저장소(로컬 디스크) 위치
     originals-dir: ${REPICK_ORIGINALS_DIR:./data/originals}
