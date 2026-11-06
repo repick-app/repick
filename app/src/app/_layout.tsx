@@ -115,6 +115,7 @@ function App() {
           <Stack.Screen name="search" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="pending" />
+          <Stack.Screen name="account-delete" />
         </Stack.Protected>
         {/* 재인증 필요 상태에서는 홈의 ‘다시 로그인’이 연다. */}
         <Stack.Protected guard={state !== 'signed_in'}>

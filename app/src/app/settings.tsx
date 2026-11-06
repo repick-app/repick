@@ -6,12 +6,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LogoutSheet, OtherAccountBand, otherPending, providerLabel, useAccount } from '../account';
 import { store } from '../core/expo';
 import { colors } from '../ui';
+import { useAuthState } from './_layout';
 
-// 계정 삭제는 #72에서 이 화면의 계정 카드에 붙인다.
 export default function Settings() {
   const [cellular, setCellular] = useState(true);
   const [logoutOpen, setLogoutOpen] = useState(false);
   const account = useAccount();
+  // 계정 삭제는 서버에 요청해야 해서 로그인 상태에서만 보인다(재인증 필요면 다시 로그인한 뒤).
+  const signedIn = useAuthState() === 'signed_in';
 
   useFocusEffect(
     useCallback(() => {
@@ -81,6 +83,15 @@ export default function Settings() {
             hint="이 기기에서만 로그아웃해요"
             onPress={() => setLogoutOpen(true)}
           />
+          {signedIn && (
+            <Row
+              icon="trash-outline"
+              tone="danger"
+              title="계정 삭제"
+              hint="보관함과 서버 원본을 모두 지워요"
+              onPress={() => router.push('/account-delete')}
+            />
+          )}
         </View>
       </ScrollView>
       <LogoutSheet visible={logoutOpen} pending={pendingCount} onClose={() => setLogoutOpen(false)} />
@@ -92,6 +103,7 @@ const TONES = {
   info: { backgroundColor: colors.primarySoft, color: colors.primary },
   warn: { backgroundColor: colors.notice, color: colors.warnText },
   neutral: { backgroundColor: colors.neutral, color: colors.neutralText },
+  danger: { backgroundColor: colors.dangerSoft, color: colors.danger },
 };
 
 function Row({
