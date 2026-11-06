@@ -123,18 +123,18 @@ public abstract class S1Test {
                 .retrieve().toEntity(Map.class);
     }
 
-    /** 가짜 Google 신원으로 로그인하고 세션 토큰을 돌려준다. 같은 주체 ID면 같은 계정이다. */
-    protected String signInAs(String subject, String email, String deviceInstallId) {
+    /** 공급자의 가짜 신원으로 로그인하고 세션 토큰을 돌려준다. 같은 (공급자, 주체 ID)면 같은 계정이다. */
+    protected String signInAs(String provider, String subject, String email, String deviceInstallId) {
         var nonce = (String) post("/api/auth/nonce", Map.of()).getBody().get("nonce");
-        var idToken = social.idToken("google", subject, email, nonce);
-        return (String) post("/api/auth/google/session",
+        var idToken = social.idToken(provider, subject, email, nonce);
+        return (String) post("/api/auth/" + provider + "/session",
                 Map.of("idToken", idToken, "nonce", nonce, "deviceInstallId", deviceInstallId))
                 .getBody().get("token");
     }
 
-    /** 새 계정으로 로그인한다. */
+    /** 처음 보는 Google 신원으로 로그인해 새 계정을 만든다. */
     protected String signUp() {
-        return signInAs("user-" + UUID.randomUUID(), null, "device-1");
+        return signInAs("google", "user-" + UUID.randomUUID(), null, "device-1");
     }
 
     /** 지금 실행할 수 있는 작업이 없을 때까지 실행한다(백오프 대기 중인 작업은 시계를 움직여야 한다). */

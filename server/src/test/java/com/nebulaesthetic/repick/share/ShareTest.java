@@ -41,7 +41,7 @@ class ShareTest extends S1Test {
     void signIn() {
         runAllPendingJobs();
         email = "share-" + UUID.randomUUID() + "@example.com";
-        token = signInAs("share-" + UUID.randomUUID(), email, "device-1");
+        token = signInAs("google", "share-" + UUID.randomUUID(), email, "device-1");
     }
 
     /** 대상 항목 이름들로 정리 결과를 만든다. 첫 항목에 속성(검색 근거)과 요약이 있다. */

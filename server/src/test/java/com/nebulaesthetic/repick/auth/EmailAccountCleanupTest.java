@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 이메일 인증 코드 로그인 제거(#71): 남아 있던 이메일 계정(개발용 자료)은 마이그레이션이 계정 삭제를 시작한 상태로 바꾼다.
  * 계정 삭제 시작(AccountDeletion.start)과 같은 결과다: 접근 차단, 세션 폐기, 활성 공유 종료, 대기 작업 취소, 자료 삭제 작업 등록.
  * 자료·원본 파일은 서버가 뜨면 자료 삭제 작업이 지운다(AccountDeletionTest가 그 작업을 본다).
+ * S1Test를 쓰지 않는다: 이메일 로그인이 있던 스키마(V22)에 자료를 넣고 V23을 적용해야 해서 Flyway를 직접 돌리는 DB가 따로 필요하다.
  */
 class EmailAccountCleanupTest {
 

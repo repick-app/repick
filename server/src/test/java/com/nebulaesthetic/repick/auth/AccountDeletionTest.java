@@ -95,8 +95,8 @@ class AccountDeletionTest extends LinkFixture {
     @Test
     void deletingBlocksEverySessionTheShareWebAndUploadsBeforeAnyDataIsDeleted() {
         var subject = "two-devices-" + UUID.randomUUID();
-        token = signInAs(subject, null, "device-1");
-        var otherDevice = signInAs(subject, null, "device-2");
+        token = signInAs("google", subject, null, "device-1");
+        var otherDevice = signInAs("google", subject, null, "device-2");
         var account = accountOf(token);
         var material = save(mention("책방 무사", "", "식별"));
         var share = shareOf(material, token);
@@ -166,13 +166,13 @@ class AccountDeletionTest extends LinkFixture {
     @ValueSource(strings = {"google", "kakao"})
     void theSameIdentityLogsInAgainIntoANewEmptyAccountWhileDeletingAndAfterDeleted(String provider) {
         var subject = provider + "-sub-" + UUID.randomUUID();
-        var first = social(provider, subject);
+        var first = signInAs(provider, subject, "s@example.com", "device-1");
         var firstAccount = accountOf(first);
         save(mention("책방 무사", "", "식별"), first);
         assertThat(deleteAccount(first).getStatusCode().value()).isEqualTo(204);
 
         // 삭제 작업 전(deleting)에도 새 빈 계정이다.
-        var second = social(provider, subject);
+        var second = signInAs(provider, subject, "s@example.com", "device-1");
         var secondAccount = accountOf(second);
         assertThat(secondAccount).isNotEqualTo(firstAccount);
         assertThat((List<?>) get("/api/materials", second).getBody().get("materials")).isEmpty();
@@ -183,16 +183,9 @@ class AccountDeletionTest extends LinkFixture {
         runAllPendingJobs();
         assertThat(deleteAccount(second).getStatusCode().value()).isEqualTo(204);
         runAllPendingJobs();
-        var third = social(provider, subject);
+        var third = signInAs(provider, subject, "s@example.com", "device-1");
         assertThat(accountOf(third)).isNotIn(firstAccount, secondAccount);
         assertThat(get("/api/me", third).getBody()).containsEntry("email", "s@example.com");
-    }
-
-    String social(String provider, String subject) {
-        var nonce = (String) post("/api/auth/nonce", Map.of()).getBody().get("nonce");
-        return (String) post("/api/auth/" + provider + "/session", Map.of("idToken",
-                social.idToken(provider, subject, "s@example.com", nonce), "nonce", nonce, "deviceInstallId", "device-1"))
-                .getBody().get("token");
     }
 
     @Test

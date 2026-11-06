@@ -63,8 +63,8 @@ class SessionTest extends S1Test {
     @Test
     void loggingOutRevokesOnlyThatSession() {
         var subject = "user-" + UUID.randomUUID();
-        var first = signInAs(subject, null, "device-1");
-        var other = signInAs(subject, null, "device-2");
+        var first = signInAs("google", subject, null, "device-1");
+        var other = signInAs("google", subject, null, "device-2");
 
         assertThat(logout(first)).isEqualTo(204);
 
