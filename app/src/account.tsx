@@ -46,6 +46,28 @@ export function useAccount(): AccountView | null {
   return view;
 }
 
+// 이 기기에서 방금 계정을 삭제했다. 삭제가 끝나면 로그인 화면이 한 번 완료 띠(A10)를 보인다.
+let deletedHere = false;
+export const markAccountDeleted = (value: boolean) => void (deletedHere = value);
+/** 완료 띠를 보일지 한 번만 알려 준다. */
+export function takeAccountDeleted() {
+  const value = deletedHere;
+  deletedHere = false;
+  return value;
+}
+
+/** A10 계정 삭제 완료 띠 */
+export function AccountDeletedBand() {
+  return (
+    <View style={styles.info} accessibilityLiveRegion="polite">
+      <Text style={styles.infoTitle}>계정을 삭제했어요</Text>
+      <Text style={styles.warnBody}>
+        보관함과 공유 링크를 닫았어요. 서버에 남은 원본과 기록은 차례로 지워져요. 휴대폰 사진첩의 사진은 그대로예요.
+      </Text>
+    </View>
+  );
+}
+
 /** 다른 계정의 보내지 못한 자료 수(내용은 보이지 않는다) */
 export const otherPending = (view: AccountView) =>
   Object.entries(view.pending).reduce((sum, [id, n]) => (id === view.accountId ? sum : sum + n), 0);
@@ -187,6 +209,8 @@ const styles = StyleSheet.create({
   warn: { backgroundColor: colors.notice, borderRadius: 14, padding: 14, gap: 4 },
   warnTitle: { fontSize: 15, fontWeight: '500', color: colors.warnText },
   warnBody: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
+  info: { backgroundColor: colors.primarySoft, borderRadius: 14, padding: 14, gap: 4 },
+  infoTitle: { fontSize: 15, fontWeight: '500', color: colors.primary },
   neutral: { backgroundColor: colors.neutral, borderRadius: 14, padding: 14, gap: 4 },
   neutralTitle: { fontSize: 15, fontWeight: '500', color: colors.neutralText },
   section: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 6 },

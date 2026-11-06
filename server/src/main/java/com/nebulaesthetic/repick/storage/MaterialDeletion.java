@@ -1,6 +1,7 @@
 package com.nebulaesthetic.repick.storage;
 
 import com.nebulaesthetic.repick.ApiException;
+import com.nebulaesthetic.repick.analysis.JobQueue;
 import com.nebulaesthetic.repick.auth.CurrentAccount;
 import com.nebulaesthetic.repick.evaluation.ActivityLog;
 import org.slf4j.Logger;
@@ -11,8 +12,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.sql.Timestamp;
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -38,18 +37,18 @@ public class MaterialDeletion {
     private final JdbcClient db;
     private final TransactionTemplate tx;
     private final OriginalStore originals;
-    private final Clock clock;
     private final ObjectProvider<MaterialDeletionHook> hooks;
     private final ActivityLog activity;
+    private final JobQueue jobs;
 
-    MaterialDeletion(JdbcClient db, TransactionTemplate tx, OriginalStore originals, Clock clock,
-                     ObjectProvider<MaterialDeletionHook> hooks, ActivityLog activity) {
+    MaterialDeletion(JdbcClient db, TransactionTemplate tx, OriginalStore originals,
+                     ObjectProvider<MaterialDeletionHook> hooks, ActivityLog activity, JobQueue jobs) {
         this.db = db;
         this.tx = tx;
         this.originals = originals;
-        this.clock = clock;
         this.hooks = hooks;
         this.activity = activity;
+        this.jobs = jobs;
     }
 
     /** count: 이 계정에서 찾은 자료 수(다른 계정·이미 지운 자료는 세지 않는다) */
@@ -70,19 +69,8 @@ public class MaterialDeletion {
     public void delete(CurrentAccount account, Collection<UUID> ids) {
         var request = validate(ids);
         var deleted = tx.execute(status -> {
-            var now = Timestamp.from(clock.instant());
-            // 정리 결과 적용(작업 → 자료 순으로 잠금)과 같은 순서로 작업을 먼저 취소한다. 실행 중이던 작업은 임대를 잃어
-            // 결과를 적용하지 못한다. 그 뒤 새로 등록된 작업은 자료가 없어 실행될 때 스스로 취소된다.
-            // 겹치는 여러 건 삭제끼리 교착하지 않게 작업도 ID 순서로 잠근다.
-            db.sql("""
-                            update jobs set status = 'cancelled', finished_at = :now, lease_owner = null,
-                                            lease_expires_at = null
-                            where id in (select id from jobs
-                                         where account_id = :account and material_id in (:ids)
-                                           and status in ('queued', 'retry_wait', 'running', 'waiting_budget')
-                                         order by id for update)
-                            """)
-                    .param("now", now).param("account", account.id()).param("ids", request).update();
+            // 작업을 먼저 취소한다(JobQueue의 잠금 순서). 그 뒤 새로 등록된 작업은 자료가 없어 실행될 때 스스로 취소된다.
+            jobs.cancelPending(account.id(), request);
             var rows = db.sql("""
                             select id, original_key, thumbnail_key, link_image_key from materials
                             where account_id = :account and id in (:ids) order by id for update

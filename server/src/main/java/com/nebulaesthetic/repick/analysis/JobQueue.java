@@ -1,7 +1,11 @@
 package com.nebulaesthetic.repick.analysis;
 
+import com.nebulaesthetic.repick.ApiException;
+import com.nebulaesthetic.repick.auth.AccountDeletion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -9,12 +13,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
  * `jobs` 테이블 작업 큐. 실행 중 상태 변경은 모두 ‘아직 running이고 임대 소유자가 나’일 때만 한다.
  * 예외로 AI 예산 재개({@link #resumeWaitingBudget()})는 임대가 없는 waiting_budget 작업만 바꾼다.
+ *
+ * <p>잠금 순서: 계정 행 → 작업(ID 순) → 자료. 계정 삭제 시작·결과 적용·자료 삭제·작업 등록이 모두 이 순서를 따른다.
  */
 @Component
 public class JobQueue {
@@ -57,6 +64,38 @@ public class JobQueue {
         enqueue(accountId, materialId, itemId, "enrich_item");
     }
 
+    /**
+     * 자료들의 대기·실행 중 작업을 취소한다. 호출한 쪽의 트랜잭션에 묶인다.
+     * 자료보다 먼저 부른다(클래스 설명의 잠금 순서). 실행 중이던 작업은 임대를 잃어 늦게 온 결과를 적용하지 못한다.
+     */
+    public void cancelPending(UUID accountId, Collection<UUID> materialIds) {
+        cancelStatement(accountId, "and material_id in (:ids)").param("ids", materialIds).update();
+    }
+
+    /** 계정의 모든 대기·실행 중 작업을 취소한다. */
+    void cancelAllPending(UUID accountId) {
+        cancelStatement(accountId, "").update();
+    }
+
+    private JdbcClient.StatementSpec cancelStatement(UUID accountId, String materialFilter) {
+        return db.sql("""
+                        update jobs set status = 'cancelled', finished_at = :now, lease_owner = null,
+                                        lease_expires_at = null
+                        where id in (select id from jobs
+                                     where account_id = :account %s
+                                       and status in ('queued', 'retry_wait', 'running', 'waiting_budget')
+                                     order by id for update)
+                        """.formatted(materialFilter))
+                .param("now", Timestamp.from(clock.instant())).param("account", accountId);
+    }
+
+    /** 계정 삭제 시작: 같은 트랜잭션에서 그 계정의 작업을 모두 취소하고 자료 삭제 작업을 등록한다. */
+    @EventListener
+    void onAccountDeleting(AccountDeletion.Started event) {
+        cancelAllPending(event.accountId());
+        enqueue(event.accountId(), null, DeleteAccountData.KIND);
+    }
+
     /** 같은 작업을 새로 등록한다(위치가 꺼져 버린 결과를 ‘위치 없이 다시 확인’). */
     void requeue(Job job) {
         enqueue(job.accountId(), job.materialId(), job.itemId(), job.kind());
@@ -67,6 +106,12 @@ public class JobQueue {
     }
 
     private void enqueue(UUID accountId, UUID materialId, UUID itemId, String kind) {
+        // 요청 확인을 통과한 뒤 계정 삭제가 시작됐으면 등록하지 않는다(업로드·재분석·단서 보완이 함께 되돌려진다).
+        // 공유 잠금이라 삭제 시작(계정 행 갱신)과 줄을 선다: 먼저 커밋한 작업은 삭제 시작이 취소한다(클래스 설명의 잠금 순서).
+        if (!kind.equals(DeleteAccountData.KIND) && !db.sql("select status = 'active' from accounts where id = :a for share")
+                .param("a", accountId).query(Boolean.class).single()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "account_deleted");
+        }
         var now = Timestamp.from(clock.instant());
         var jobId = db.sql("""
                         insert into jobs (account_id, kind, material_id, item_id, run_after, created_at)

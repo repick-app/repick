@@ -101,6 +101,7 @@ function fakeServer() {
   // 인증: 토큰은 `token-<계정>`이다. 계정마다 거절 사유를 정해 둘 수 있다.
   const authFailures = new Map<string, 'session_invalid' | 'account_deleted'>();
   const revoked: string[] = [];
+  const deletedAccounts: string[] = [];
   let failAll = false;
   let hangRevoke = false;
   // 서버가 처리를 끝냈지만 응답이 늦게 도착하는 요청(메서드 + 경로)
@@ -141,6 +142,11 @@ function fakeServer() {
     }
     const failure = authFailures.get(accountId);
     if (failure) return json(401, { error: failure });
+    if (url.pathname === '/api/me' && req.method === 'DELETE') {
+      deletedAccounts.push(accountId);
+      authFailures.set(accountId, 'account_deleted');
+      return new Response(null, { status: 204 });
+    }
     if (url.pathname === '/api/me') return json(200, { accountId, email: `${accountId}@example.com`, provider: 'email' });
     const id = url.pathname.match(/^\/api\/materials\/(.+)$/)?.[1];
     if (url.pathname.startsWith('/api/suggestions')) {
@@ -545,6 +551,7 @@ function fakeServer() {
     /** 이 계정의 세션을 서버가 더 받지 않는다(재인증 필요 또는 계정 삭제). */
     rejectSessions: (account: string, reason: 'session_invalid' | 'account_deleted') => authFailures.set(account, reason),
     revoked,
+    deletedAccounts,
     setFailAll: (value: boolean) => (failAll = value),
     setHangRevoke: (value: boolean) => (hangRevoke = value),
     /** 다음 한 요청은 서버에서 처리하되 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
@@ -2112,4 +2119,67 @@ test('a deleted account has its data removed from this device only, and the app 
   expect(await store.pendingCounts()).toEqual({ b2: 1 });
   expect(files.data.get(`originals/${other.id}`)).toBe('b2의 메모');
   expect(Object.keys(await session.accounts())).toEqual(['b2']);
+});
+
+/** 기기에 a1(최근 본 사본·보내지 못한 자료)과 다른 계정 b2(보내지 못한 자료)를 둔다. 지금 로그인은 a1이다. */
+async function twoAccountsOnDevice() {
+  const env = signedIn();
+  const { session, store, server, signIn } = env;
+  await store.init();
+  await signIn('b2');
+  server.setOnline(false);
+  const other = await store.save(text('b2의 메모'));
+  await session.logout();
+  server.setOnline(true);
+  await signIn('a1');
+  const seen = await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  await store.detail(seen.id);
+  server.setOnline(false);
+  const unsent = await store.save(text('a1의 미전송'));
+  server.setOnline(true);
+  server.reject(unsent.id);
+  return { ...env, other, unsent };
+}
+
+test('deleting the account clears only its device data after the server confirms, then signs out', async () => {
+  const { session, store, server, sql, files, other, unsent } = await twoAccountsOnDevice();
+
+  expect(await session.deleteAccount()).toBe('deleted');
+
+  expect(server.deletedAccounts).toEqual(['a1']);
+  expect(await session.state()).toBe('signed_out');
+  expect(files.data.has(`originals/${unsent.id}`)).toBe(false);
+  expect(countRows(sql, 'recent_views')).toBe(0);
+  expect(await store.pendingCounts()).toEqual({ b2: 1 });
+  expect(files.data.get(`originals/${other.id}`)).toBe('b2의 메모');
+  expect(Object.keys(await session.accounts())).toEqual(['b2']);
+});
+
+test('an offline or failing account delete changes nothing on this device', async () => {
+  const { session, store, server, sql, files, unsent } = await twoAccountsOnDevice();
+
+  server.setOnline(false);
+  expect(await session.deleteAccount()).toBe('offline');
+  server.setOnline(true);
+  server.setFailAll(true);
+  expect(await session.deleteAccount()).toBe('failed');
+  server.setFailAll(false);
+
+  expect(server.deletedAccounts).toEqual([]);
+  expect(await session.state()).toBe('signed_in');
+  expect(files.data.has(`originals/${unsent.id}`)).toBe(true);
+  expect(countRows(sql, 'recent_views')).toBe(1);
+  expect(await store.pendingCounts()).toEqual({ a1: 1, b2: 1 });
+});
+
+test('a delete whose answer was lost finishes when the retry hears the account is already deleted', async () => {
+  const { session, store, files, server, unsent } = await twoAccountsOnDevice();
+  server.rejectSessions('a1', 'account_deleted');
+
+  expect(await session.deleteAccount()).toBe('deleted');
+
+  expect(await session.state()).toBe('signed_out');
+  expect(files.data.has(`originals/${unsent.id}`)).toBe(false);
+  expect(await store.pendingCounts()).toEqual({ b2: 1 });
 });

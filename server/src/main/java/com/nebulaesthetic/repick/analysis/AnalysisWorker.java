@@ -20,12 +20,15 @@ public class AnalysisWorker implements SmartLifecycle {
     private final JobQueue queue;
     private final OrganizeMaterial organize;
     private final AiBudget budget;
+    private final DeleteAccountData deleteAccountData;
     private final AnalysisProperties props;
     private ScheduledExecutorService executor;
 
-    AnalysisWorker(JobQueue queue, OrganizeMaterial organize, AiBudget budget, AnalysisProperties props) {
+    AnalysisWorker(JobQueue queue, OrganizeMaterial organize, DeleteAccountData deleteAccountData, AiBudget budget,
+                   AnalysisProperties props) {
         this.queue = queue;
         this.organize = organize;
+        this.deleteAccountData = deleteAccountData;
         this.budget = budget;
         this.props = props;
     }
@@ -38,6 +41,11 @@ public class AnalysisWorker implements SmartLifecycle {
         MDC.put("jobId", String.valueOf(job.id()));
         MDC.put("attempt", String.valueOf(job.attempts()));
         try {
+            // 계정 자료 삭제는 모델을 부르지 않아 AI 예산을 기다리지 않고, 끝날 때까지 다시 시도한다.
+            if (job.kind().equals(DeleteAccountData.KIND)) {
+                deleteAccountData.run(job, owner);
+                return true;
+            }
             if (budget.hold(job, owner)) return true;
             // 임대 만료로 거듭 이어받은 작업이 끝없이 다시 호출되지 않게 시도 횟수에 상한을 둔다.
             if (job.attempts() > props.maxRetries() + 1) {

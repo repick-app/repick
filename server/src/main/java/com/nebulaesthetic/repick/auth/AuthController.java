@@ -20,11 +20,14 @@ class AuthController {
     private final EmailLoginService emailLogin;
     private final SessionService sessions;
     private final SocialLoginService socialLogin;
+    private final AccountDeletion deletion;
 
-    AuthController(EmailLoginService emailLogin, SessionService sessions, SocialLoginService socialLogin) {
+    AuthController(EmailLoginService emailLogin, SessionService sessions, SocialLoginService socialLogin,
+                   AccountDeletion deletion) {
         this.emailLogin = emailLogin;
         this.sessions = sessions;
         this.socialLogin = socialLogin;
+        this.deletion = deletion;
     }
 
     record EmailCodeRequest(String email) {
@@ -79,5 +82,12 @@ class AuthController {
     Me me(CurrentAccount account) {
         var profile = sessions.profileOf(account);
         return new Me(account.id(), profile.provider(), profile.email());
+    }
+
+    /** 계정 삭제 시작. 접근을 막은 뒤 응답하고, 자료는 작업이 지운다. 다시 보내면 account_deleted다. */
+    @DeleteMapping("/api/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAccount(CurrentAccount account) {
+        deletion.start(account);
     }
 }

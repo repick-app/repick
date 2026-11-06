@@ -319,7 +319,7 @@ class ShareTest extends S1Test {
         // 공유자 계정을 쓸 수 없게 되면 페이지와 첨부 모두 닫힌다.
         var account = db.sql("select account_id from share_pages where token = :t")
                 .param("t", path.split("/")[2]).query(UUID.class).single();
-        db.sql("update accounts set status = 'deleting' where id = :id").param("id", account).update();
+        db.sql("update accounts set status = 'deleting', blocked_at = now() where id = :id").param("id", account).update();
         assertThat(openBytes(path).getStatusCode().value()).isEqualTo(404);
         assertThat(open((String) page.get("url")).getStatusCode().value()).isEqualTo(410);
     }

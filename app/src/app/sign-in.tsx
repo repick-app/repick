@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { PendingForAccounts, SignedOutShareSheet, useAccount } from '../account';
+import { AccountDeletedBand, PendingForAccounts, SignedOutShareSheet, takeAccountDeleted, useAccount } from '../account';
 import { session } from '../core/expo';
 import type { Provider, Result, SocialProvider } from '../core/session';
 import { continueWith, type ProviderOutcome } from '../core/socialSignIn';
@@ -46,6 +46,8 @@ export default function SignIn() {
   const [code, setCode] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 이 기기에서 계정을 삭제하고 막 돌아왔다(A10).
+  const [deleted] = useState(takeAccountDeleted);
 
   useEffect(() => {
     if (expected) setEmail((current) => current || expected);
@@ -97,13 +99,19 @@ export default function SignIn() {
         )}
         <ScrollView contentContainerStyle={styles.intro}>
           <Text style={styles.logo}>repick</Text>
-          <Text style={styles.title}>
-            {reauth || returning ? '다시 로그인해 주세요' : `저장한 관심 정보를\n필요할 때 다시 찾아요`}
-          </Text>
+          {deleted ? (
+            <AccountDeletedBand />
+          ) : (
+            <Text style={styles.title}>
+              {reauth || returning ? '다시 로그인해 주세요' : `저장한 관심 정보를\n필요할 때 다시 찾아요`}
+            </Text>
+          )}
           <Text style={styles.subtitle}>
             {step === 'code'
               ? `${email.trim()}로 보낸 6자리 코드를 입력해 주세요.`
-              : reauth
+              : deleted
+                ? '다시 쓰려면 새로 로그인하세요. 삭제한 자료는 돌아오지 않아요.'
+                : reauth
                 ? `${expected ?? '원래'} 계정으로 다시 로그인하면 숨겨 둔 자료가 다시 보이고 저장한 자료를 이어서 보내요.`
                 : returning
                   ? '로그인한 뒤에 새 자료를 저장할 수 있어요.'
