@@ -4,40 +4,6 @@
  */
 
 export interface paths {
-    "/api/auth/email/code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 이메일로 6자리 인증 코드를 보낸다. 가입 여부와 관계없이 같은 응답이다. */
-        post: operations["requestEmailCode"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/auth/email/session": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 인증 코드를 확인하고 기기 세션을 만든다. 처음 인증한 이메일이면 계정을 만든다. */
-        post: operations["verifyEmailCode"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/auth/nonce": {
         parameters: {
             query?: never;
@@ -936,14 +902,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        EmailCodeRequest: {
-            email: string;
-        };
-        EmailCodeVerification: {
-            email: string;
-            code: string;
-            deviceInstallId: string;
-        };
         Session: {
             token: string;
             /** Format: uuid */
@@ -952,11 +910,8 @@ export interface components {
         Me: {
             /** Format: uuid */
             accountId: string;
-            /**
-             * @description 이 계정의 로그인 수단(설정의 ‘로그인 수단’)
-             * @enum {string}
-             */
-            provider: "email" | "google" | "kakao";
+            /** @description 이 계정의 로그인 수단(설정의 ‘로그인 수단’) */
+            provider: components["schemas"]["SocialProvider"];
             /** @description 공급자가 알려 준 이메일(표시용). 공급자가 주지 않으면 없다. */
             email?: string;
         };
@@ -1722,9 +1677,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "identity_invalid" | "provider_unsupported" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found" | "target_invalid" | "target_not_found" | "link_invalid" | "link_not_found" | "link_conflict" | "map_invalid" | "map_not_found" | "share_invalid" | "share_preview_stale" | "share_active" | "share_not_found";
-            /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
-            retryAfterSeconds?: number;
+            error: "session_invalid" | "account_deleted" | "identity_invalid" | "provider_unsupported" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found" | "target_invalid" | "target_not_found" | "link_invalid" | "link_not_found" | "link_conflict" | "map_invalid" | "map_not_found" | "share_invalid" | "share_preview_stale" | "share_active" | "share_not_found";
         };
     };
     responses: {
@@ -1745,79 +1698,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    requestEmailCode: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmailCodeRequest"];
-            };
-        };
-        responses: {
-            /** @description 코드 발송을 접수했다. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 이메일 형식이 틀렸다(`email_invalid`). */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description 재발송 간격 안이다(`resend_too_soon`). */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    verifyEmailCode: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EmailCodeVerification"];
-            };
-        };
-        responses: {
-            /** @description 로그인했다. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Session"];
-                };
-            };
-            /** @description 코드가 거절됐다. `code_invalid`(틀림·없음), `code_expired`, `code_attempts_exceeded`, `code_used`. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     issueLoginNonce: {
         parameters: {
             query?: never;

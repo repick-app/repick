@@ -18,18 +18,17 @@ function fakeServer() {
         status,
         headers: { 'Content-Type': 'application/json' },
       });
-    if (url.pathname === '/api/auth/email/code') return json(202);
-    if (url.pathname === '/api/auth/email/session') {
+    if (url.pathname === '/api/auth/google/session') {
       const body = await req.json();
-      if (body.code !== '123456') return json(400, { error: 'code_invalid' });
+      if (body.idToken !== 'good-token') return json(401, { error: 'identity_invalid' });
       const token = `token-${tokens.size}`;
-      tokens.set(token, body.email);
+      tokens.set(token, 'a@gmail.com');
       return json(201, { token, accountId: '00000000-0000-0000-0000-000000000001' });
     }
     if (url.pathname === '/api/me') {
       const email = tokens.get(req.headers.get('Authorization')?.replace('Bearer ', '') ?? '');
       return email
-        ? json(200, { accountId: '00000000-0000-0000-0000-000000000001', email, provider: 'email' })
+        ? json(200, { accountId: '00000000-0000-0000-0000-000000000001', email, provider: 'google' })
         : json(401, { error: 'session_invalid' });
     }
     return json(404);
@@ -51,23 +50,23 @@ test('signing in keeps the session after the app reopens', async () => {
   const kv = memoryKeyValue();
   const server = fakeServer();
   const first = createSessionCore({ kv, api: server.api });
-  expect(await first.verifyCode('a@example.com', '123456')).toEqual({ ok: true });
+  expect(await first.signInWithIdToken('google', 'good-token', 'nonce-1')).toEqual({ ok: true });
 
   const reopened = createSessionCore({ kv, api: server.api });
   expect(await reopened.restore()).toBe('signed_in');
 });
 
-test('a rejected code reports the reason and stays signed out', async () => {
+test('a rejected ID token reports the reason and stays signed out', async () => {
   const core = createSessionCore({ kv: memoryKeyValue(), api: fakeServer().api });
 
-  expect(await core.verifyCode('a@example.com', '000000')).toEqual({ ok: false, error: 'code_invalid' });
+  expect(await core.signInWithIdToken('google', 'forged', 'nonce-1')).toEqual({ ok: false, error: 'identity_invalid' });
   expect(await core.restore()).toBe('signed_out');
 });
 
 test('being offline does not sign the user out', async () => {
   const kv = memoryKeyValue();
   const server = fakeServer();
-  await createSessionCore({ kv, api: server.api }).verifyCode('a@example.com', '123456');
+  await createSessionCore({ kv, api: server.api }).signInWithIdToken('google', 'good-token', 'nonce-1');
   server.setOnline(false);
 
   expect(await createSessionCore({ kv, api: server.api }).restore()).toBe('signed_in');
@@ -76,7 +75,7 @@ test('being offline does not sign the user out', async () => {
 test('a session the server no longer accepts needs signing in again', async () => {
   const kv = memoryKeyValue();
   const server = fakeServer();
-  await createSessionCore({ kv, api: server.api }).verifyCode('a@example.com', '123456');
+  await createSessionCore({ kv, api: server.api }).signInWithIdToken('google', 'good-token', 'nonce-1');
   server.forgetAllSessions();
 
   expect(await createSessionCore({ kv, api: server.api }).restore()).toBe('reauth_required');
