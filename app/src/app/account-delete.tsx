@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { getNetworkStateAsync } from 'expo-network';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { markAccountDeleted, useAccount } from '../account';
-import { isOnline, session } from '../core/expo';
+import { isOnline, session, store } from '../core/expo';
+import type { LocalMaterial } from '../core/store';
 import { colors } from '../ui';
 
 type Sheet = 'confirm' | 'offline' | null;
@@ -14,7 +15,16 @@ type Sheet = 'confirm' | 'offline' | null;
 export default function AccountDelete() {
   const account = useAccount();
   const pending = account?.accountId ? (account.pending[account.accountId] ?? 0) : 0;
+  const [unsent, setUnsent] = useState<LocalMaterial[]>([]);
   const [sheet, setSheet] = useState<Sheet>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      const load = () => void store.pending().then(setUnsent);
+      load();
+      return store.subscribe(load);
+    }, []),
+  );
 
   async function next() {
     setSheet(isOnline(await getNetworkStateAsync()) ? 'confirm' : 'offline');
@@ -50,6 +60,13 @@ export default function AccountDelete() {
                 삭제하면 되찾을 수 없어요. 필요하면 먼저 자료 상세의 ‘사진첩에 저장’으로 남겨 두세요.
               </Text>
             </View>
+            <View style={styles.card}>
+              {unsent.map((item) => (
+                <Text key={item.id} style={styles.body} numberOfLines={1}>
+                  · {item.preview.split('\n')[0] || (item.kind === 'image' ? '사진' : '텍스트 메모')}
+                </Text>
+              ))}
+            </View>
             <Pressable style={styles.textButton} onPress={() => router.push('/pending')} accessibilityRole="button">
               <Text style={styles.textButtonText}>보내지 못한 자료 보기</Text>
             </Pressable>
@@ -66,43 +83,28 @@ export default function AccountDelete() {
         </Pressable>
       </View>
 
-      <ConfirmSheet
-        visible={sheet === 'confirm'}
-        pending={pending}
-        onOffline={() => setSheet('offline')}
-        onClose={() => setSheet(null)}
-      />
+      <ConfirmSheet visible={sheet === 'confirm'} pending={pending} onClose={() => setSheet(null)} />
       <OfflineSheet visible={sheet === 'offline'} onClose={() => setSheet(null)} />
     </SafeAreaView>
   );
 }
 
 /** A9 최종 확인. 보내지 못한 자료가 있으면 함께 지워진다는 확인을 체크해야 삭제할 수 있다. */
-function ConfirmSheet({
-  visible,
-  pending,
-  onOffline,
-  onClose,
-}: {
-  visible: boolean;
-  pending: number;
-  onOffline: () => void;
-  onClose: () => void;
-}) {
+function ConfirmSheet({ visible, pending, onClose }: { visible: boolean; pending: number; onClose: () => void }) {
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const ready = (pending === 0 || checked) && !busy;
 
   const close = () => {
     setChecked(false);
-    setFailed(false);
+    setFailed(null);
     onClose();
   };
 
   async function remove() {
     setBusy(true);
-    setFailed(false);
+    setFailed(null);
     // 성공하면 세션 코어가 이 계정의 기기 자료를 지우고 로그아웃 상태로 바꿔 첫 화면(로그인)이 열린다.
     // 그 화면이 완료 띠를 보이도록 먼저 표시해 두고, 실패하면 거둔다.
     markAccountDeleted(true);
@@ -110,12 +112,12 @@ function ConfirmSheet({
     if (result === 'deleted') return;
     markAccountDeleted(false);
     setBusy(false);
-    if (result === 'offline') {
-      setChecked(false);
-      onOffline();
-    } else {
-      setFailed(true);
-    }
+    // 요청이 서버에 닿았는지 모른다. 다시 보내면 이미 삭제된 경우에도 삭제 완료로 끝난다.
+    setFailed(
+      result === 'offline'
+        ? '연결이 끊겨 삭제됐는지 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.'
+        : '삭제하지 못했어요. 아무것도 지우지 않았어요. 잠시 후 다시 시도해 주세요.',
+    );
   }
 
   return (
@@ -141,7 +143,7 @@ function ConfirmSheet({
           )}
           {failed && (
             <Text style={styles.failed} accessibilityLiveRegion="polite">
-              삭제하지 못했어요. 아무것도 지우지 않았어요. 잠시 후 다시 시도해 주세요.
+              {failed}
             </Text>
           )}
           <Pressable
