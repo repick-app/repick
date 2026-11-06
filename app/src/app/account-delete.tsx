@@ -6,6 +6,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { markAccountDeleted, useAccount } from '../account';
 import { isOnline, session, store } from '../core/expo';
+import { cardTitle } from '../materials';
 import type { LocalMaterial } from '../core/store';
 import { colors } from '../ui';
 
@@ -63,7 +64,7 @@ export default function AccountDelete() {
             <View style={styles.card}>
               {unsent.map((item) => (
                 <Text key={item.id} style={styles.body} numberOfLines={1}>
-                  · {item.preview.split('\n')[0] || (item.kind === 'image' ? '사진' : '텍스트 메모')}
+                  · {cardTitle(item.preview, item.kind)}
                 </Text>
               ))}
             </View>

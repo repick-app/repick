@@ -184,6 +184,8 @@ export function QuickTerms({ onPick }: { onPick?: (term: string) => void }) {
 }
 
 const FALLBACK_TITLE: Record<Kind, string> = { text: '텍스트 메모', link: '링크', image: '사진' };
+/** 카드 제목: 미리보기 첫 줄, 없으면 종류 이름 */
+export const cardTitle = (preview: string, kind: Kind) => preview.split('\n')[0] || FALLBACK_TITLE[kind];
 
 /**
  * evidence: 다시 찾기에서 어디서 일치했는지(카드 아래 띠).
@@ -200,7 +202,7 @@ export function MaterialCard({
   selected?: boolean;
   onPress?: () => void;
 }) {
-  const title = card.preview.split('\n')[0] || FALLBACK_TITLE[card.kind];
+  const title = cardTitle(card.preview, card.kind);
   const selecting = selected !== undefined;
   const body = (
     <Pressable
