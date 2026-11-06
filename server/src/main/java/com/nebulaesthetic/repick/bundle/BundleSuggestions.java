@@ -231,7 +231,8 @@ public class BundleSuggestions {
                         where account_id = :account and kind = 'purpose_question' and status = 'rejected'
                         """)
                 .param("account", account.id()).query(Long.class).single();
-        exposed(account.id(), questions.stream().map(Question::id).toList());
+        // 검토 중(accepted)인 질문은 이미 답한 것이라 새 노출이 아니다(묶음 만들기는 적용 결과로 남는다).
+        exposed(account.id(), questions.stream().filter(q -> !q.status().equals("accepted")).map(Question::id).toList());
         return new SuggestionList(questions, additions, dismissed);
     }
 

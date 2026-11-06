@@ -230,7 +230,14 @@ class EvaluationTest extends LinkFixture {
             assertThat(e.evalCondition()).isEqualTo("ai_organize");
         });
 
+        // ‘맞아요 · 검토’로 답한 질문은 묶음을 만들 때까지 모음에 남지만 새로 묻는 것이 아니다(무응답으로 세지 않는다).
+        http.post().uri("/api/suggestions/{id}/answer", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .body(Map.of("answer", "review")).retrieve().toBodilessEntity();
+        assertThat(questions()).extracting(q -> q.get("status")).contains("accepted");
+        assertThat(events(id, "suggestion_shown")).hasSize(3);
+
         evaluation.condition = Condition.RAW_LIST;
+        save(spot("또 다른 책방"));
         questions();
         assertThat(events(id, "suggestion_shown")).hasSize(3); // 보이지 않으면 노출이 아니다
     }
