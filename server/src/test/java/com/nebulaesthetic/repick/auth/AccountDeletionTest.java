@@ -3,6 +3,8 @@ package com.nebulaesthetic.repick.auth;
 import com.nebulaesthetic.repick.analysis.AiBudget;
 import com.nebulaesthetic.repick.linking.LinkFixture;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -180,25 +182,26 @@ class AccountDeletionTest extends LinkFixture {
         assertThat(get("/api/me", third).getBody()).containsEntry("email", email);
     }
 
-    @Test
-    void aSocialIdentityAlsoComesBackAsANewEmptyAccount() {
-        var subject = "google-sub-" + UUID.randomUUID();
-        var first = google(subject);
+    @ParameterizedTest
+    @ValueSource(strings = {"google", "kakao"})
+    void aSocialIdentityAlsoComesBackAsANewEmptyAccount(String provider) {
+        var subject = provider + "-sub-" + UUID.randomUUID();
+        var first = social(provider, subject);
         var firstAccount = accountOf(first);
         save(mention("책방 무사", "", "식별"), first);
         assertThat(deleteAccount(first).getStatusCode().value()).isEqualTo(204);
 
-        var second = google(subject);
+        var second = social(provider, subject);
         assertThat(accountOf(second)).isNotEqualTo(firstAccount);
         assertThat((List<?>) get("/api/materials", second).getBody().get("materials")).isEmpty();
         // 다시 로그인해도 삭제 중인 이전 계정은 되살아나지 않는다.
         assertAccountDeleted(get("/api/me", first));
     }
 
-    String google(String subject) {
+    String social(String provider, String subject) {
         var nonce = (String) post("/api/auth/nonce", Map.of()).getBody().get("nonce");
-        return (String) post("/api/auth/google/session", Map.of("idToken",
-                social.idToken("google", subject, "g@gmail.com", nonce), "nonce", nonce, "deviceInstallId", "device-1"))
+        return (String) post("/api/auth/" + provider + "/session", Map.of("idToken",
+                social.idToken(provider, subject, "s@example.com", nonce), "nonce", nonce, "deviceInstallId", "device-1"))
                 .getBody().get("token");
     }
 
