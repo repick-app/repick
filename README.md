@@ -51,6 +51,38 @@ repick은 분야와 관계없이 여러 곳에서 발견한 취향과 관심 정
    앱은 Android 에뮬레이터에서 `http://10.0.2.2:8080`, iOS 시뮬레이터에서 `http://localhost:8080`으로 서버를 부른다. 다른 주소는 `EXPO_PUBLIC_API_URL`로 지정한다.
 
 4. 앱에서 이메일을 입력하고, Mailpit(http://localhost:8025)에 도착한 6자리 코드를 넣으면 홈이 열린다.
+   ‘Google로 계속하기’는 아래 [Google 로그인 설정](#google-로그인-설정)을 마친 개발 빌드에서만 된다. 설정 전에는 눌러도 로그인 화면에 남아 이유를 보인다.
+
+## Google 로그인 설정
+
+앱은 [react-native-nitro-google-signin](https://github.com/react-native-nitro-google-sign-in/google-signin) 2.3.1
+(Android Credential Manager, iOS Google Sign-In SDK, `react-native-nitro-modules` 0.37.2)로 Google ID 토큰을 받고,
+서버가 Google 공개 키로 서명·발급자·대상(aud)·만료를 검증해 (공급자, Google `sub`)의 계정을 찾거나 만든다.
+이메일이 같아도 다른 로그인 수단의 계정과 합치지 않는다. 클라이언트 ID는 저장소에 넣지 않는다.
+
+- [ ] [Google Cloud 콘솔](https://console.cloud.google.com/)에서 프로젝트를 만들고 OAuth 동의 화면(Google 인증 플랫폼)을 설정한다.
+      사용자 유형은 외부, 게시 상태는 테스트, 범위는 `openid`·`email`·`profile`. 시험할 Google 계정을 테스트 사용자로 더한다.
+- [ ] OAuth 클라이언트 **웹 애플리케이션**을 만든다. 이 ID가 `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`이고, Android에서 받은 ID 토큰의 aud다.
+- [ ] OAuth 클라이언트 **Android**를 만든다. 패키지 이름 `com.nebulaesthetic.repick`, SHA-1은 개발 빌드의 서명 인증서다.
+      `cd app && npx expo prebuild --platform android` 뒤
+      `keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android -keypass android`로 본다.
+      배포(release·Play 앱 서명) 인증서는 SHA-1이 달라 따로 더한다.
+- [ ] OAuth 클라이언트 **iOS**를 만든다. 번들 ID `com.nebulaesthetic.repick`. 이 ID가 `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`다.
+- [ ] 앱 환경 변수를 `app/.env.local`(커밋하지 않는다)에 둔다.
+
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=<웹 클라이언트 ID>.apps.googleusercontent.com
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=<iOS 클라이언트 ID>.apps.googleusercontent.com
+
+- [ ] 서버에 받아들일 클라이언트 ID(웹·iOS, 쉼표로 구분)를 준다. 비어 있으면 Google 로그인은 모두 `identity_invalid`로 거절된다.
+
+      REPICK_AUTH_GOOGLE_CLIENT_IDS=<웹 클라이언트 ID>,<iOS 클라이언트 ID> ./gradlew bootRun
+
+- [ ] 개발 빌드를 다시 만든다(네이티브 모듈과 iOS URL scheme이 바뀐다. Metro만 다시 띄워서는 안 된다).
+      `cd app && npx expo prebuild --clean && npm run android` / `npm run ios`.
+      iOS URL scheme(역순 클라이언트 ID)은 `app.config.ts`가 `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`에서 만든다.
+- [ ] Android 에뮬레이터(Google Play 이미지, Google 계정 로그인)와 iOS 시뮬레이터에서 확인한다.
+      로그인 → 홈, 같은 Google 계정으로 다른 기기에서 로그인 → 같은 보관함(`/api/me`의 `accountId`가 같음),
+      계정 선택 취소 → 로그인 화면에 ‘Google 로그인을 취소했어요.’
 
 ## 테스트
 
