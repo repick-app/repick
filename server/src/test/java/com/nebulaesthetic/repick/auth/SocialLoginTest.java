@@ -83,6 +83,43 @@ class SocialLoginTest extends S1Test {
     }
 
     @Test
+    void firstKakaoLoginCreatesAccountAndReLoginOpensSameAccount() {
+        var subject = "kakao-sub-" + UUID.randomUUID();
+        var first = loggedIn("kakao", subject, null, "device-1");
+        assertThat(get("/api/me", (String) first.get("token")).getBody())
+                .containsEntry("accountId", first.get("accountId")).containsEntry("provider", "kakao");
+
+        clock.advance(Duration.ofDays(1));
+        var again = loggedIn("kakao", subject, null, "device-2");
+
+        assertThat(again.get("accountId")).isEqualTo(first.get("accountId"));
+        assertThat(again.get("token")).isNotEqualTo(first.get("token"));
+    }
+
+    @Test
+    void kakaoAccountWithSameEmailAsGoogleAccountIsNotMerged() {
+        var email = "same-" + UUID.randomUUID() + "@example.com";
+        var byGoogle = loggedIn("google", subject(), email, "device-1");
+
+        var byKakao = loggedIn("kakao", "kakao-sub-" + UUID.randomUUID(), email, "device-1");
+
+        assertThat(byKakao.get("accountId")).isNotEqualTo(byGoogle.get("accountId"));
+        assertThat(get("/api/me", (String) byKakao.get("token")).getBody())
+                .containsEntry("provider", "kakao").containsEntry("email", email);
+        assertThat(get("/api/me", (String) byGoogle.get("token")).getBody()).containsEntry("provider", "google");
+    }
+
+    @Test
+    void kakaoAndGoogleSubjectsAreSeparateNamespaces() {
+        var subject = "shared-sub-" + UUID.randomUUID();
+        var byGoogle = loggedIn("google", subject, null, "device-1");
+
+        var byKakao = loggedIn("kakao", subject, null, "device-1");
+
+        assertThat(byKakao.get("accountId")).isNotEqualTo(byGoogle.get("accountId"));
+    }
+
+    @Test
     void googleAccountWithoutEmailHasNoEmail() {
         var session = loggedIn("google", subject(), null, "device-1");
 
@@ -99,6 +136,12 @@ class SocialLoginTest extends S1Test {
     void tokenFromAnotherProviderIsRejected() {
         var nonce = nonce();
         assertIdentityInvalid(login("google", social.idToken("kakao", subject(), null, nonce), nonce, "device-1"));
+    }
+
+    @Test
+    void googleTokenSentToKakaoIsRejected() {
+        var nonce = nonce();
+        assertIdentityInvalid(login("kakao", social.idToken("google", subject(), null, nonce), nonce, "device-1"));
     }
 
     @Test

@@ -955,12 +955,12 @@ export interface components {
              * @description 이 계정의 로그인 수단(설정의 ‘로그인 수단’)
              * @enum {string}
              */
-            provider: "email" | "google";
+            provider: "email" | "google" | "kakao";
             /** @description 공급자가 알려 준 이메일(표시용). 공급자가 주지 않으면 없다. */
             email?: string;
         };
         /** @enum {string} */
-        SocialProvider: "google";
+        SocialProvider: "google" | "kakao";
         LoginNonce: {
             nonce: string;
         };

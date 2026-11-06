@@ -19,7 +19,7 @@ import java.util.Set;
 /**
  * 한 OIDC 공급자의 ID 토큰 검증: 공급자 키(JWKS)로 RS256 서명을 확인하고,
  * 발급자(iss)가 허용 값 중 하나인지, 대상(aud)이 우리 클라이언트 ID 중 하나인지, 만료(exp)가 지나지 않았는지 본다.
- * 카카오도 OIDC ID 토큰을 주므로 발급자·JWKS 주소만 바꿔 같은 검증을 쓴다.
+ * 카카오도 OIDC ID 토큰을 주므로 발급자·JWKS 주소·대상(앱 키)만 바꿔 같은 검증을 쓴다.
  */
 class OidcIdTokens {
 
