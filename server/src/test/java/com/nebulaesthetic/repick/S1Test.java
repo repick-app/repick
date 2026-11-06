@@ -3,6 +3,7 @@ package com.nebulaesthetic.repick;
 import com.nebulaesthetic.repick.analysis.AnalysisWorker;
 import com.nebulaesthetic.repick.analysis.ClaudeGateway;
 import com.nebulaesthetic.repick.auth.AuthMailSender;
+import com.nebulaesthetic.repick.auth.SocialIdentityVerifier;
 import com.nebulaesthetic.repick.evaluation.Evaluation;
 import com.nebulaesthetic.repick.storage.MaterialDeletionHook;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,6 +86,9 @@ public abstract class S1Test {
 
     @Autowired
     protected MutableClock clock;
+
+    @Autowired
+    protected FakeSocialIdentity social;
 
     @Autowired
     protected FakeClaudeGateway claude;
@@ -264,6 +268,30 @@ public abstract class S1Test {
         }
     }
 
+    /** 소셜 신원 검증 가짜: 시험이 공급자 신원을 정해 토큰을 받고, 그 토큰만 그 공급자의 신원으로 통과시킨다. */
+    public static class FakeSocialIdentity implements SocialIdentityVerifier {
+        private record Issued(String provider, VerifiedIdentity identity) {
+            // provider는 아직 지원하지 않는 공급자의 토큰도 만들 수 있게 문자열로 둔다.
+        }
+
+        private final Map<String, Issued> tokens = new ConcurrentHashMap<>();
+
+        public String idToken(String provider, String subject, String email) {
+            var token = "fake-" + java.util.UUID.randomUUID();
+            tokens.put(token, new Issued(provider, new VerifiedIdentity(subject, email)));
+            return token;
+        }
+
+        @Override
+        public VerifiedIdentity verify(com.nebulaesthetic.repick.auth.SocialProvider provider, String idToken) {
+            var issued = idToken == null ? null : tokens.get(idToken);
+            if (issued == null || !issued.provider().equals(provider.id)) {
+                throw new InvalidIdentity("fake token rejected");
+            }
+            return issued.identity();
+        }
+    }
+
     public static class FakeAuthMailSender implements AuthMailSender {
         private final Map<String, String> lastCodes = new ConcurrentHashMap<>();
 
@@ -337,6 +365,12 @@ public abstract class S1Test {
         @Primary
         FakeAuthMailSender fakeAuthMailSender() {
             return new FakeAuthMailSender();
+        }
+
+        @Bean
+        @Primary
+        FakeSocialIdentity fakeSocialIdentity() {
+            return new FakeSocialIdentity();
         }
 
         @Bean

@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/{provider}/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 공급자 SDK로 받은 ID 토큰을 검증하고 기기 세션을 만든다. 계정은 (공급자, 공급자 주체 ID)로 찾고 처음이면 만든다. 이메일이 같아도 공급자가 다르면 다른 계정이다. */
+        post: operations["socialLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me": {
         parameters: {
             query?: never;
@@ -900,7 +917,20 @@ export interface components {
         Me: {
             /** Format: uuid */
             accountId: string;
-            email: string;
+            /**
+             * @description 이 계정의 로그인 수단(설정의 ‘로그인 수단’)
+             * @enum {string}
+             */
+            provider: "email" | "google";
+            /** @description 공급자가 알려 준 이메일(표시용). 공급자가 주지 않으면 없다. */
+            email?: string;
+        };
+        /** @enum {string} */
+        SocialProvider: "google";
+        SocialLogin: {
+            /** @description 공급자 SDK가 준 OIDC ID 토큰 */
+            idToken: string;
+            deviceInstallId: string;
         };
         /** @description 종류별 입력 경로는 `text`→`text_input`, `link`→`link_input`, `image`→`photo_import`·`camera`이고, 다른 앱의 공유로 받은 자료는 종류와 관계없이 `share_in`이다. */
         MaterialUpload: {
@@ -1652,7 +1682,7 @@ export interface components {
         };
         Error: {
             /** @enum {string} */
-            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found" | "target_invalid" | "target_not_found" | "link_invalid" | "link_not_found" | "link_conflict" | "map_invalid" | "map_not_found" | "share_invalid" | "share_preview_stale" | "share_active" | "share_not_found";
+            error: "email_invalid" | "resend_too_soon" | "code_invalid" | "code_expired" | "code_attempts_exceeded" | "code_used" | "session_invalid" | "account_deleted" | "identity_invalid" | "provider_unsupported" | "material_invalid" | "material_id_taken" | "material_not_found" | "server_storage_full" | "material_too_large" | "material_unsupported_type" | "material_processing" | "organization_invalid" | "proposal_invalid" | "proposal_not_found" | "item_not_found" | "target_invalid" | "target_not_found" | "link_invalid" | "link_not_found" | "link_conflict" | "map_invalid" | "map_not_found" | "share_invalid" | "share_preview_stale" | "share_active" | "share_not_found";
             /** @description `resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초 */
             retryAfterSeconds?: number;
         };
@@ -1739,6 +1769,50 @@ export interface operations {
             };
             /** @description 코드가 거절됐다. `code_invalid`(틀림·없음), `code_expired`, `code_attempts_exceeded`, `code_used`. */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    socialLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: components["schemas"]["SocialProvider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialLogin"];
+            };
+        };
+        responses: {
+            /** @description 로그인했다. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description ID 토큰의 서명·발급자·대상(aud)·만료 중 하나가 맞지 않는다(`identity_invalid`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description 지원하지 않는 공급자다(`provider_unsupported`). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

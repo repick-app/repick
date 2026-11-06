@@ -12,7 +12,6 @@ import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
-import java.util.UUID;
 import java.util.regex.Pattern;
 
 @Service
@@ -24,15 +23,14 @@ public class EmailLoginService {
     private final AuthMailSender mail;
     private final Clock clock;
     private final AuthProperties props;
+    private final SessionService sessions;
 
-    EmailLoginService(JdbcClient db, AuthMailSender mail, Clock clock, AuthProperties props) {
+    EmailLoginService(JdbcClient db, AuthMailSender mail, Clock clock, AuthProperties props, SessionService sessions) {
         this.db = db;
+        this.sessions = sessions;
         this.mail = mail;
         this.clock = clock;
         this.props = props;
-    }
-
-    public record NewSession(String token, UUID accountId) {
     }
 
     @Transactional
@@ -95,23 +93,7 @@ public class EmailLoginService {
         }
         db.sql("update email_login_codes set consumed_at = :now where email = :email")
                 .param("now", ts(now)).param("email", email).update();
-        var accountId = db.sql("""
-                insert into accounts (id, provider, subject, status, created_at)
-                values (:id, 'email', :email, 'active', :now)
-                on conflict (provider, subject) do update set provider = excluded.provider
-                returning id
-                """)
-                .param("id", UUID.randomUUID()).param("email", email).param("now", ts(now))
-                .query(UUID.class).single();
-        var token = Tokens.newToken();
-        db.sql("""
-                insert into sessions (id, account_id, token_hash, device_install_id, login_method, created_at, last_used_at)
-                values (:id, :account, :hash, :device, 'email', :now, :now)
-                """)
-                .param("id", UUID.randomUUID()).param("account", accountId).param("hash", Tokens.sha256(token))
-                .param("device", deviceInstallId).param("now", ts(now))
-                .update();
-        return new NewSession(token, accountId);
+        return sessions.open("email", email, email, deviceInstallId);
     }
 
     // 6자리 코드는 일반 해시로는 바로 되돌릴 수 있어 서버 비밀키로 HMAC한다.

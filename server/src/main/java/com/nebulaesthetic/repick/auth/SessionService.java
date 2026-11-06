@@ -4,6 +4,8 @@ import com.nebulaesthetic.repick.ApiException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -48,8 +50,41 @@ class SessionService {
         return new CurrentAccount(row.accountId());
     }
 
-    String emailOf(CurrentAccount account) {
-        return db.sql("select subject from accounts where id = :id and provider = 'email'")
-                .param("id", account.id()).query(String.class).single();
+    record Profile(String provider, String email) {
+    }
+
+    Profile profileOf(CurrentAccount account) {
+        return db.sql("select provider, email from accounts where id = :id")
+                .param("id", account.id()).query(Profile.class).single();
+    }
+
+    /**
+     * (공급자, 주체 ID)의 계정을 찾거나 만들고 이 기기의 세션을 연다. 이메일은 표시용으로 최신 값을 남긴다.
+     * 같은 이메일이어도 공급자가 다르면 다른 계정이다.
+     */
+    @Transactional
+    NewSession open(String provider, String subject, String email, String deviceInstallId) {
+        if (deviceInstallId == null || deviceInstallId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "deviceInstallId is required");
+        }
+        var now = clock.instant();
+        var accountId = db.sql("""
+                        insert into accounts (id, provider, subject, email, status, created_at)
+                        values (:id, :provider, :subject, :email, 'active', :now)
+                        on conflict (provider, subject) do update set email = coalesce(excluded.email, accounts.email)
+                        returning id
+                        """)
+                .param("id", UUID.randomUUID()).param("provider", provider).param("subject", subject)
+                .param("email", email).param("now", ts(now))
+                .query(UUID.class).single();
+        var token = Tokens.newToken();
+        db.sql("""
+                        insert into sessions (id, account_id, token_hash, device_install_id, login_method, created_at, last_used_at)
+                        values (:id, :account, :hash, :device, :method, :now, :now)
+                        """)
+                .param("id", UUID.randomUUID()).param("account", accountId).param("hash", Tokens.sha256(token))
+                .param("device", deviceInstallId).param("method", provider).param("now", ts(now))
+                .update();
+        return new NewSession(token, accountId);
     }
 }
