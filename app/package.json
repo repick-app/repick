@@ -7,6 +7,7 @@
     "@react-native-kakao/core": "~3.2.0",
     "@react-native-kakao/user": "~3.2.0",
     "expo": "~58.0.22",
+    "expo-build-properties": "~58.0.12",
     "expo-camera": "~58.0.14",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.14",

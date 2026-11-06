@@ -95,6 +95,8 @@ repick은 분야와 관계없이 여러 곳에서 발견한 취향과 관심 정
 대상(aud = SDK를 초기화한 네이티브 앱 키), 만료와 서버가 이 로그인에 준 일회용 nonce를 확인해
 (공급자, 카카오 회원번호 `sub`)의 계정을 찾거나 만든다. 이메일이 같아도 Google 계정과 합치지 않는다.
 네이티브 앱 키는 저장소에 넣지 않는다. REST API 키·Client Secret은 쓰지 않는다.
+카카오 Android SDK는 Maven Central이 아니라 카카오 저장소에 있어 `app.json`의 `expo-build-properties`가
+`https://devrepo.kakao.com/nexus/content/groups/public/`을 더한다(키가 없어도 모듈이 링크되므로 늘 둔다).
 
 - [ ] [카카오 Developers](https://developers.kakao.com/)에서 앱을 만든다. 앱 키 중 **네이티브 앱 키**를 쓴다.
 - [ ] 카카오 로그인을 사용 설정(ON)하고, **OpenID Connect**도 활성화한다. 꺼져 있으면 ID 토큰이 오지 않아
