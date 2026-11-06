@@ -22,14 +22,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class MaterialTest extends S1Test {
 
-    String login() {
-        var email = "user-" + UUID.randomUUID() + "@example.com";
-        post("/api/auth/email/code", Map.of("email", email));
-        return (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-1"))
-                .getBody().get("token");
-    }
-
     ResponseEntity<Map> upload(String token, UUID id, String savedAt, String text) {
         var form = new LinkedMultiValueMap<String, Object>();
         form.add("kind", "text");
@@ -88,7 +80,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void uploadedTextIsServerSavedAndShownInDetail() throws IOException {
-        var token = login();
+        var token = signUp();
         var id = UUID.randomUUID();
 
         var res = upload(token, id, "2026-11-03T01:00:00Z", "제주 애월 카페 메모");
@@ -103,7 +95,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void resendingTheSameIdDoesNotDuplicateOrLeaveExtraOriginals() throws IOException {
-        var token = login();
+        var token = signUp();
         var id = UUID.randomUUID();
         upload(token, id, "2026-11-03T01:00:00Z", "한 번만");
 
@@ -117,8 +109,8 @@ class MaterialTest extends S1Test {
 
     @Test
     void anotherAccountCannotUseOrSeeTheSameId() throws IOException {
-        var owner = login();
-        var other = login();
+        var owner = signUp();
+        var other = signUp();
         var id = UUID.randomUUID();
         upload(owner, id, "2026-11-03T01:00:00Z", "내 메모");
 
@@ -139,14 +131,14 @@ class MaterialTest extends S1Test {
 
     @Test
     void aMaterialMemoIsLimitedClearedWhenBlankAndOnlyForTheOwner() {
-        var owner = login();
+        var owner = signUp();
         var id = UUID.randomUUID();
         upload(owner, id, "2026-11-03T01:00:00Z", "메모 시험");
 
         assertThat(saveMemo(owner, id, "선물 후보").getBody()).containsEntry("memo", "선물 후보");
         assertThat(saveMemo(owner, id, "가".repeat(2001)).getBody()).containsEntry("error", "material_invalid");
         assertThat(saveMemo(owner, id, "  ").getBody()).containsEntry("memo", null);
-        assertThat(saveMemo(login(), id, "x").getStatusCode().value()).isEqualTo(404);
+        assertThat(saveMemo(signUp(), id, "x").getStatusCode().value()).isEqualTo(404);
         // 저장할 때 붙인 메모(링크)도 같은 길이 상한이다.
         var link = uploadForm(owner, UUID.randomUUID(), Map.of("kind", "link", "inputPath", "link_input",
                 "savedAt", "2026-11-03T01:00:00Z", "url", "https://example.com", "memo", "가".repeat(2001)));
@@ -155,12 +147,12 @@ class MaterialTest extends S1Test {
 
     @Test
     void listIsMostRecentlySavedFirstAndScopedToAccount() {
-        var token = login();
+        var token = signUp();
         var older = UUID.randomUUID();
         var newer = UUID.randomUUID();
         upload(token, newer, "2026-11-03T02:00:00Z", "나중에 저장");
         upload(token, older, "2026-11-03T01:00:00Z", "먼저 저장");
-        upload(login(), UUID.randomUUID(), "2026-11-03T03:00:00Z", "다른 계정");
+        upload(signUp(), UUID.randomUUID(), "2026-11-03T03:00:00Z", "다른 계정");
 
         var items = list(token);
 
@@ -170,7 +162,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void failedCommitLeavesNoOriginalBehind() throws IOException {
-        var token = login();
+        var token = signUp();
         var id = UUID.randomUUID();
 
         // PostgreSQL text는 NUL 문자를 거절하므로 원본을 쓴 뒤 커밋이 실패한다.
@@ -186,7 +178,7 @@ class MaterialTest extends S1Test {
         var form = new LinkedMultiValueMap<String, Object>();
         form.add("kind", "text");
         var res = http.put().uri("/api/materials/{id}", UUID.randomUUID())
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + login())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + signUp())
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .body(form).retrieve().toEntity(Map.class);
 
@@ -196,7 +188,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void uploadOverTheQuotaIsRejectedAndExistingMaterialsStay() throws IOException {
-        var token = login();
+        var token = signUp();
         var half = "가".repeat(ACCOUNT_QUOTA_BYTES / 3 / 2); // 한글 한 글자 = UTF-8 3바이트
         var first = UUID.randomUUID();
         assertThat(upload(token, first, "2026-11-03T01:00:00Z", half).getStatusCode().value()).isEqualTo(200);
@@ -215,8 +207,8 @@ class MaterialTest extends S1Test {
 
     @Test
     void anotherAccountsIdIsRejectedAsTakenEvenWhenThisAccountIsFull() {
-        var owner = login();
-        var full = login();
+        var owner = signUp();
+        var full = signUp();
         var id = UUID.randomUUID();
         upload(owner, id, "2026-11-03T01:00:00Z", "내 메모");
         var half = "가".repeat(ACCOUNT_QUOTA_BYTES / 3 / 2);
@@ -231,7 +223,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void imageIsKeptAsReceivedWithAThumbnailAndCaptureInfo() throws IOException {
-        var token = login();
+        var token = signUp();
         var id = UUID.randomUUID();
         var png = ImagesTest.png(800, 400);
 
@@ -254,11 +246,11 @@ class MaterialTest extends S1Test {
 
     @Test
     void originalsAndThumbnailsDownloadOnlyWithinTheAccount() throws IOException {
-        var owner = login();
+        var owner = signUp();
         var id = UUID.randomUUID();
         uploadImage(owner, id, ImagesTest.png(10, 10), Map.of());
 
-        var other = login();
+        var other = signUp();
 
         assertThat(download(other, "/api/materials/" + id + "/original").getStatusCode().value()).isEqualTo(404);
         assertThat(download(other, "/api/materials/" + id + "/thumbnail").getStatusCode().value()).isEqualTo(404);
@@ -268,7 +260,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void videosAndArbitraryFilesAreRejected() throws IOException {
-        var token = login();
+        var token = signUp();
         var mp4 = "\0\0\0\u0018ftypisom\0\0\0\0moov".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
 
         var res = uploadImage(token, UUID.randomUUID(), mp4, Map.of());
@@ -280,7 +272,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void filesOverTheSizeLimitAreRejected() throws IOException {
-        var token = login();
+        var token = signUp();
         var big = new byte[MAX_ORIGINAL_BYTES + 1];
         big[0] = (byte) 0xFF;
         big[1] = (byte) 0xD8;
@@ -295,14 +287,14 @@ class MaterialTest extends S1Test {
 
     @Test
     void locationCannotBeEnabledWithoutCoordinates() throws IOException {
-        var res = uploadImage(login(), UUID.randomUUID(), ImagesTest.png(4, 4), Map.of("locationEnabled", "true"));
+        var res = uploadImage(signUp(), UUID.randomUUID(), ImagesTest.png(4, 4), Map.of("locationEnabled", "true"));
 
         assertThat(res.getStatusCode().value()).isEqualTo(400);
     }
 
     @Test
     void linkIsSavedWithItsOptionalMemo() {
-        var token = login();
+        var token = signUp();
         var id = UUID.randomUUID();
 
         var res = uploadForm(token, id, Map.of("kind", "link", "inputPath", "link_input",
@@ -317,7 +309,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void heicGetsItsThumbnailFromTheAppsJpegPreview() throws IOException {
-        var token = login();
+        var token = signUp();
         var id = UUID.randomUUID();
         var heic = "\0\0\0\u0018ftypheic\0\0\0\0mdat".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         var out = new java.io.ByteArrayOutputStream();
@@ -334,7 +326,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void linksWithNonAsciiPathsAreAccepted() {
-        var res = uploadForm(login(), UUID.randomUUID(), Map.of("kind", "link", "inputPath", "link_input",
+        var res = uploadForm(signUp(), UUID.randomUUID(), Map.of("kind", "link", "inputPath", "link_input",
                 "savedAt", "2026-11-03T01:00:00Z", "url", "https://ko.wikipedia.org/wiki/제주"));
 
         assertThat(res.getStatusCode().value()).isEqualTo(200);
@@ -342,13 +334,13 @@ class MaterialTest extends S1Test {
 
     @Test
     void appCanReadTheOriginalSizeLimit() {
-        assertThat(get("/api/storage/limits", login()).getBody())
+        assertThat(get("/api/storage/limits", signUp()).getBody())
                 .containsEntry("maxOriginalBytes", MAX_ORIGINAL_BYTES);
     }
 
     @Test
     void nonWebLinksAreRejected() {
-        var res = uploadForm(login(), UUID.randomUUID(), Map.of("kind", "link", "inputPath", "link_input",
+        var res = uploadForm(signUp(), UUID.randomUUID(), Map.of("kind", "link", "inputPath", "link_input",
                 "savedAt", "2026-11-03T01:00:00Z", "url", "javascript:alert(1)"));
 
         assertThat(res.getStatusCode().value()).isEqualTo(400);
@@ -356,8 +348,8 @@ class MaterialTest extends S1Test {
 
     @Test
     void twoAccountsRacingForTheSameNewIdGetSavedAndTakenNeverAServerError() throws Exception {
-        var a = login();
-        var b = login();
+        var a = signUp();
+        var b = signUp();
         var statuses = ConcurrentHashMap.<Integer>newKeySet();
         try (var pool = Executors.newFixedThreadPool(2)) {
             for (int i = 0; i < 20; i++) {
@@ -376,7 +368,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void captureInfoIsOnlyAcceptedForPhotos() {
-        var token = login();
+        var token = signUp();
         var link = Map.<String, Object>of("kind", "link", "inputPath", "link_input",
                 "savedAt", "2026-11-03T01:00:00Z", "url", "https://example.com");
         for (var extra : List.of(Map.of("capturedAt", "2026-11-02T09:30:00Z"), Map.of("captureLat", "33.4"),
@@ -396,7 +388,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void locationEnabledMustBeTrueOrFalse() throws IOException {
-        var res = uploadImage(login(), UUID.randomUUID(), ImagesTest.png(4, 4), Map.of("locationEnabled", "yes"));
+        var res = uploadImage(signUp(), UUID.randomUUID(), ImagesTest.png(4, 4), Map.of("locationEnabled", "yes"));
 
         assertThat(res.getStatusCode().value()).isEqualTo(400);
         assertThat(res.getBody()).containsEntry("error", "material_invalid");
@@ -404,7 +396,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void downloadsTellBrowsersNotToSniffTheContentType() throws IOException {
-        var token = login();
+        var token = signUp();
         var id = UUID.randomUUID();
         uploadImage(token, id, ImagesTest.png(10, 10), Map.of());
 
@@ -416,7 +408,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void sharedMaterialsComeInThroughShareInAndAnImageKeepsTheLinkThatCameWithIt() throws IOException {
-        var token = login();
+        var token = signUp();
         var image = UUID.randomUUID();
         var res = uploadImage(token, image, ImagesTest.png(8, 8), Map.of("inputPath", "share_in",
                 "sharedUrl", "https://cafe.example/bomnal", "sharedText", "애월 카페"));
@@ -435,7 +427,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void onlyImagesCarryALinkThatCameWithThem() {
-        var res = uploadForm(login(), UUID.randomUUID(), Map.of("kind", "text", "inputPath", "share_in",
+        var res = uploadForm(signUp(), UUID.randomUUID(), Map.of("kind", "text", "inputPath", "share_in",
                 "savedAt", "2026-11-03T01:00:00Z", "text", "글", "sharedUrl", "https://x.example/a"));
 
         assertThat(res.getStatusCode().value()).isEqualTo(400);
@@ -444,7 +436,7 @@ class MaterialTest extends S1Test {
 
     @Test
     void blankTextIsRejected() {
-        var res = upload(login(), UUID.randomUUID(), "2026-11-03T01:00:00Z", "  ");
+        var res = upload(signUp(), UUID.randomUUID(), "2026-11-03T01:00:00Z", "  ");
 
         assertThat(res.getStatusCode().value()).isEqualTo(400);
         assertThat(res.getBody()).containsEntry("error", "material_invalid");

@@ -5,23 +5,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 
 import java.time.Duration;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionTest extends S1Test {
-
-    String login() {
-        return login("user-" + UUID.randomUUID() + "@example.com", "device-1");
-    }
-
-    String login(String email, String deviceInstallId) {
-        post("/api/auth/email/code", Map.of("email", email));
-        return (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", deviceInstallId))
-                .getBody().get("token");
-    }
 
     void assertSessionInvalid(String token) {
         assertSessionInvalid(token, "/api/me");
@@ -44,23 +32,13 @@ class SessionTest extends S1Test {
     }
 
     @Test
-    void missingDeviceInstallIdIsABadRequest() {
-        var email = "user-" + UUID.randomUUID() + "@example.com";
-        post("/api/auth/email/code", Map.of("email", email));
-
-        var res = post("/api/auth/email/session", Map.of("email", email, "code", mail.lastCodeFor(email)));
-
-        assertThat(res.getStatusCode().value()).isEqualTo(400);
-    }
-
-    @Test
     void apiWithUnknownTokenIsRejected() {
         assertSessionInvalid("not-a-real-token");
     }
 
     @Test
     void sessionUnusedLongerThanLifetimeExpires() {
-        var token = login();
+        var token = signUp();
         clock.advance(Duration.ofDays(91));
 
         assertSessionInvalid(token);
@@ -68,7 +46,7 @@ class SessionTest extends S1Test {
 
     @Test
     void usingSessionExtendsItsLifetime() {
-        var token = login();
+        var token = signUp();
         clock.advance(Duration.ofDays(60));
         assertThat(get("/api/me", token).getStatusCode().value()).isEqualTo(200);
         clock.advance(Duration.ofDays(60));
@@ -84,10 +62,9 @@ class SessionTest extends S1Test {
 
     @Test
     void loggingOutRevokesOnlyThatSession() {
-        var email = "user-" + UUID.randomUUID() + "@example.com";
-        var first = login(email, "device-1");
-        clock.advance(Duration.ofMinutes(2)); // 재발송 간격
-        var other = login(email, "device-2");
+        var subject = "user-" + UUID.randomUUID();
+        var first = signInAs(subject, null, "device-1");
+        var other = signInAs(subject, null, "device-2");
 
         assertThat(logout(first)).isEqualTo(204);
 
@@ -98,7 +75,7 @@ class SessionTest extends S1Test {
     @Test
     void loggingOutAgainOrWithAnUnknownTokenStillSucceeds() {
         // 오프라인 로그아웃은 다음 연결 때 다시 보낸다. 이미 폐기·만료된 세션이어도 성공으로 끝나야 한다.
-        var token = login();
+        var token = signUp();
         logout(token);
 
         assertThat(logout(token)).isEqualTo(204);
@@ -108,7 +85,7 @@ class SessionTest extends S1Test {
 
     @Test
     void aDeletedAccountIsToldApartFromAnInvalidSession() {
-        var token = login();
+        var token = signUp();
         http.delete().uri("/api/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token).retrieve().toBodilessEntity();
 
         var res = get("/api/me", token);

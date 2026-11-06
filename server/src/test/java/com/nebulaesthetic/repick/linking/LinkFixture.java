@@ -28,14 +28,6 @@ public abstract class LinkFixture extends S1Test {
         token = signUp();
     }
 
-    protected String signUp() {
-        var email = "link-" + UUID.randomUUID() + "@example.com";
-        post("/api/auth/email/code", Map.of("email", email));
-        return (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-1"))
-                .getBody().get("token");
-    }
-
     /** 대상 항목 하나짜리 정리 결과 */
     protected static String mention(String name, String unit, String status) {
         return """

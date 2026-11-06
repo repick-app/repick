@@ -33,7 +33,7 @@ class OidcSocialIdentityVerifierTest {
             OidcSocialIdentityVerifier.KAKAO_JWKS, KAKAO_KEY);
 
     static OidcSocialIdentityVerifier verifier(List<String> kakaoAppKeys) {
-        var props = new AuthProperties(null, 0, null, null, null, Duration.ofMinutes(10),
+        var props = new AuthProperties(null, Duration.ofMinutes(10),
                 new AuthProperties.Google(List.of(CLIENT_ID)), new AuthProperties.Kakao(kakaoAppKeys));
         return new OidcSocialIdentityVerifier(props, CLOCK,
                 url -> new ImmutableJWKSet<>(new JWKSet(KEYS_BY_URL.get(url).toPublicJWK())));

@@ -39,11 +39,7 @@ class AnalysisTest extends S1Test {
     @BeforeEach
     void setUp() {
         runAllPendingJobs(); // 다른 테스트가 남긴 작업을 먼저 비운다
-        var email = "user-" + UUID.randomUUID() + "@example.com";
-        post("/api/auth/email/code", Map.of("email", email));
-        token = (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-1"))
-                .getBody().get("token");
+        token = signUp();
     }
 
     @AfterEach

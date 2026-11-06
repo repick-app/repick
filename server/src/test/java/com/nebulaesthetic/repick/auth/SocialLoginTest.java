@@ -70,19 +70,6 @@ class SocialLoginTest extends S1Test {
     }
 
     @Test
-    void sameEmailWithDifferentProviderIsNotMerged() {
-        var email = "same-" + UUID.randomUUID() + "@example.com";
-        post("/api/auth/email/code", Map.of("email", email));
-        var byEmail = post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-1")).getBody();
-
-        var byGoogle = loggedIn("google", subject(), email, "device-1");
-
-        assertThat(byGoogle.get("accountId")).isNotEqualTo(byEmail.get("accountId"));
-        assertThat(get("/api/me", (String) byEmail.get("token")).getBody()).containsEntry("provider", "email");
-    }
-
-    @Test
     void firstKakaoLoginCreatesAccountAndReLoginOpensSameAccount() {
         var subject = "kakao-sub-" + UUID.randomUUID();
         var first = loggedIn("kakao", subject, null, "device-1");

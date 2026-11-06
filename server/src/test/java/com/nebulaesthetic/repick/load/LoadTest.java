@@ -2,7 +2,6 @@ package com.nebulaesthetic.repick.load;
 
 import com.nebulaesthetic.repick.S1Test;
 import com.nebulaesthetic.repick.analysis.AnalysisWorker;
-import com.nebulaesthetic.repick.auth.AuthMailSender;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -62,7 +61,7 @@ class LoadTest {
         registry.add("repick.analysis.canned-responses", () -> "true");
     }
 
-    /** S1Test.Fakes는 시계와 게이트웨이까지 가짜로 바꾸므로, 지연을 재려면 실제 시계와 준비된 응답 게이트웨이가 필요한 여기서는 DB·메일만 둔다. */
+    /** S1Test.Fakes는 시계와 게이트웨이까지 가짜로 바꾸므로, 지연을 재려면 실제 시계와 준비된 응답 게이트웨이가 필요한 여기서는 DB·소셜 신원만 둔다. */
     @TestConfiguration(proxyBeanMethods = false)
     static class Infra {
         @Bean
@@ -73,8 +72,8 @@ class LoadTest {
 
         @Bean
         @Primary
-        S1Test.FakeAuthMailSender fakeAuthMailSender() {
-            return new S1Test.FakeAuthMailSender();
+        S1Test.FakeSocialIdentity fakeSocialIdentity() {
+            return new S1Test.FakeSocialIdentity();
         }
     }
 
@@ -82,7 +81,7 @@ class LoadTest {
     int port;
 
     @Autowired
-    S1Test.FakeAuthMailSender mail;
+    S1Test.FakeSocialIdentity social;
 
     @Autowired
     AnalysisWorker worker;
@@ -134,7 +133,7 @@ class LoadTest {
     }
 
     Result run(Scenario scenario) throws Exception {
-        var token = signIn("load-" + UUID.randomUUID() + "@example.com");
+        var token = signIn("load-" + UUID.randomUUID());
         var ids = new ArrayList<UUID>();
         for (int i = 0; i < scenario.materials(); i++) ids.add(upload(token, "부하 시험 메모 " + i));
         var account = db.sql("select account_id from materials where id = :id").param("id", ids.getFirst())
@@ -277,10 +276,11 @@ class LoadTest {
         Files.writeString(report, out);
     }
 
-    String signIn(String email) {
-        http.post().uri("/api/auth/email/code").body(Map.of("email", email)).retrieve().toBodilessEntity();
-        return (String) http.post().uri("/api/auth/email/session")
-                .body(Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "load"))
+    String signIn(String subject) {
+        var nonce = (String) http.post().uri("/api/auth/nonce").retrieve().toEntity(Map.class).getBody().get("nonce");
+        return (String) http.post().uri("/api/auth/google/session")
+                .body(Map.of("idToken", social.idToken("google", subject, null, nonce), "nonce", nonce,
+                        "deviceInstallId", "load"))
                 .retrieve().toEntity(Map.class).getBody().get("token");
     }
 

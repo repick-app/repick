@@ -2,7 +2,6 @@ package com.nebulaesthetic.repick;
 
 import com.nebulaesthetic.repick.analysis.AnalysisWorker;
 import com.nebulaesthetic.repick.analysis.ClaudeGateway;
-import com.nebulaesthetic.repick.auth.AuthMailSender;
 import com.nebulaesthetic.repick.auth.SocialIdentityVerifier;
 import com.nebulaesthetic.repick.auth.SocialProvider;
 import com.nebulaesthetic.repick.evaluation.Evaluation;
@@ -38,7 +37,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * S1 경계: 실제 PostgreSQL과 함께 앱을 띄우고 HTTP로만 호출한다.
- * 가짜로 바꾸는 것은 포트(인증 메일 발송 등)와 시계뿐이다.
+ * 가짜로 바꾸는 것은 포트(소셜 신원 검증·모델 게이트웨이 등)와 시계뿐이다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(S1Test.Fakes.class)
@@ -84,9 +83,6 @@ public abstract class S1Test {
     int port;
 
     @Autowired
-    protected FakeAuthMailSender mail;
-
-    @Autowired
     protected MutableClock clock;
 
     @Autowired
@@ -125,6 +121,20 @@ public abstract class S1Test {
         return http.get().uri(path)
                 .headers(h -> { if (token != null) h.set(HttpHeaders.AUTHORIZATION, "Bearer " + token); })
                 .retrieve().toEntity(Map.class);
+    }
+
+    /** 가짜 Google 신원으로 로그인하고 세션 토큰을 돌려준다. 같은 주체 ID면 같은 계정이다. */
+    protected String signInAs(String subject, String email, String deviceInstallId) {
+        var nonce = (String) post("/api/auth/nonce", Map.of()).getBody().get("nonce");
+        var idToken = social.idToken("google", subject, email, nonce);
+        return (String) post("/api/auth/google/session",
+                Map.of("idToken", idToken, "nonce", nonce, "deviceInstallId", deviceInstallId))
+                .getBody().get("token");
+    }
+
+    /** 새 계정으로 로그인한다. */
+    protected String signUp() {
+        return signInAs("user-" + UUID.randomUUID(), null, "device-1");
     }
 
     /** 지금 실행할 수 있는 작업이 없을 때까지 실행한다(백오프 대기 중인 작업은 시계를 움직여야 한다). */
@@ -294,19 +304,6 @@ public abstract class S1Test {
         }
     }
 
-    public static class FakeAuthMailSender implements AuthMailSender {
-        private final Map<String, String> lastCodes = new ConcurrentHashMap<>();
-
-        @Override
-        public void send(String email, String code) {
-            lastCodes.put(email, code);
-        }
-
-        public String lastCodeFor(String email) {
-            return lastCodes.get(email);
-        }
-    }
-
     /** 자료 삭제에 붙는 모듈 자리. 켜 두면 삭제 트랜잭션 안에서 실패한다(원자성 시험용). */
     public static class FailingDeletionHook implements MaterialDeletionHook {
         public volatile boolean fail;
@@ -361,12 +358,6 @@ public abstract class S1Test {
         @ServiceConnection
         PostgreSQLContainer postgres() {
             return new PostgreSQLContainer("postgres:18");
-        }
-
-        @Bean
-        @Primary
-        FakeAuthMailSender fakeAuthMailSender() {
-            return new FakeAuthMailSender();
         }
 
         @Bean
