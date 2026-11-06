@@ -307,6 +307,11 @@ export function createStore({
   let appliedListRequest = 0;
 
   const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });
+  // 최근 본 사본을 지운 횟수(로그아웃·다른 계정 로그인). 요청 전에 읽어 두고, 응답을 기기에 쓰기 바로 앞에서
+  // (사이에 await 없이) 비교한다. 그 사이 사본을 지웠으면 쓰지 않는다. 기기 DB는 보낸 순서대로 실행하므로
+  // 비교 뒤에 시작한 정리는 이 쓰기를 지운다.
+  let recentClears = 0;
+  const clearedSince = (since: number) => recentClears !== since;
   const setState = (id: string, state: TransferState, reason: WaitReason | null = null) =>
     sql.runAsync(`update materials set transfer_state = ?, wait_reason = ? where id = ?`, [state, reason, id]);
   const waitAll = (accountId: string, reason: WaitReason) =>
@@ -435,12 +440,13 @@ export function createStore({
         notify();
         continue;
       }
+      const since = recentClears;
       const result = await upload(row, session.token);
       if (result === 'saved') {
         const snapshot = await localSnapshot(row);
         await setState(row.id, 'server_saved');
         await files.remove(row.original_path);
-        await rememberSent(session, row, snapshot);
+        await rememberSent(session, row, snapshot, since);
       } else if (result === 'failed') {
         await setState(row.id, 'device_saved', 'failed_retryable');
       } else {
@@ -454,7 +460,7 @@ export function createStore({
     }
   }
 
-  async function recordRecent(id: string, accountId: string, snapshot: Snapshot, thumbnail?: ImageRef) {
+  async function recordRecent(id: string, accountId: string, snapshot: Snapshot, since: number, thumbnail?: ImageRef) {
     let thumbBytes = 0;
     if (thumbnail) {
       const path = `${RECENT}/${id}.jpg`;
@@ -465,6 +471,11 @@ export function createStore({
       } catch {
         // 썸네일을 못 받아도 글 정보는 남긴다.
       }
+    }
+    // 썸네일을 받는 사이 사본을 지웠으면(로그아웃 등) 남기지 않는다.
+    if (clearedSince(since)) {
+      if (snapshot.thumbnail) await files.remove(snapshot.thumbnail);
+      return;
     }
     const json = JSON.stringify(snapshot);
     await sql.runAsync(
@@ -525,9 +536,11 @@ export function createStore({
     return lastServerList.materials;
   }
 
-  async function rememberSent(session: Session, row: Row, snapshot: Snapshot | null) {
+  async function rememberSent(session: Session, row: Row, snapshot: Snapshot | null, since: number) {
     sentOrder.set(row.id, ++sentCount);
     await cachedServerList(session);
+    // 업로드를 기다리는 사이 사본을 지웠으면(로그아웃 등) 목록을 다시 만들지 않는다.
+    if (clearedSince(since)) return;
     if (lastServerList.materials.some((m) => m.id === row.id)) return;
     lastServerList.materials = [
       {
@@ -825,6 +838,7 @@ export function createStore({
       if (local.some((row) => row.transfer_state === 'sending')) throw new SendingError();
       const localIds = new Set(local.map((row) => row.id));
       const remote = ids.filter((id) => !localIds.has(id));
+      const since = recentClears;
       if (remote.length) {
         const { response } = await api.POST('/api/materials/delete', {
           body: { ids: remote },
@@ -839,8 +853,11 @@ export function createStore({
       // 지운 서버 자료는 마지막 목록·최근 본 사본에서도 뺀다(오프라인에서 다시 보이지 않게).
       const gone = new Set(remote);
       await cachedServerList(session);
-      lastServerList.materials = lastServerList.materials.filter((m) => !gone.has(m.id));
-      await persistServerList();
+      // 삭제를 기다리는 사이 사본을 지웠으면(로그아웃 등) 목록을 다시 쓰지 않는다.
+      if (!clearedSince(since)) {
+        lastServerList.materials = lastServerList.materials.filter((m) => !gone.has(m.id));
+        await persistServerList();
+      }
       for (const id of remote) {
         const [view] = await sql.getAllAsync<{ snapshot: string }>(
           `select snapshot from recent_views where material_id = ?`,
@@ -870,11 +887,14 @@ export function createStore({
       const session = await auth.current();
       if (!session) return [];
       const startedAt = sentCount;
+      const since = recentClears;
       const request = ++listRequests;
       const { data } = await api
         .GET('/api/materials', { headers: authHeader(session.token) })
         .catch(() => ({ data: undefined }));
       const cached = await cachedServerList(session);
+      // 응답을 기다리는 사이 사본을 지웠으면(로그아웃 등) 되살리지 않는다. 여기부터 저장까지 await가 없다.
+      if (clearedSince(since)) return [];
       if (!data || request < appliedListRequest) return [...cached];
       appliedListRequest = request;
       const fetched = data.materials.map((m) => ({
@@ -965,10 +985,12 @@ export function createStore({
       // 재인증 필요: 서버도 최근 본 사본도 보이지 않는다(사본은 지우지 않고 숨긴다).
       const session = await auth.current();
       if (!session) return { source: 'unavailable' };
+      const since = recentClears;
       const fetched = await api
         .GET('/api/materials/{id}', { params: { path: { id } }, headers: authHeader(session.token) })
         .catch(() => null);
       const m = fetched?.data;
+      if (m && clearedSince(since)) return { source: 'unavailable' };
       if (m) {
         const base: Snapshot =
           m.kind === 'image'
@@ -987,6 +1009,7 @@ export function createStore({
           id,
           session.accountId,
           snapshot,
+          since,
           m.hasThumbnail ? serverImage(id, 'thumbnail', session.token) : undefined,
         );
         const itemIds = (m.organization?.items ?? []).map((i) => i.id);
@@ -1596,6 +1619,8 @@ export function createStore({
 
     /** 로그아웃·다른 계정 로그인: 그 계정의 최근 본 사본과 마지막 서버 목록을 지운다. 보내지 못한 자료는 남긴다. */
     async clearRecent(accountId: string) {
+      recentClears++; // 이미 보낸 요청의 응답이 지운 사본을 되살리지 않게 먼저 표시한다.
+      if (lastServerList.accountId === accountId) lastServerList = { accountId: null, materials: [] };
       const views = await sql.getAllAsync<{ snapshot: string }>(
         `select snapshot from recent_views where account_id = ?`,
         [accountId],
@@ -1609,7 +1634,6 @@ export function createStore({
       if (saved && (JSON.parse(saved) as { accountId: string }).accountId === accountId) {
         await sql.runAsync(`delete from settings where key = ?`, [SERVER_LIST]);
       }
-      if (lastServerList.accountId === accountId) lastServerList = { accountId: null, materials: [] };
       notify();
     },
 

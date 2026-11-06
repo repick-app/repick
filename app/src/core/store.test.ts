@@ -76,7 +76,6 @@ function fakeServer() {
   let wifi = true;
   let full = false;
   let maxOriginalBytes = 30 * 1024 * 1024;
-  let listGate: Promise<void> | null = null;
   const organized = new Map<string, unknown>();
   const reorganized: string[] = [];
   const reanalyzed: string[] = [];
@@ -104,7 +103,18 @@ function fakeServer() {
   const revoked: string[] = [];
   let failAll = false;
   let hangRevoke = false;
+  // 서버가 처리를 끝냈지만 응답이 늦게 도착하는 요청(메서드 + 경로)
+  const heldResponses: { method: string; path: RegExp; gate: Promise<void> }[] = [];
   const fetch = async (req: Request) => {
+    const url = new URL(req.url);
+    // 요청이 들어올 때 붙잡을 것을 꺼내 둔다(동시에 온 다음 요청은 붙잡지 않는다).
+    const index = heldResponses.findIndex((h) => h.method === req.method && h.path.test(url.pathname));
+    const held = index >= 0 ? heldResponses.splice(index, 1)[0] : undefined;
+    const response = await handle(req);
+    if (held) await held.gate;
+    return response;
+  };
+  const handle = async (req: Request) => {
     if (!online) throw new TypeError('Network request failed');
     const url = new URL(req.url);
     const accountId = req.headers.get('Authorization')?.replace('Bearer token-', '') ?? '';
@@ -486,9 +496,6 @@ function fakeServer() {
       });
     }
     if (url.pathname === '/api/materials') {
-      // 목록을 계산한 뒤 응답만 늦춘다(조회 도중 다른 일이 끝나는 경우).
-      const gate = listGate;
-      listGate = null; // 다음 요청 하나만 붙잡는다
       const materials = [...saved.entries()]
         .filter(([, m]) => m.accountId === accountId)
         .map(([mid, m]) => ({
@@ -499,7 +506,6 @@ function fakeServer() {
           hasThumbnail: !!m.file,
           processing: 'processing',
         }));
-      if (gate) await gate;
       return json(200, { materials });
     }
     return json(404, {});
@@ -541,10 +547,10 @@ function fakeServer() {
     revoked,
     setFailAll: (value: boolean) => (failAll = value),
     setHangRevoke: (value: boolean) => (hangRevoke = value),
-    /** 다음 목록 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
-    holdList: () => {
+    /** 다음 한 요청은 서버에서 처리하되 응답을 붙잡아 둔다. 돌려준 함수를 부르면 응답한다. */
+    holdResponse: (method: string, path: RegExp) => {
       let release = () => {};
-      listGate = new Promise((resolve) => (release = resolve));
+      heldResponses.push({ method, path, gate: new Promise((resolve) => (release = resolve)) });
       return release;
     },
   };
@@ -1192,7 +1198,7 @@ test('a list fetched before an upload finished does not drop the newly sent mate
   await store.sendPending();
   server.setOnline(true);
 
-  const release = server.holdList();
+  const release = server.holdResponse('GET', /^\/api\/materials$/);
   const listing = store.serverList(); // 보내기 전 상태의 목록
   await new Promise((resolve) => setTimeout(resolve, 0));
   await store.sendPending();
@@ -1215,7 +1221,7 @@ test('a stale list response that arrives late does not overwrite a newer one', a
   await store.sendPending();
   server.setOnline(true);
 
-  const releaseOlder = server.holdList();
+  const releaseOlder = server.holdResponse('GET', /^\/api\/materials$/);
   const older = store.serverList(); // 보내기 전 상태로 계산되고 응답이 늦는다
   await new Promise((resolve) => setTimeout(resolve, 0));
   await store.sendPending();
@@ -1777,13 +1783,22 @@ test('a reviewed suggestion becomes a bundle only when made, and a failed make t
 });
 
 // S2 경계: 인증 상태 전이. 실제 세션 코어와 기기 보관 코어를 같은 가짜 서버에 붙인다.
-function signedIn({ server = fakeServer(), sql = nodeSql(), files = memoryFiles() } = {}) {
+function signedIn({
+  server = fakeServer(),
+  sql = nodeSql(),
+  files = memoryFiles(),
+  /** 최근 본 사본을 지운 뒤, 로그아웃이 토큰을 지우기 전에 기다린다(그 사이 응답이 도착하는 경우) */
+  afterClear = async () => {},
+} = {}) {
   let n = 0;
   let clock = Date.parse('2026-11-06T00:00:00Z');
   files.downloads.fetch = async (url, headers) => (await server.fetch(new Request(url, { headers }))).text();
   // 세션 코어가 먼저 생기므로 기기 정리는 나중에 만든 보관 코어로 넘긴다.
   const device = {
-    clearRecent: (accountId: string) => store.clearRecent(accountId),
+    clearRecent: async (accountId: string) => {
+      await store.clearRecent(accountId);
+      await afterClear();
+    },
     forgetAccount: (accountId: string) => store.forgetAccount(accountId),
   };
   const session = createSessionCore({ kv: memoryKeyValue(), api: server.api, device, revokeTimeoutMs: 50 });
@@ -1883,6 +1898,106 @@ test('logging out revokes the session, deletes recent copies and keeps unsent ma
   expect(await store.pendingCounts()).toEqual({ a1: 1 });
   expect(await session.accounts()).toEqual({ a1: { label: 'a1@example.com', loginMethod: 'email' } });
   await expect(store.save(text('로그아웃 뒤 저장'))).rejects.toThrow();
+});
+
+test('a list that arrives after logout does not bring the deleted copies back', async () => {
+  const { session, store, server, sql, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  const seen = await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  const release = server.holdResponse('GET', /^\/api\/materials$/);
+  const listing = store.serverList();
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 목록 요청이 서버에 닿을 때까지
+
+  await session.logout();
+  release();
+  await listing;
+
+  expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
+  expect(await store.detail(seen.id)).toEqual({ source: 'unavailable' });
+});
+
+test('a list that arrives while logout is still finishing does not bring the copies back', async () => {
+  let release = () => {};
+  let listing: Promise<unknown> = Promise.resolve();
+  const { session, store, server, sql, signIn } = signedIn({
+    afterClear: async () => {
+      release();
+      await listing;
+    },
+  });
+  await store.init();
+  await signIn('a1');
+  await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  release = server.holdResponse('GET', /^\/api\/materials$/);
+  listing = store.serverList();
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 목록 요청이 서버에 닿을 때까지
+
+  await session.logout();
+
+  expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
+});
+
+test('a delete that finishes while logout is still finishing does not write the list back', async () => {
+  let release = () => {};
+  let deleting: Promise<unknown> = Promise.resolve();
+  const { session, store, server, sql, signIn } = signedIn({
+    afterClear: async () => {
+      release();
+      await deleting;
+    },
+  });
+  await store.init();
+  await signIn('a1');
+  const gone = await store.save(text('지울 메모'));
+  await store.save(text('남길 메모'));
+  await store.sendPending();
+  await store.serverList();
+  release = server.holdResponse('POST', /^\/api\/materials\/delete$/);
+  deleting = store.deleteMaterials([gone.id]);
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 삭제 요청이 서버에 닿을 때까지
+
+  await session.logout();
+
+  expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
+});
+
+test('a detail that arrives after logout is not kept as a recent copy', async () => {
+  const { session, store, server, sql, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  const seen = await store.save(text('본 적 있는 메모'));
+  await store.sendPending();
+  const release = server.holdResponse('GET', /^\/api\/materials\/[^/]+$/);
+  const opening = store.detail(seen.id);
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 상세 요청이 서버에 닿을 때까지
+
+  await session.logout();
+  release();
+
+  expect(await opening).toEqual({ source: 'unavailable' });
+  expect(countRows(sql, 'recent_views')).toBe(0);
+});
+
+test('a material whose upload finishes after logout is not added to the cached list', async () => {
+  const { session, store, server, sql, signIn } = signedIn();
+  await store.init();
+  await signIn('a1');
+  server.setOnline(false);
+  const { id } = await store.save(text('늦게 도착한 메모'));
+  server.setOnline(true);
+  const release = server.holdResponse('PUT', /^\/api\/materials\//);
+  const sending = store.sendPending();
+  await new Promise((resolve) => setTimeout(resolve, 0)); // 업로드가 서버에 닿을 때까지
+
+  await session.logout();
+  release();
+  await sending;
+
+  expect(server.saved.get(id)).toMatchObject({ accountId: 'a1' });
+  expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
 });
 
 test('an offline logout revokes the session on the next connection', async () => {
