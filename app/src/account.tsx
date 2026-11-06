@@ -11,7 +11,7 @@ import { colors } from './ui';
  * 로그인 수단 표시 이름. 서버 `Me.provider`에 공급자가 늘면 타입 검사가 여기 이름을 요구하고, 화면은 바꾸지 않는다
  * (기기에 남은 모르는 값은 그대로 보인다).
  */
-const PROVIDER_NAMES: Record<Provider, string> = { email: '이메일', google: 'Google' };
+const PROVIDER_NAMES: Record<Provider, string> = { email: '이메일', google: 'Google', kakao: '카카오' };
 export const providerLabel = (provider: Provider) => PROVIDER_NAMES[provider] ?? provider;
 
 export type AccountView = {
