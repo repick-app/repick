@@ -25,11 +25,7 @@ class MapTest extends S1Test {
     @BeforeEach
     void signIn() {
         runAllPendingJobs();
-        var email = "map-" + UUID.randomUUID() + "@example.com";
-        post("/api/auth/email/code", Map.of("email", email));
-        token = (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-1"))
-                .getBody().get("token");
+        token = signUp();
     }
 
     /** 장소 항목 하나. address가 있으면 원본에서 읽은 ‘주소’ 속성을 붙인다. */

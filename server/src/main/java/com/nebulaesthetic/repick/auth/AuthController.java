@@ -17,23 +17,14 @@ import java.util.UUID;
 @RestController
 class AuthController {
 
-    private final EmailLoginService emailLogin;
     private final SessionService sessions;
     private final SocialLoginService socialLogin;
     private final AccountDeletion deletion;
 
-    AuthController(EmailLoginService emailLogin, SessionService sessions, SocialLoginService socialLogin,
-                   AccountDeletion deletion) {
-        this.emailLogin = emailLogin;
+    AuthController(SessionService sessions, SocialLoginService socialLogin, AccountDeletion deletion) {
         this.sessions = sessions;
         this.socialLogin = socialLogin;
         this.deletion = deletion;
-    }
-
-    record EmailCodeRequest(String email) {
-    }
-
-    record EmailCodeVerification(String email, String code, String deviceInstallId) {
     }
 
     record LoginNonce(String nonce) {
@@ -43,18 +34,6 @@ class AuthController {
     }
 
     record Me(UUID accountId, String provider, @JsonInclude(JsonInclude.Include.NON_NULL) String email) {
-    }
-
-    @PostMapping("/api/auth/email/code")
-    @ResponseStatus(HttpStatus.ACCEPTED)
-    void requestCode(@RequestBody EmailCodeRequest req) {
-        emailLogin.requestCode(req.email());
-    }
-
-    @PostMapping("/api/auth/email/session")
-    @ResponseStatus(HttpStatus.CREATED)
-    NewSession verify(@RequestBody EmailCodeVerification req) {
-        return emailLogin.verify(req.email(), req.code(), req.deviceInstallId());
     }
 
     @PostMapping("/api/auth/nonce")

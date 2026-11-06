@@ -122,10 +122,9 @@ function fakeServer() {
     const json = (status: number, body: unknown) =>
       new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
     if (failAll) return json(503, {});
-    if (url.pathname === '/api/auth/email/session') {
-      const body = (await req.json()) as { email: string; code: string };
-      if (body.code !== '123456') return json(400, { error: 'code_invalid' });
-      const account = body.email.split('@')[0];
+    if (url.pathname === '/api/auth/google/session') {
+      // 시험에서는 ID 토큰이 곧 계정이다.
+      const account = ((await req.json()) as { idToken: string }).idToken;
       authFailures.delete(account);
       return json(201, { token: `token-${account}`, accountId: account });
     }
@@ -147,7 +146,7 @@ function fakeServer() {
       authFailures.set(accountId, 'account_deleted');
       return new Response(null, { status: 204 });
     }
-    if (url.pathname === '/api/me') return json(200, { accountId, email: `${accountId}@example.com`, provider: 'email' });
+    if (url.pathname === '/api/me') return json(200, { accountId, email: `${accountId}@example.com`, provider: 'google' });
     const id = url.pathname.match(/^\/api\/materials\/(.+)$/)?.[1];
     if (url.pathname.startsWith('/api/suggestions')) {
       // 목적 질문 하나(근거 자료는 보낸 자료 전부). 규칙·상태 전이는 서버 S1이 지킨다.
@@ -1819,7 +1818,8 @@ function signedIn({
     newId: () => `id-${++n}`,
     now: () => new Date((clock += 1000)),
   });
-  const signIn = async (account: string) => expect(await session.verifyCode(`${account}@example.com`, '123456')).toEqual({ ok: true });
+  const signIn = async (account: string) =>
+    expect(await session.signInWithIdToken('google', account, `nonce-${account}`)).toEqual({ ok: true });
   return { session, store, server, sql, files, signIn };
 }
 
@@ -1903,7 +1903,7 @@ test('logging out revokes the session, deletes recent copies and keeps unsent ma
   expect(sql.db.prepare(`select value from settings where key = 'server_list'`).get()).toBeUndefined();
   expect(files.data.get(`originals/${unsent.id}`)).toBe('보내지 못한 메모');
   expect(await store.pendingCounts()).toEqual({ a1: 1 });
-  expect(await session.accounts()).toEqual({ a1: { label: 'a1@example.com', provider: 'email' } });
+  expect(await session.accounts()).toEqual({ a1: { label: 'a1@example.com', provider: 'google' } });
   await expect(store.save(text('로그아웃 뒤 저장'))).rejects.toThrow();
 });
 

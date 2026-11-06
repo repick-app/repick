@@ -41,14 +41,7 @@ class ShareTest extends S1Test {
     void signIn() {
         runAllPendingJobs();
         email = "share-" + UUID.randomUUID() + "@example.com";
-        token = signUp(email);
-    }
-
-    String signUp(String email) {
-        post("/api/auth/email/code", Map.of("email", email));
-        return (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", "device-1"))
-                .getBody().get("token");
+        token = signInAs("google", "share-" + UUID.randomUUID(), email, "device-1");
     }
 
     /** 대상 항목 이름들로 정리 결과를 만든다. 첫 항목에 속성(검색 근거)과 요약이 있다. */
@@ -382,7 +375,7 @@ class ShareTest extends S1Test {
         var text = saveText("조던 메모", "나이키 에어 조던 1");
         var target = targetNamed("나이키 에어 조던 1");
         var page = share(target, selection(List.of(text), false, false));
-        var stranger = signUp("stranger-" + UUID.randomUUID() + "@example.com");
+        var stranger = signUp();
 
         assertThat(send("GET", "/api/targets/" + target + "/share", null, stranger).getStatusCode().value())
                 .isEqualTo(404);

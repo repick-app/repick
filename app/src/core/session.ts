@@ -18,7 +18,7 @@ export interface DeviceCleanup {
 
 export type Api = Client<paths>;
 export type ErrorCode = components['schemas']['Error']['error'];
-export type Result = { ok: true } | { ok: false; error: ErrorCode; retryAfterSeconds?: number };
+export type Result = { ok: true } | { ok: false; error: ErrorCode };
 /**
  * - signed_in: 토큰이 있다.
  * - reauth_required: 서버가 세션을 더 받지 않는다(`session_invalid`). 새 저장은 원래 계정에 귀속되고 보내지 않는다.
@@ -199,20 +199,6 @@ export function createSessionCore({
     },
 
     flushRevoke,
-
-    async requestCode(email: string): Promise<Result> {
-      const { error } = await api.POST('/api/auth/email/code', { body: { email } });
-      return error ? { ok: false, ...error } : { ok: true };
-    },
-
-    async verifyCode(email: string, code: string): Promise<Result> {
-      const { data, error } = await api.POST('/api/auth/email/session', {
-        body: { email, code, deviceInstallId: await deviceInstallId() },
-      });
-      if (error) return { ok: false, ...error };
-      await signedIn(data.accountId, data.token, { label: email.trim().toLowerCase(), provider: 'email' });
-      return { ok: true };
-    },
 
     /** 소셜 로그인 한 번에 쓸 서버의 일회용 nonce. 공급자 SDK에 넘겨 ID 토큰에 담는다. */
     async loginNonce(): Promise<string> {

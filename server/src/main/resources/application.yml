@@ -5,9 +5,6 @@ spring:
     url: jdbc:postgresql://localhost:5432/repick
     username: repick
     password: repick
-  mail:
-    host: localhost
-    port: 1025
   servlet:
     multipart:
       # 파일 하나는 원본 크기 상한까지. 요청 전체는 원본 + HEIC 미리보기 + 필드를 담을 만큼.
@@ -22,14 +19,9 @@ logging:
 # 시작값. 실제 운영 수치는 정하지 않았다(명세 #43 ‘수치를 정하지 않은 설정값’).
 repick:
   auth:
-    code-ttl: 10m
-    code-max-attempts: 5
-    code-resend-interval: 60s
     session-ttl: 90d
     # 소셜 로그인 nonce(서버가 로그인마다 주는 일회용 값)의 유효 시간
     login-nonce-ttl: 10m
-    # 로컬 개발용 값. 배포 환경에서는 REPICK_AUTH_CODE_HASH_SECRET로 바꾼다.
-    code-hash-secret: ${REPICK_AUTH_CODE_HASH_SECRET:local-dev-only-secret}
     google:
       # ID 토큰 aud로 받아들일 Google OAuth 클라이언트 ID(웹 클라이언트 ID와 iOS 클라이언트 ID, 쉼표로 구분).
       # 저장소에 넣지 않는다. 비어 있으면 Google 로그인은 identity_invalid로 거절된다(README ‘Google 로그인 설정’).

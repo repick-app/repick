@@ -9,7 +9,8 @@ export type ProviderOutcome =
 
 export type SignInOutcome = { ok: true } | { ok: false; message: string };
 
-const NAMES: Record<SocialProvider, string> = { google: 'Google', kakao: '카카오' };
+/** 로그인 수단 표시 이름 */
+export const PROVIDER_NAMES: Record<SocialProvider, string> = { google: 'Google', kakao: '카카오' };
 
 const UNREACHABLE = { ok: false as const, message: '연결할 수 없어요. 잠시 후 다시 시도해 주세요.' };
 
@@ -22,7 +23,7 @@ export async function continueWith(
   obtain: (nonce: string) => Promise<ProviderOutcome>,
   session: Pick<SessionCore, 'loginNonce' | 'signInWithIdToken'>,
 ): Promise<SignInOutcome> {
-  const name = NAMES[provider];
+  const name = PROVIDER_NAMES[provider];
   const failed = (code?: string) => ({
     ok: false as const,
     message: `${name} 로그인을 마치지 못했어요. 잠시 후 다시 시도해 주세요.${code ? ` (${code})` : ''}`,

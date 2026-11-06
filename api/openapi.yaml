@@ -7,57 +7,6 @@ servers:
 security:
   - session: []
 paths:
-  /api/auth/email/code:
-    post:
-      operationId: requestEmailCode
-      summary: 이메일로 6자리 인증 코드를 보낸다. 가입 여부와 관계없이 같은 응답이다.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EmailCodeRequest'
-      responses:
-        '202':
-          description: 코드 발송을 접수했다.
-        '400':
-          description: 이메일 형식이 틀렸다(`email_invalid`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          description: 재발송 간격 안이다(`resend_too_soon`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /api/auth/email/session:
-    post:
-      operationId: verifyEmailCode
-      summary: 인증 코드를 확인하고 기기 세션을 만든다. 처음 인증한 이메일이면 계정을 만든다.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EmailCodeVerification'
-      responses:
-        '201':
-          description: 로그인했다.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Session'
-        '400':
-          description: >
-            코드가 거절됐다. `code_invalid`(틀림·없음), `code_expired`, `code_attempts_exceeded`, `code_used`.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
   /api/auth/nonce:
     post:
       operationId: issueLoginNonce
@@ -1846,22 +1795,6 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
   schemas:
-    EmailCodeRequest:
-      type: object
-      required: [email]
-      properties:
-        email:
-          type: string
-    EmailCodeVerification:
-      type: object
-      required: [email, code, deviceInstallId]
-      properties:
-        email:
-          type: string
-        code:
-          type: string
-        deviceInstallId:
-          type: string
     Session:
       type: object
       required: [token, accountId]
@@ -1879,8 +1812,7 @@ components:
           type: string
           format: uuid
         provider:
-          type: string
-          enum: [email, google, kakao]
+          $ref: '#/components/schemas/SocialProvider'
           description: 이 계정의 로그인 수단(설정의 ‘로그인 수단’)
         email:
           type: string
@@ -3521,12 +3453,6 @@ components:
         error:
           type: string
           enum:
-            - email_invalid
-            - resend_too_soon
-            - code_invalid
-            - code_expired
-            - code_attempts_exceeded
-            - code_used
             - session_invalid
             - account_deleted
             - identity_invalid
@@ -3553,6 +3479,3 @@ components:
             - share_preview_stale
             - share_active
             - share_not_found
-        retryAfterSeconds:
-          type: integer
-          description: '`resend_too_soon`일 때 다시 요청할 수 있을 때까지 남은 초'

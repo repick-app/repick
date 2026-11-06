@@ -43,14 +43,6 @@ class AccountDeletionTest extends LinkFixture {
                 .retrieve().toEntity(Map.class);
     }
 
-    String emailLogin(String email, String device) {
-        clock.advance(java.time.Duration.ofMinutes(2)); // 같은 이메일의 재발송 간격
-        post("/api/auth/email/code", Map.of("email", email));
-        return (String) post("/api/auth/email/session",
-                Map.of("email", email, "code", mail.lastCodeFor(email), "deviceInstallId", device))
-                .getBody().get("token");
-    }
-
     String accountOf(String as) {
         return (String) get("/api/me", as).getBody().get("accountId");
     }
@@ -102,8 +94,10 @@ class AccountDeletionTest extends LinkFixture {
 
     @Test
     void deletingBlocksEverySessionTheShareWebAndUploadsBeforeAnyDataIsDeleted() {
+        var subject = "two-devices-" + UUID.randomUUID();
+        token = signInAs("google", subject, null, "device-1");
+        var otherDevice = signInAs("google", subject, null, "device-2");
         var account = accountOf(token);
-        var otherDevice = emailLogin((String) get("/api/me", token).getBody().get("email"), "device-2");
         var material = save(mention("책방 무사", "", "식별"));
         var share = shareOf(material, token);
         assertThat(openShare(share)).isEqualTo(200);
@@ -168,50 +162,30 @@ class AccountDeletionTest extends LinkFixture {
         assertThat(openShare(keptShare)).isEqualTo(200);
     }
 
-    @Test
-    void theSameIdentityLogsInAgainIntoANewEmptyAccountWhileDeletingAndAfterDeleted() {
-        var email = "again-" + UUID.randomUUID() + "@example.com";
-        var first = emailLogin(email, "device-1");
+    @ParameterizedTest
+    @ValueSource(strings = {"google", "kakao"})
+    void theSameIdentityLogsInAgainIntoANewEmptyAccountWhileDeletingAndAfterDeleted(String provider) {
+        var subject = provider + "-sub-" + UUID.randomUUID();
+        var first = signInAs(provider, subject, "s@example.com", "device-1");
         var firstAccount = accountOf(first);
         save(mention("책방 무사", "", "식별"), first);
         assertThat(deleteAccount(first).getStatusCode().value()).isEqualTo(204);
 
         // 삭제 작업 전(deleting)에도 새 빈 계정이다.
-        var second = emailLogin(email, "device-1");
+        var second = signInAs(provider, subject, "s@example.com", "device-1");
         var secondAccount = accountOf(second);
         assertThat(secondAccount).isNotEqualTo(firstAccount);
         assertThat((List<?>) get("/api/materials", second).getBody().get("materials")).isEmpty();
         assertThat(targets(second)).isEmpty();
+        // 다시 로그인해도 삭제 중인 이전 계정은 되살아나지 않는다.
+        assertAccountDeleted(get("/api/me", first));
 
         runAllPendingJobs();
         assertThat(deleteAccount(second).getStatusCode().value()).isEqualTo(204);
         runAllPendingJobs();
-        var third = emailLogin(email, "device-1");
+        var third = signInAs(provider, subject, "s@example.com", "device-1");
         assertThat(accountOf(third)).isNotIn(firstAccount, secondAccount);
-        assertThat(get("/api/me", third).getBody()).containsEntry("email", email);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"google", "kakao"})
-    void aSocialIdentityAlsoComesBackAsANewEmptyAccount(String provider) {
-        var subject = provider + "-sub-" + UUID.randomUUID();
-        var first = social(provider, subject);
-        var firstAccount = accountOf(first);
-        save(mention("책방 무사", "", "식별"), first);
-        assertThat(deleteAccount(first).getStatusCode().value()).isEqualTo(204);
-
-        var second = social(provider, subject);
-        assertThat(accountOf(second)).isNotEqualTo(firstAccount);
-        assertThat((List<?>) get("/api/materials", second).getBody().get("materials")).isEmpty();
-        // 다시 로그인해도 삭제 중인 이전 계정은 되살아나지 않는다.
-        assertAccountDeleted(get("/api/me", first));
-    }
-
-    String social(String provider, String subject) {
-        var nonce = (String) post("/api/auth/nonce", Map.of()).getBody().get("nonce");
-        return (String) post("/api/auth/" + provider + "/session", Map.of("idToken",
-                social.idToken(provider, subject, "s@example.com", nonce), "nonce", nonce, "deviceInstallId", "device-1"))
-                .getBody().get("token");
+        assertThat(get("/api/me", third).getBody()).containsEntry("email", "s@example.com");
     }
 
     @Test

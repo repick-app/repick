@@ -6,8 +6,7 @@ import java.time.Duration;
 import java.util.List;
 
 @ConfigurationProperties("repick.auth")
-public record AuthProperties(Duration codeTtl, int codeMaxAttempts, Duration codeResendInterval, Duration sessionTtl,
-                             String codeHashSecret, Duration loginNonceTtl, Google google, Kakao kakao) {
+public record AuthProperties(Duration sessionTtl, Duration loginNonceTtl, Google google, Kakao kakao) {
 
     public AuthProperties {
         // 설정에 공급자 절이 없으면 키 없음(그 공급자 로그인을 모두 거절)으로 둔다.
