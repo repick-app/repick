@@ -195,17 +195,23 @@ export function enrichBand(
     const kind = item.classifications.find((c) => c.key === 'kind')?.value;
     return {
       band: (
-        <Band
-          tone="info"
-          medium
-          toneBody
-          title={`${byPhoto ? '새 사진으로도' : '더한 단서로도'} ${kind ? `어떤 ${kind}인지` : `‘${itemName(item)}’를`} 정하지 못했어요`}
-          body={
-            byPhoto
-              ? '분석은 정상적으로 끝났어요. 두 사진 모두 보관돼요.'
-              : '분석은 정상적으로 끝났어요. 더한 단서와 사진은 그대로 보관돼요.'
-          }
-        />
+        // 보이는 글은 시안 문구, 읽어 주는 이름은 기존 문구다(Band는 라벨을 받지 않는다).
+        <View
+          accessible
+          accessibilityLabel={`${byPhoto ? '새 사진으로도' : '더한 단서로도'} ‘${itemName(item)}’를 정하지 못했어요. 분석은 정상적으로 끝났어요. 더한 단서와 사진은 그대로 보관돼요.`}
+        >
+          <Band
+            tone="info"
+            medium
+            toneBody
+            title={`${byPhoto ? '새 사진으로도' : '더한 단서로도'} ${kind ? `어떤 ${kind}인지` : `‘${itemName(item)}’를`} 정하지 못했어요`}
+            body={
+              byPhoto
+                ? '분석은 정상적으로 끝났어요. 두 사진 모두 보관돼요.'
+                : '분석은 정상적으로 끝났어요. 더한 단서와 사진은 그대로 보관돼요.'
+            }
+          />
+        </View>
       ),
       action: { label: '다른 단서 보완', onPress: () => onEnrich(item) },
     };
