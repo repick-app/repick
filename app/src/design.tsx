@@ -386,6 +386,7 @@ export function BottomSheet({
   headerLink,
   subtitle,
   dense,
+  dismissOnScrim = true,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -405,13 +406,16 @@ export function BottomSheet({
   subtitle?: string;
   /** 내용 사이 간격 8(108:956·109:1075) */
   dense?: boolean;
+  /** false면 배경 흐림을 눌러도 닫지 않는다(뒤로 가기는 onClose 그대로). */
+  dismissOnScrim?: boolean;
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
         <Pressable
           style={[styles.scrim, { backgroundColor: scrim }]}
-          onPress={onClose}
+          onPress={dismissOnScrim ? onClose : undefined}
+          accessible={dismissOnScrim}
           accessibilityRole="button"
           accessibilityLabel="닫기"
         />
