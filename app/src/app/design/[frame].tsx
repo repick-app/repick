@@ -16,7 +16,8 @@ export default function DesignFrame() {
   useEffect(() => {
     const state = navigation.getState();
     if (state && state.routes.length > 1) {
-      navigation.reset({ index: 0, routes: [{ name: 'design/[frame]', params: { frame } }] } as never);
+      // 부분 상태로는 처리되지 않는다(‘RESET was not handled’). 지금 상태에서 이 화면만 남긴 완전한 상태로 바꾼다.
+      navigation.reset({ ...state, index: 0, routes: [state.routes[state.index]] } as never);
     }
   }, [navigation, frame]);
   if (!__DEV__) return <Redirect href="/" />;
