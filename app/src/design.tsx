@@ -13,6 +13,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
+import { Icon, type IconName } from './icons';
 import { colors, disabledOpacity, fonts, radius, size, space, type } from './ui';
 
 export type Tone = 'info' | 'warn' | 'danger' | 'neutral';
@@ -89,23 +90,45 @@ const BUTTON_TEXT = {
   danger: colors.textOnAction,
 };
 
-type ChipVariant = 'page' | 'card' | 'selected' | 'quick' | 'quickSelected' | 'info';
+type ChipVariant = 'page' | 'card' | 'selected' | 'quick' | 'quickSelected' | 'info' | 'neutral' | 'add' | 'map';
 /**
  * 칩. page: 홈 빠른 검색어(흰 바탕·테두리), card: 대상 탭 종류 칩(회색 바탕), selected: 고른 칩,
  * quick·quickSelected: 보관함 빠른 검색어(테두리 없음·모서리 16, D1 130:1234·130:1312), info: 고른 조건(43:228).
- * removable이면 뒤에 ‘✕’를 붙인다(43:240).
+ * neutral(57:732), add(테두리만, 57:823), map(지도 칩, 모서리 14, 131:1476).
+ * compact는 px10·py6(정리 정보 수정 57:800·57:802·58:737). icon은 앞에 붙는 16 아이콘(131:1476).
+ * removable이면 뒤에 ‘✕’ 글자(43:240), removable='icon'이면 icon/x 14(57:819)를 붙인다.
  */
 export function Chip({
   label,
   variant = 'page',
   removable,
+  compact,
+  icon,
   ...props
-}: Omit<PressableProps, 'style' | 'children'> & { label: string; variant?: ChipVariant; removable?: boolean }) {
+}: Omit<PressableProps, 'style' | 'children'> & {
+  label: string;
+  variant?: ChipVariant;
+  removable?: boolean | 'icon';
+  compact?: boolean;
+  icon?: IconName;
+}) {
   const color = CHIP_TEXT[variant];
   return (
-    <Pressable accessibilityRole="button" {...props} style={[styles.chip, CHIP[variant], removable && styles.chipRemovable]}>
+    <Pressable
+      accessibilityRole="button"
+      {...props}
+      style={[
+        styles.chip,
+        CHIP[variant],
+        compact && styles.chipCompact,
+        (removable || icon) && styles.chipWithIcon,
+        removable === true && styles.chipRemovable,
+      ]}
+    >
+      {icon && <Icon name={icon} color={color} size={16} />}
       <Text style={[type.label, { color }]}>{label}</Text>
-      {removable && <Text style={[type.caption, { color }]}>✕</Text>}
+      {removable === true && <Text style={[type.caption, { color }]}>✕</Text>}
+      {removable === 'icon' && <Icon name="x" color={color} size={size.icon14} />}
     </Pressable>
   );
 }
@@ -116,6 +139,9 @@ const CHIP_TEXT: Record<ChipVariant, string> = {
   quick: colors.textPrimary,
   quickSelected: colors.textOnAction,
   info: colors.statusInfoText,
+  neutral: colors.textPrimary,
+  add: colors.actionPrimary,
+  map: colors.statusInfoText,
 };
 const CHIP = StyleSheet.create({
   page: { backgroundColor: colors.bgPage, borderWidth: size.border, borderColor: colors.borderSubtle },
@@ -125,6 +151,9 @@ const CHIP = StyleSheet.create({
   quick: { backgroundColor: colors.bgPage, borderRadius: radius.chip, paddingVertical: space.s6 },
   quickSelected: { backgroundColor: colors.actionPrimary, borderRadius: radius.chip, paddingVertical: space.s6 },
   info: { backgroundColor: colors.statusInfoBg, paddingVertical: space.s7 },
+  neutral: { backgroundColor: colors.statusNeutralBg, paddingVertical: space.s7 },
+  add: { borderWidth: size.border, borderColor: colors.borderSubtle },
+  map: { backgroundColor: colors.statusInfoBg, borderRadius: radius.card, paddingHorizontal: space.s10, paddingVertical: space.s6 },
 });
 
 /** 섹션 헤더: 제목(Heading) + 오른쪽 링크(Label, action/primary). 홈 50:473 */
@@ -143,13 +172,66 @@ export function SectionHeader({ title, link, onLink }: { title: string; link?: s
   );
 }
 
-/** 안내 띠(정보·주의·문제·중립): 제목(Body Strong, 상태 글자색) + 설명(Caption, text/secondary). A6 116:987 */
-export function Band({ tone, title, body, children }: { tone: Tone; title: string; body?: string; children?: ReactNode }) {
+/**
+ * 안내 띠(정보·주의·문제·중립): 제목(Body Strong, 상태 글자색) + 설명(Caption, text/secondary). A6 116:987
+ * icon: 제목 앞 18 아이콘(간격 6, 33:144·33:201·58:797). toneBody: 설명도 상태 글자색(33:206·58:802).
+ * loose: 제목과 설명 간격 8(33:143·58:796).
+ */
+export function Band({
+  tone,
+  title,
+  body,
+  icon,
+  toneBody,
+  loose,
+  children,
+}: {
+  tone: Tone;
+  title: string;
+  body?: string;
+  icon?: IconName;
+  toneBody?: boolean;
+  loose?: boolean;
+  children?: ReactNode;
+}) {
+  const heading = <Text style={[type.bodyStrong, styles.bandTitle, { color: TONE[tone].text }]}>{title}</Text>;
   return (
-    <View style={[styles.band, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
-      <Text style={[type.bodyStrong, { color: TONE[tone].text }]}>{title}</Text>
-      {body ? <Text style={[type.caption, { color: colors.textSecondary }]}>{body}</Text> : null}
+    <View style={[styles.band, loose && styles.bandLoose, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
+      {icon ? (
+        <View style={styles.bandHead}>
+          <Icon name={icon} color={TONE[tone].text} size={size.icon18} />
+          {heading}
+        </View>
+      ) : (
+        heading
+      )}
+      {body ? <Text style={[type.caption, { color: toneBody ? TONE[tone].text : colors.textSecondary }]}>{body}</Text> : null}
       {children}
+    </View>
+  );
+}
+
+/** 토글(33:256). 꺼짐은 status/neutral-bg, 켜짐은 action/primary. */
+export function Toggle({ value, onValueChange, label }: { value: boolean; onValueChange: (v: boolean) => void; label: string }) {
+  return (
+    <Pressable
+      onPress={() => onValueChange(!value)}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value }}
+      style={[styles.toggle, { backgroundColor: value ? colors.actionPrimary : colors.statusNeutralBg }]}
+    >
+      <View style={[styles.knob, value && styles.knobOn]} />
+    </Pressable>
+  );
+}
+
+/** 화면 안에 놓이는 어두운 완료 알림(N3 58:723): 체크 18 + Label */
+export function InlineToast({ text }: { text: string }) {
+  return (
+    <View style={styles.inlineToast} accessibilityLiveRegion="polite">
+      <Icon name="check" color={colors.textOnAction} size={size.icon18} />
+      <Text style={[type.label, styles.inlineToastText]}>{text}</Text>
     </View>
   );
 }
@@ -310,19 +392,42 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     paddingHorizontal: space.s12,
-    paddingVertical: space.s7 - size.border,
+    paddingVertical: space.s7,
     borderRadius: radius.pill,
   },
-  chipRemovable: { paddingRight: space.s8, gap: space.s4 },
+  chipRemovable: { paddingRight: space.s8 },
+  chipWithIcon: { gap: space.s4 },
+  chipCompact: { paddingHorizontal: space.s10, paddingVertical: space.s6 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   sectionTitle: { flex: 1, color: colors.textPrimary },
   band: { padding: space.s14, borderRadius: radius.card, gap: space.s4 },
+  bandLoose: { gap: space.s8 },
+  bandHead: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
+  bandTitle: { flexShrink: 1 },
+  toggle: {
+    width: size.toggleWidth,
+    height: size.toggleHeight,
+    borderRadius: radius.toggle,
+    padding: (size.toggleHeight - size.toggleKnob) / 2,
+  },
+  knob: { width: size.toggleKnob, height: size.toggleKnob, borderRadius: size.toggleKnob / 2, backgroundColor: colors.bgPage },
+  knobOn: { alignSelf: 'flex-end' },
+  inlineToast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s8,
+    backgroundColor: colors.textPrimary,
+    borderRadius: radius.control,
+    paddingHorizontal: space.s14,
+    paddingVertical: space.s12,
+  },
+  inlineToastText: { flex: 1, color: colors.textOnAction },
   materialCard: {
     backgroundColor: colors.bgPage,
     borderWidth: size.border,
     borderColor: colors.borderSubtle,
     borderRadius: radius.card,
-    padding: space.s12 - size.border,
+    padding: space.s12,
     gap: space.s12,
   },
   materialRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
@@ -341,7 +446,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.s12,
     height: 80,
-    padding: space.s12 - size.border,
+    padding: space.s12,
     backgroundColor: colors.bgCard,
     borderWidth: size.border,
     borderColor: colors.borderSubtle,

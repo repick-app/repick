@@ -100,6 +100,10 @@ export const radius = {
   card: 14,
   /** 대상 카드 */
   targetCard: 16,
+  /** 자료 상세 원본 미리보기·회색 패널(33:101, 57:723, 57:806) */
+  panel: 16,
+  /** 토글(48×28) */
+  toggle: 14,
   /** 바텀 시트 위 모서리 */
   sheet: 20,
   /** 회색 바탕 바텀 시트 위 모서리(P3 77:1073) */
@@ -140,6 +144,14 @@ export const size = {
   labelColumn: 36,
   /** 대표 정보·위치 카드의 이름 칸(P1 77:935, L 34:341) */
   labelColumnWide: 44,
+  /** 자료 상세 대상 미확인 표의 이름 칸(G 33:245) */
+  labelColumnXL: 60,
+  /** 사진이 없을 때 원본 미리보기 높이(자료 상세 33:237·131:1474·121:1096) */
+  preview: 170,
+  /** 토글(33:256) */
+  toggleWidth: 48,
+  toggleHeight: 28,
+  toggleKnob: 22,
   /** 빈 화면 위 여백(T4 66:986) */
   emptyTop: 140,
   /** 바텀 시트 손잡이 */
@@ -160,5 +172,7 @@ export const size = {
  */
 /** 꺼진 버튼(M9 53:854 opacity-40) */
 export const disabledOpacity = 0.4;
+/** 오프라인이라 쓸 수 없는 버튼(B2 120:1078 opacity-50) */
+export const offlineOpacity = 0.5;
 
 export const screenTop = (insetTop: number) => insetTop + 56 - 47;
