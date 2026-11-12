@@ -8,7 +8,7 @@ import { planShare } from './core/share';
 import { PROVIDER_NAMES } from './core/socialSignIn';
 import { Band, BottomSheet, Button } from './design';
 import { useFixture } from './fixture';
-import { colors, type } from './ui';
+import { colors, radius, size, space, type } from './ui';
 
 /** 로그인 수단 표시 이름. 기기에 남은 모르는 값(없앤 이메일 로그인 등)은 그대로 보인다. */
 export const providerLabel = (provider: Provider) => PROVIDER_NAMES[provider] ?? provider;
@@ -156,15 +156,17 @@ export function LogoutSheet({ visible, pending, onClose }: { visible: boolean; p
   );
 }
 
-const RECEIVED = { image: '받은 사진은', link: '받은 링크는', text: '받은 글은' };
+export const RECEIVED = { image: '받은 사진은', link: '받은 링크는', text: '받은 글은' };
 
 /**
  * A5 로그아웃 상태에서 다른 앱의 공유를 받았을 때. 받은 것은 저장하지 않는다(이전 계정에 몰래 들어가지 않게).
  * ‘repick 열기’는 로그인 화면에 남고, ‘닫기’는 원래 앱으로 돌아간다(Android).
  */
 export function SignedOutShareSheet() {
+  const fixture = useFixture()?.share;
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
-  const plan = useMemo(() => planShare(shareIntent), [shareIntent]);
+  const shared = fixture ?? shareIntent;
+  const plan = useMemo(() => planShare(shared), [shared]);
   const images = plan.materials.filter((m) => m.kind === 'image').length;
   const kind = plan.materials[0]?.kind;
   const what = images ? `받은 사진 ${images}장은` : kind ? RECEIVED[kind] : '받은 자료는';
@@ -173,25 +175,22 @@ export function SignedOutShareSheet() {
     if (Platform.OS === 'android') BackHandler.exitApp();
   };
   return (
-    <Modal visible={hasShareIntent} transparent animationType="slide" onRequestClose={close}>
+    <Modal visible={!!fixture || hasShareIntent} transparent animationType="slide" onRequestClose={close}>
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.handle} />
-          <Text style={styles.title}>repick에 저장하려면 로그인이 필요해요</Text>
-          <Text style={styles.muted12}>{what} 저장하지 않았어요. repick을 열어 로그인한 뒤 다시 공유해 주세요.</Text>
-          <Pressable style={styles.primary} onPress={() => resetShareIntent()} accessibilityRole="button">
-            <Text style={styles.primaryText}>repick 열기</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} onPress={close} accessibilityRole="button">
-            <Text style={styles.secondaryText}>닫기</Text>
-          </Pressable>
+          <Text style={[type.heading, styles.fill, { color: colors.textPrimary }]}>repick에 저장하려면 로그인이 필요해요</Text>
+          <Text style={[type.caption, styles.fill, styles.mutedText]}>
+            {what} 저장하지 않았어요. repick을 열어 로그인한 뒤 다시 공유해 주세요.
+          </Text>
+          <Button label="repick 열기" onPress={() => resetShareIntent()} style={styles.fill} />
+          <Button kind="secondary" label="닫기" onPress={close} style={styles.fill} />
         </View>
       </View>
     </Modal>
   );
 }
 
-// shortcut: 시트·버튼 스타일이 deletion.tsx·enrich.tsx와 같다. 다른 티켓 화면을 건드리지 않으려고 공용 시트로 빼지 않았다.
 const styles = StyleSheet.create({
   warn: { backgroundColor: colors.statusWarnBg, borderRadius: 14, padding: 14, gap: 4 },
   warnTitle: { fontSize: 15, fontWeight: '500', color: colors.statusWarnText },
@@ -199,30 +198,21 @@ const styles = StyleSheet.create({
   section: { fontSize: 17, fontWeight: '700', color: colors.textPrimary, marginTop: 6 },
   card: { backgroundColor: colors.bgPage, borderRadius: 14, padding: 14 },
   muted: { fontSize: 15, color: colors.textMuted },
-  muted12: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet: {
-    backgroundColor: colors.bgPage,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 32,
-    gap: 10,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-  },
-  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderSubtle },
-  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  mutedText: { color: colors.textMuted },
   primary: { backgroundColor: colors.actionPrimary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '500' },
-  secondary: {
+  // A5 115:1142·115:1143
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
+  sheet: {
     backgroundColor: colors.bgPage,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    height: 48,
+    paddingHorizontal: space.s16,
+    paddingTop: space.s12,
+    paddingBottom: space.s32,
+    gap: space.s10,
     alignItems: 'center',
-    justifyContent: 'center',
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
   },
-  secondaryText: { color: colors.textPrimary, fontSize: 15, fontWeight: '500' },
+  handle: { width: size.handleWidth, height: size.handleHeight, borderRadius: radius.handle, backgroundColor: colors.borderSubtle },
+  fill: { alignSelf: 'stretch' },
+  mutedText: { color: colors.textMuted },
 });
