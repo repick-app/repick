@@ -187,6 +187,13 @@ function linkText(link: Item['link'], name: string) {
   return `${target}${link.reason ? `${count} · ${link.reason}` : `${count} 보기`}`;
 }
 
+/** 연결 설명 줄의 접근성 이름(예전 ‘… 같은 대상의 자료 n개 보기 ›’ 링크 이름) */
+function linkName(link: Item['link']) {
+  if (!link) return undefined;
+  const line = `${link.targetName ? `${link.targetName} · ` : ''}같은 대상의 자료 ${link.materialCount ?? 1}개 보기 ›`;
+  return link.reason ? `${line}, ${link.reason}` : line;
+}
+
 function linkBadge(link: Item['link']) {
   if (!link) return null;
   if (link.state === 'linked') return link.needsConfirmation ? '연결 확인 필요 · 지금 연결과 다른 근거가 나왔어요' : null;
@@ -196,9 +203,10 @@ function linkBadge(link: Item['link']) {
 }
 
 /** 항목 행동 줄의 글자 단추(N1 57:738): 앞 단추는 연필 + action/primary, 뒤는 text/secondary */
-function ActionText({ label, onPress, pencil }: { label: string; onPress: () => void; pencil?: boolean }) {
+function ActionText({ label, onPress, pencil, edit }: { label: string; onPress: () => void; pencil?: boolean; edit?: boolean }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8} style={styles.action}>
+    // edit: 예전 ‘✎ …’ 수정 링크였던 단추라 접근성 이름을 그대로 둔다.
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={edit ? `✎ ${label}` : undefined} hitSlop={8} style={styles.action}>
       {pencil && <Icon name="pencil" color={colors.actionPrimary} size={size.icon14} />}
       <Text style={[type.label, { color: pencil ? colors.actionPrimary : colors.textSecondary }]}>{label}</Text>
     </Pressable>
@@ -246,21 +254,32 @@ function ItemRow({
     value: values.filter((v) => v.key === key).map((v) => v.value).join(' · '),
   }));
 
-  const actions: { label: string; onPress: () => void; pencil?: boolean }[] = [];
-  if (onEdit) actions.push({ label: '항목 정보 수정', onPress: onEdit, pencil: true });
+  const actions: { label: string; onPress: () => void; pencil?: boolean; edit?: boolean }[] = [];
+  if (onEdit) actions.push({ label: '항목 정보 수정', onPress: onEdit, pencil: true, edit: true });
   if (onLink && !work && link?.state === 'linked' && !link.needsConfirmation) actions.push({ label: '다른 대상에 연결', onPress: onLink });
   if (onLink && !work && link?.state === 'no_match') actions.push({ label: '대상에 연결', onPress: onLink });
-  if (onEnrich) actions.push({ label: '단서 더하기', onPress: onEnrich });
+  if (onEnrich) actions.push({ label: '단서 더하기', onPress: onEnrich, edit: true });
 
   return (
     <View style={styles.item}>
       {!facts && (
       <View style={styles.itemRow}>
-        <Pressable style={styles.itemMain} onPress={open} disabled={!open} accessibilityRole={linked ? 'link' : 'button'}>
+        <View style={styles.itemMain}>
           <Text style={[type.bodyStrong, styles.primary]}>{title}</Text>
-          {(linked || !readOnly) && <Text style={[type.caption, styles.muted]}>{linkText(link, item.name?.value ?? '')}</Text>}
-        </Pressable>
-        {linked && link?.mapKind && !work && (
+          {/* 누르는 곳은 연결 설명 줄뿐이다(이름 줄은 누르지 않는다). 연결 확인·보류는 아래 배지가 연결 비교로 간다. */}
+          {linked ? (
+            <Pressable
+              onPress={() => router.push({ pathname: '/target/[id]', params: { id: linked } })}
+              accessibilityRole="link"
+              accessibilityLabel={linkName(link)}
+            >
+              <Text style={[type.caption, styles.muted]}>{linkText(link, item.name?.value ?? '')}</Text>
+            </Pressable>
+          ) : (
+            !readOnly && <Text style={[type.caption, styles.muted]}>{linkText(link, item.name?.value ?? '')}</Text>
+          )}
+        </View>
+        {linked && link?.mapKind && (
           <Chip
             variant="map"
             icon="map-pin"
@@ -271,7 +290,7 @@ function ItemRow({
           />
         )}
         {/* 지도 칩이 있는 줄은 화살표 없이 칩만 둔다(D10 131:1482). */}
-        {open && !(linked && link?.mapKind && !work) && <Icon name="chev" color={colors.textMuted} size={size.iconSmall} />}
+        {open && !(linked && link?.mapKind) && <Icon name="chev" color={colors.textMuted} size={size.iconSmall} />}
       </View>
       )}
       {work && <StatusBadge tone={work === 'applying' ? 'info' : 'danger'} label={work === 'applying' ? '반영 중' : '반영 실패'} />}
@@ -425,7 +444,7 @@ export function OrganizationView({
         <View style={styles.card}>
           <View style={styles.between}>
             <Text style={[type.label, styles.muted, styles.grow]}>{problem ? '지금까지 정리된 정보' : '정리된 정보'}</Text>
-            {onEdit && <ActionText label="수정" pencil onPress={() => onEdit(null)} />}
+            {onEdit && <ActionText label="수정" pencil edit onPress={() => onEdit(null)} />}
           </View>
           {descriptiveTitle && (
             <InfoRow label="제목">

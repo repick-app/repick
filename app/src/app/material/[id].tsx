@@ -73,7 +73,7 @@ function MemoSection({
   const add =
     onSave &&
     (variant === 'clue' ? (
-      <Button kind="secondary" label="+ 메모 단서 추가" onPress={() => start('')} />
+      <Button kind="secondary" label="+ 메모 단서 추가" accessibilityLabel="+ 메모 추가" onPress={() => start('')} />
     ) : (
       <Pressable onPress={() => start('')} accessibilityRole="button" hitSlop={8}>
         <Text style={[variant === 'row' ? type.body : type.label, styles.action]}>+ 메모 추가</Text>
@@ -342,7 +342,13 @@ export default function MaterialDetail() {
               <Band tone="warn" icon="info" loose title={`확인할 내용 ${review.length}`}>
                 {review.map((r) =>
                   r.linkItemId && editable ? (
-                    <Pressable key={r.key} onPress={() => openLink(r.linkItemId!)} accessibilityRole="button" style={styles.reviewLine}>
+                    <Pressable
+                      key={r.key}
+                      onPress={() => openLink(r.linkItemId!)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`· ${r.text} ›`}
+                      style={styles.reviewLine}
+                    >
                       <Text style={[type.label, styles.warn, styles.grow]}>· {r.text}</Text>
                       <Icon name="chev" color={colors.statusWarnText} size={size.icon18} />
                     </Pressable>
@@ -404,6 +410,7 @@ export default function MaterialDetail() {
                 style={[styles.preview, styles.placeholder]}
                 onPress={() => detail.snapshot.url && Linking.openURL(detail.snapshot.url)}
                 accessibilityRole="link"
+                accessibilityLabel={detail.snapshot.url}
               >
                 <Text style={[type.label, styles.muted]}>원본 링크 · {host(detail.snapshot.url)}</Text>
               </Pressable>
