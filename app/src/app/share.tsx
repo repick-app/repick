@@ -203,7 +203,7 @@ export default function Share() {
         {state === 'failed' ? (
           <View style={styles.buttons}>
             <Button kind="secondary" label="취소" onPress={close} style={styles.half} />
-            <Button label="다시 저장" onPress={save} style={styles.half} />
+            <Button label="다시 저장" accessibilityLabel="다시 시도" onPress={save} style={styles.half} />
           </View>
         ) : (
           plan.materials.length > 0 && (
@@ -211,6 +211,7 @@ export default function Share() {
               label={
                 images.length > 1 ? `${plan.refused > 0 ? '사진 ' : ''}${images.length}장 저장` : '저장'
               }
+              accessibilityLabel={images.length > 1 ? `${images.length}장 저장` : '저장'}
               disabled={state === 'saving'}
               onPress={save}
               style={styles.fill}
