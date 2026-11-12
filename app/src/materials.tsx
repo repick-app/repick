@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     borderWidth: size.border,
     borderRadius: radius.control,
-    paddingHorizontal: space.s14 - size.border,
+    paddingHorizontal: space.s14,
   },
   searchText: { flex: 1, color: colors.textMuted },
   searchHint: { fontSize: 13, color: colors.textMuted, marginTop: 6 },
