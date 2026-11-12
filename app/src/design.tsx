@@ -1,0 +1,327 @@
+// Figma 공통 컴포넌트(repick/*)와 화면 여러 곳에서 반복되는 요소. 값은 get_design_context에서 읽었다(#113).
+// 화면은 색·글자·간격을 직접 적지 말고 이 컴포넌트와 ui.ts 토큰을 쓴다.
+import type { ReactNode } from 'react';
+import {
+  Image,
+  type ImageSourcePropType,
+  Modal,
+  Pressable,
+  type PressableProps,
+  type StyleProp,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native';
+import { colors, fonts, radius, size, space, type } from './ui';
+
+export type Tone = 'info' | 'warn' | 'danger' | 'neutral';
+
+const TONE = {
+  info: { bg: colors.statusInfoBg, text: colors.statusInfoText },
+  warn: { bg: colors.statusWarnBg, text: colors.statusWarnText },
+  danger: { bg: colors.statusDangerBg, text: colors.statusDangerText },
+  neutral: { bg: colors.statusNeutralBg, text: colors.statusNeutralText },
+} as const;
+
+/** repick/로고 · 가로. header는 51:579(앱 헤더 28px), home은 홈 50:523(심벌 30px)이다. */
+export function Logo({ variant = 'header' }: { variant?: 'header' | 'home' }) {
+  const s = LOGO[variant];
+  return (
+    <View style={[styles.logo, { gap: s.gap }]} accessibilityRole="header" accessibilityLabel="repick">
+      <Image source={require('../assets/figma/logo-symbol.png')} style={{ width: s.symbol, height: s.symbol }} />
+      <Text style={[styles.logoText, { fontSize: s.text, letterSpacing: s.tracking }]}>repick</Text>
+    </View>
+  );
+}
+const LOGO = {
+  header: { symbol: 28, text: 21.082, tracking: -0.9487, gap: 3.624 },
+  home: { symbol: 30, text: 23, tracking: -1.035, gap: 4 },
+} as const;
+
+/** repick/Status Badge (정보·주의·문제·중립) */
+export function StatusBadge({ tone = 'info', label }: { tone?: Tone; label: string }) {
+  return (
+    <View style={[styles.badge, { backgroundColor: TONE[tone].bg }]}>
+      <Text style={[type.label, { color: TONE[tone].text }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+type ButtonKind = 'primary' | 'secondary' | 'text';
+/** repick/Button (Primary·Secondary·Text). pill은 홈 ‘＋ 저장’처럼 모서리를 999로 둥글린 경우다. */
+export function Button({
+  kind = 'primary',
+  label,
+  pill,
+  style,
+  ...props
+}: Omit<PressableProps, 'style' | 'children'> & {
+  kind?: ButtonKind;
+  label: string;
+  pill?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      {...props}
+      style={[styles.button, BUTTON[kind], pill && styles.pill, props.disabled && styles.disabled, style]}
+    >
+      <Text style={[type.bodyStrong, { color: BUTTON_TEXT[kind] }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+const BUTTON = StyleSheet.create({
+  primary: { backgroundColor: colors.actionPrimary },
+  secondary: { backgroundColor: colors.bgPage, borderWidth: size.border, borderColor: colors.borderSubtle },
+  text: {},
+});
+const BUTTON_TEXT = { primary: colors.textOnAction, secondary: colors.textPrimary, text: colors.actionPrimary };
+
+/** 칩. page는 홈 빠른 검색어(흰 바탕), card는 대상 탭 종류 칩(회색 바탕), selected는 고른 칩이다. */
+export function Chip({
+  label,
+  variant = 'page',
+  ...props
+}: Omit<PressableProps, 'style' | 'children'> & { label: string; variant?: 'page' | 'card' | 'selected' }) {
+  const selected = variant === 'selected';
+  return (
+    <Pressable accessibilityRole="button" {...props} style={[styles.chip, CHIP[variant]]}>
+      <Text style={[type.label, { color: selected ? colors.textOnAction : colors.textPrimary }]}>{label}</Text>
+    </Pressable>
+  );
+}
+const CHIP = StyleSheet.create({
+  page: { backgroundColor: colors.bgPage, borderWidth: size.border, borderColor: colors.borderSubtle },
+  card: { backgroundColor: colors.bgCard, borderWidth: size.border, borderColor: colors.borderSubtle },
+  // 고른 칩은 테두리가 없다. 크기가 같도록 같은 색 테두리를 둔다.
+  selected: { backgroundColor: colors.actionPrimary, borderWidth: size.border, borderColor: colors.actionPrimary },
+});
+
+/** 섹션 헤더: 제목(Heading) + 오른쪽 링크(Label, action/primary). 홈 50:473 */
+export function SectionHeader({ title, link, onLink }: { title: string; link?: string; onLink?: () => void }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <Text style={[type.heading, styles.sectionTitle]} accessibilityRole="header">
+        {title}
+      </Text>
+      {link && (
+        <Pressable onPress={onLink} accessibilityRole="button" hitSlop={8}>
+          <Text style={[type.label, { color: colors.actionPrimary }]}>{link}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+/** 안내 띠(정보·주의·문제·중립): 제목(Body Strong, 상태 글자색) + 설명(Caption, text/secondary). A6 116:987 */
+export function Band({ tone, title, body, children }: { tone: Tone; title: string; body?: string; children?: ReactNode }) {
+  return (
+    <View style={[styles.band, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
+      <Text style={[type.bodyStrong, { color: TONE[tone].text }]}>{title}</Text>
+      {body ? <Text style={[type.caption, { color: colors.textSecondary }]}>{body}</Text> : null}
+      {children}
+    </View>
+  );
+}
+
+/** repick/자료 카드 (31:63). kindLabel은 썸네일이 없을 때 썸네일 자리에 쓰는 종류 이름이다. */
+export function MaterialCardView({
+  title,
+  meta,
+  kindLabel,
+  image,
+  badge,
+  footer,
+}: {
+  title: string;
+  meta: string;
+  kindLabel: string;
+  image?: ImageSourcePropType;
+  badge?: { tone: Tone; label: string };
+  /** 카드 아래 덧붙이는 내용(검색 근거 등) */
+  footer?: ReactNode;
+}) {
+  return (
+    <View style={styles.materialCard}>
+      <View style={styles.materialRow}>
+        <View style={styles.materialThumb}>
+          {image ? (
+            <Image source={image} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+          ) : (
+            <Text style={[type.caption, { color: colors.textMuted }]}>{kindLabel}</Text>
+          )}
+        </View>
+        <View style={styles.materialBody}>
+          <Text style={[type.bodyStrong, { color: colors.textPrimary }]} numberOfLines={2}>
+            {title}
+          </Text>
+          <Text style={[type.caption, { color: colors.textMuted }]} numberOfLines={1}>
+            {meta}
+          </Text>
+          {badge && <StatusBadge tone={badge.tone} label={badge.label} />}
+        </View>
+      </View>
+      {footer}
+    </View>
+  );
+}
+
+/** repick/대상 카드 (65:737, 기본·빈 대상) */
+export function TargetCard({
+  name,
+  meta,
+  badge,
+  empty,
+  image,
+}: {
+  name: string;
+  meta: string;
+  badge?: { tone: Tone; label: string };
+  /** 연결된 자료가 없는 대상: 점선 썸네일 ‘자료 없음’ */
+  empty?: boolean;
+  image?: ImageSourcePropType;
+}) {
+  return (
+    <View style={styles.targetCard}>
+      <View style={[styles.targetThumb, empty ? styles.targetThumbEmpty : styles.targetThumbFilled]}>
+        {image && !empty ? (
+          <Image source={image} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+        ) : (
+          <Text style={[type.caption, { color: colors.textMuted }]}>{empty ? '자료 없음' : '대표'}</Text>
+        )}
+      </View>
+      <View style={styles.materialBody}>
+        <Text style={[type.bodyStrong, { color: colors.textPrimary }]} numberOfLines={1}>
+          {name}
+        </Text>
+        <Text style={[type.caption, { color: colors.textSecondary }]} numberOfLines={1}>
+          {meta}
+        </Text>
+        {badge && <StatusBadge tone={badge.tone} label={badge.label} />}
+      </View>
+    </View>
+  );
+}
+
+/** 바텀 시트(D6 130:1519): 배경 흐림 + 위 모서리 20, 손잡이, 제목(Heading) */
+export function BottomSheet({
+  visible,
+  onClose,
+  title,
+  children,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.sheetRoot}>
+        <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="닫기" />
+        <View style={styles.sheet}>
+          <View style={styles.handle} />
+          {title ? (
+            <Text style={[type.heading, styles.sheetTitle]} accessibilityRole="header">
+              {title}
+            </Text>
+          ) : null}
+          {children}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  logo: { flexDirection: 'row', alignItems: 'center' },
+  logoText: { fontFamily: fonts.logo, color: colors.textLogo, includeFontPadding: false },
+  badge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: space.s8,
+    paddingVertical: space.s3,
+    borderRadius: radius.badge,
+  },
+  button: {
+    height: size.button,
+    paddingHorizontal: space.s18,
+    borderRadius: radius.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pill: { borderRadius: radius.pill },
+  disabled: { opacity: 0.45 },
+  chip: {
+    paddingHorizontal: space.s12,
+    paddingVertical: space.s7 - size.border,
+    borderRadius: radius.pill,
+  },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  sectionTitle: { flex: 1, color: colors.textPrimary },
+  band: { padding: space.s14, borderRadius: radius.card, gap: space.s4 },
+  materialCard: {
+    backgroundColor: colors.bgPage,
+    borderWidth: size.border,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.card,
+    padding: space.s12 - size.border,
+    gap: space.s12,
+  },
+  materialRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
+  materialThumb: {
+    width: size.materialThumb,
+    height: size.materialThumb,
+    borderRadius: radius.thumb,
+    backgroundColor: colors.bgWallpaper,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  materialBody: { flex: 1, gap: space.s4 },
+  targetCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s12,
+    height: 80,
+    padding: space.s12 - size.border,
+    backgroundColor: colors.bgCard,
+    borderWidth: size.border,
+    borderColor: colors.borderSubtle,
+    borderRadius: radius.targetCard,
+  },
+  targetThumb: {
+    width: size.targetThumb,
+    height: size.targetThumb,
+    borderRadius: radius.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  targetThumbFilled: { backgroundColor: colors.bgWallpaper },
+  targetThumbEmpty: { borderWidth: size.border, borderColor: colors.borderSubtle, borderStyle: 'dashed' },
+  sheetRoot: { flex: 1, justifyContent: 'flex-end' },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  sheet: {
+    backgroundColor: colors.bgPage,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    paddingTop: space.s12,
+    paddingBottom: space.s32,
+    paddingHorizontal: space.s16,
+    gap: space.s10,
+  },
+  handle: {
+    alignSelf: 'center',
+    width: size.handleWidth,
+    height: size.handleHeight,
+    borderRadius: radius.handle,
+    backgroundColor: colors.borderSubtle,
+  },
+  sheetTitle: { color: colors.textPrimary },
+});

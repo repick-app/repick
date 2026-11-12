@@ -1,0 +1,166 @@
+// 생성 파일: Figma icon/* 레이어(download_assets SVG)를 react-native-svg로 옮겼다. 손으로 고치지 말고 다시 생성한다.
+// 아이콘은 단색이라 stroke·fill 색을 color 하나로 받는다. 크기를 주지 않으면 Figma 레이어 크기(viewBox)로 그린다.
+import Svg, { Path, Rect } from 'react-native-svg';
+
+const ICONS = {
+  'account': { size: 24, draw: (color: string) => (<>
+    <Path d="M12 12C14.2091 12 16 10.2091 16 8C16 5.79086 14.2091 4 12 4C9.79086 4 8 5.79086 8 8C8 10.2091 9.79086 12 12 12Z" stroke={color} strokeWidth="2" fill="none" />
+    <Path d="M4 20C5.5 16 8.5 14 12 14C15.5 14 18.5 16 20 20" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
+  </>) },
+  'alert': { size: 20, draw: (color: string) => (<>
+    <Path d="M10 17.5C14.1421 17.5 17.5 14.1421 17.5 10C17.5 5.85786 14.1421 2.5 10 2.5C5.85786 2.5 2.5 5.85786 2.5 10C2.5 14.1421 5.85786 17.5 10 17.5Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M10 5.83333V10.8333M10 13.75V14.1667" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'back': { size: 24, draw: (color: string) => (<>
+    <Path d="M15 6L9 12L15 18" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'box-tab': { size: 24, draw: (color: string) => (<>
+    <Path d="M4 7H20V19H4V7Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M4 7L6 4H18L20 7" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M10 11H14" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'box': { size: 24, draw: (color: string) => (<>
+    <Path d="M16 4.5H8C6.067 4.5 4.5 6.067 4.5 8V16C4.5 17.933 6.067 19.5 8 19.5H16C17.933 19.5 19.5 17.933 19.5 16V8C19.5 6.067 17.933 4.5 16 4.5Z" stroke={color} strokeWidth="1.5" fill="none" />
+  </>) },
+  'camera': { size: 22, draw: (color: string) => (<>
+    <Path d="M3.66667 7.33333H6.41667L8.25 4.58333H13.75L15.5833 7.33333H18.3333V17.4167H3.66667V7.33333Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M11 15.125C12.7719 15.125 14.2083 13.6886 14.2083 11.9167C14.2083 10.1448 12.7719 8.70833 11 8.70833C9.22809 8.70833 7.79167 10.1448 7.79167 11.9167C7.79167 13.6886 9.22809 15.125 11 15.125Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'check': { size: 18, draw: (color: string) => (<>
+    <Path d="M3.75 9.375L7.125 12.75L14.25 5.625" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'chev': { size: 20, draw: (color: string) => (<>
+    <Path d="M7.5 5L12.5 10L7.5 15" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'chk': { size: 24, draw: (color: string) => (<>
+    <Path d="M16 4H8C5.79086 4 4 5.79086 4 8V16C4 18.2091 5.79086 20 8 20H16C18.2091 20 20 18.2091 20 16V8C20 5.79086 18.2091 4 16 4Z" fill={color} />
+    <Path d="M8 12.5L11 15.5L16 9.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'copy': { size: 14, draw: (color: string) => (<>
+    <Path d="M10.5 4.66667H5.83333C5.189 4.66667 4.66667 5.189 4.66667 5.83333V10.5C4.66667 11.1443 5.189 11.6667 5.83333 11.6667H10.5C11.1443 11.6667 11.6667 11.1443 11.6667 10.5V5.83333C11.6667 5.189 11.1443 4.66667 10.5 4.66667Z" stroke={color} strokeWidth="2" fill="none" />
+    <Path d="M9.33333 4.66667V2.91667C9.33333 2.76196 9.27187 2.61358 9.16248 2.50419C9.05308 2.39479 8.90471 2.33333 8.75 2.33333H2.91667C2.76196 2.33333 2.61358 2.39479 2.50419 2.50419C2.39479 2.61358 2.33333 2.76196 2.33333 2.91667V8.75C2.33333 8.90471 2.39479 9.05308 2.50419 9.16248C2.61358 9.27187 2.76196 9.33333 2.91667 9.33333H4.66667" stroke={color} strokeWidth="2" fill="none" />
+  </>) },
+  'done': { size: 40, draw: (color: string) => (<>
+    <Path d="M20 38.3333C30.1252 38.3333 38.3333 30.1252 38.3333 20C38.3333 9.87478 30.1252 1.66667 20 1.66667C9.87478 1.66667 1.66667 9.87478 1.66667 20C1.66667 30.1252 9.87478 38.3333 20 38.3333Z" fill={color} />
+    <Path d="M11.6667 20.8333L17 26.1667L28.3333 15" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'down': { size: 14, draw: (color: string) => (<>
+    <Path d="M3.5 5.25L7 8.75L10.5 5.25" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'download': { size: 18, draw: (color: string) => (<>
+    <Path d="M15.75 11.25V14.25C15.75 14.6478 15.592 15.0294 15.3107 15.3107C15.0294 15.592 14.6478 15.75 14.25 15.75H3.75C3.35218 15.75 2.97064 15.592 2.68934 15.3107C2.40804 15.0294 2.25 14.6478 2.25 14.25V11.25" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M5.25 7.5L9 11.25L12.75 7.5" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M9 11.25V2.25" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'ext': { size: 14, draw: (color: string) => (<>
+    <Path d="M11.0833 5.83333V2.91667H8.16667M11.0833 2.91667L6.41667 7.58333M10.5 8.16667V10.5C10.5 10.6547 10.4385 10.8031 10.3291 10.9125C10.2198 11.0219 10.0714 11.0833 9.91667 11.0833H3.5C3.34529 11.0833 3.19692 11.0219 3.08752 10.9125C2.97813 10.8031 2.91667 10.6547 2.91667 10.5V4.08333C2.91667 3.92862 2.97813 3.78025 3.08752 3.67085C3.19692 3.56146 3.34529 3.5 3.5 3.5H5.83333" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'eyeoff': { size: 18, draw: (color: string) => (<>
+    <Path d="M2.25 2.25L15.75 15.75M7.95 4.575C8.29776 4.52494 8.64866 4.49987 9 4.5C12.75 4.5 15.75 9 15.75 9C15.1306 9.97902 14.3728 10.8632 13.5 11.625M4.875 5.625C3.225 6.75 2.25 9 2.25 9C2.25 9 5.25 13.5 9 13.5C10.193 13.4897 11.3603 13.1524 12.375 12.525" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
+  </>) },
+  'globe': { size: 14, draw: (color: string) => (<>
+    <Path d="M7 12.25C9.8995 12.25 12.25 9.8995 12.25 7C12.25 4.1005 9.8995 1.75 7 1.75C4.1005 1.75 1.75 4.1005 1.75 7C1.75 9.8995 4.1005 12.25 7 12.25Z" stroke={color} strokeWidth="2" fill="none" />
+    <Path d="M1.75 7H12.25M7 1.75C8.75 3.79167 8.75 10.2083 7 12.25C5.25 10.2083 5.25 3.79167 7 1.75Z" stroke={color} strokeWidth="2" fill="none" />
+    <Rect width="14" height="14" fill="white" />
+  </>) },
+  'home': { size: 24, draw: (color: string) => (<>
+    <Path d="M4 10.5L12 4L20 10.5V19C20 19.2652 19.8946 19.5196 19.7071 19.7071C19.5196 19.8946 19.2652 20 19 20H14.5V14.5H9.5V20H5C4.73478 20 4.48043 19.8946 4.29289 19.7071C4.10536 19.5196 4 19.2652 4 19V10.5Z" stroke={color} strokeWidth="1.8" strokeLinejoin="round" fill="none" />
+  </>) },
+  'image': { size: 22, draw: (color: string) => (<>
+    <Path d="M17.4167 3.66667H4.58333C3.57081 3.66667 2.75 4.48748 2.75 5.5V16.5C2.75 17.5125 3.57081 18.3333 4.58333 18.3333H17.4167C18.4292 18.3333 19.25 17.5125 19.25 16.5V5.5C19.25 4.48748 18.4292 3.66667 17.4167 3.66667Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M8.25 11C9.26252 11 10.0833 10.1792 10.0833 9.16667C10.0833 8.15414 9.26252 7.33333 8.25 7.33333C7.23748 7.33333 6.41667 8.15414 6.41667 9.16667C6.41667 10.1792 7.23748 11 8.25 11Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M19.25 14.6667L14.6667 10.0833L4.58333 18.3333" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'info': { size: 18, draw: (color: string) => (<>
+    <Path d="M9 15.75C12.7279 15.75 15.75 12.7279 15.75 9C15.75 5.27208 12.7279 2.25 9 2.25C5.27208 2.25 2.25 5.27208 2.25 9C2.25 12.7279 5.27208 15.75 9 15.75Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M9 8.25V12.75M9 5.625V6" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'link': { size: 22, draw: (color: string) => (<>
+    <Path d="M9.16667 12.8333C9.51075 13.2235 9.93392 13.536 10.4081 13.75C10.8822 13.964 11.3965 14.0747 11.9167 14.0747C12.4369 14.0747 12.9511 13.964 13.4253 13.75C13.8994 13.536 14.3226 13.2235 14.6667 12.8333L17.4167 10.0833C18.146 9.35399 18.5558 8.36478 18.5558 7.33333C18.5558 6.30188 18.146 5.31268 17.4167 4.58333C16.6873 3.85399 15.6981 3.44425 14.6667 3.44425C13.6352 3.44425 12.646 3.85399 11.9167 4.58333L11 5.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M12.8333 9.16667C12.4892 8.77651 12.0661 8.46403 11.5919 8.25C11.1178 8.03597 10.6035 7.92527 10.0833 7.92527C9.56312 7.92527 9.04887 8.03597 8.57473 8.25C8.10059 8.46403 7.67742 8.77651 7.33333 9.16667L4.58333 11.9167C3.85399 12.646 3.44425 13.6352 3.44425 14.6667C3.44425 15.6981 3.85399 16.6873 4.58333 17.4167C5.31268 18.146 6.30188 18.5558 7.33333 18.5558C8.36478 18.5558 9.35399 18.146 10.0833 17.4167L11 16.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'lock': { size: 14, draw: (color: string) => (<>
+    <Path d="M9.91667 6.41667H4.08333C3.439 6.41667 2.91667 6.939 2.91667 7.58333V10.5C2.91667 11.1443 3.439 11.6667 4.08333 11.6667H9.91667C10.561 11.6667 11.0833 11.1443 11.0833 10.5V7.58333C11.0833 6.939 10.561 6.41667 9.91667 6.41667Z" stroke={color} strokeWidth="2" fill="none" />
+    <Path d="M4.66667 6.41667V4.66667C4.66667 4.04783 4.9125 3.45434 5.35008 3.01675C5.78767 2.57917 6.38116 2.33333 7 2.33333C7.61884 2.33333 8.21233 2.57917 8.64992 3.01675C9.0875 3.45434 9.33333 4.04783 9.33333 4.66667V6.41667" stroke={color} strokeWidth="2" fill="none" />
+  </>) },
+  'more': { size: 24, draw: (color: string) => (<>
+    <Path d="M5 13C5.55228 13 6 12.5523 6 12C6 11.4477 5.55228 11 5 11C4.44772 11 4 11.4477 4 12C4 12.5523 4.44772 13 5 13Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M12 13C12.5523 13 13 12.5523 13 12C13 11.4477 12.5523 11 12 11C11.4477 11 11 11.4477 11 12C11 12.5523 11.4477 13 12 13Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M19 13C19.5523 13 20 12.5523 20 12C20 11.4477 19.5523 11 19 11C18.4477 11 18 11.4477 18 12C18 12.5523 18.4477 13 19 13Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'off': { size: 22, draw: (color: string) => (<>
+    <Path d="M14.2083 4.675C13.3849 4.08358 12.414 3.73129 11.4028 3.65702C10.3917 3.58275 9.37976 3.7894 8.47872 4.25415C7.57768 4.7189 6.82263 5.42366 6.29697 6.29058C5.77131 7.15749 5.4955 8.15284 5.5 9.16667C5.5 14.2083 11 19.25 11 19.25C11 19.25 16.5 14.2083 16.5 9.16667M3.66667 3.66667L18.3333 18.3333" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'okc': { size: 36, draw: (color: string) => (<>
+    <Path d="M18 31.5C25.4558 31.5 31.5 25.4558 31.5 18C31.5 10.5442 25.4558 4.5 18 4.5C10.5442 4.5 4.5 10.5442 4.5 18C4.5 25.4558 10.5442 31.5 18 31.5Z" stroke={color} strokeWidth="2" fill="none" />
+    <Path d="M12 18.75L16.5 23.25L24 14.25" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'pencil': { size: 14, draw: (color: string) => (<>
+    <Path d="M2.33333 11.6667H4.66667L11.0833 5.25L8.75 2.91667L2.33333 9.33333V11.6667Z" stroke={color} strokeWidth="2" strokeLinejoin="round" fill="none" />
+  </>) },
+  'pin': { size: 18, draw: (color: string) => (<>
+    <Path d="M9 15.75C9 15.75 3.75 11.1 3.75 7.125C3.75 5.73261 4.30312 4.39726 5.28769 3.41269C6.27226 2.42812 7.60761 1.875 9 1.875C10.3924 1.875 11.7277 2.42812 12.7123 3.41269C13.6969 4.39726 14.25 5.73261 14.25 7.125C14.25 11.1 9 15.75 9 15.75Z" stroke={color} strokeWidth="2" fill="none" />
+    <Path d="M9 9C10.0355 9 10.875 8.16053 10.875 7.125C10.875 6.08947 10.0355 5.25 9 5.25C7.96447 5.25 7.125 6.08947 7.125 7.125C7.125 8.16053 7.96447 9 9 9Z" stroke={color} strokeWidth="2" fill="none" />
+  </>) },
+  'plus': { size: 18, draw: (color: string) => (<>
+    <Path d="M3.75 9H14.25" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M9 3.75V14.25" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'redo': { size: 22, draw: (color: string) => (<>
+    <Path d="M18.3333 11C18.3362 12.6995 17.7486 14.3473 16.6711 15.6616C15.5936 16.9759 14.093 17.8752 12.4259 18.2056C10.7588 18.5361 9.0287 18.2773 7.53131 17.4734C6.03391 16.6695 4.86222 15.3705 4.21653 13.7983C3.57084 12.2262 3.49125 10.4787 3.99136 8.85437C4.49146 7.23007 5.54022 5.82991 6.95834 4.89323C8.37646 3.95655 10.0759 3.54151 11.7661 3.71907C13.4564 3.89662 15.0325 4.65575 16.225 5.86667M18.3333 3.66667V8.25H13.75" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'retry': { size: 22, draw: (color: string) => (<>
+    <Path d="M18.3333 11C18.3362 12.6995 17.7486 14.3473 16.6711 15.6616C15.5936 16.9759 14.093 17.8752 12.4259 18.2056C10.7588 18.5361 9.0287 18.2773 7.53131 17.4734C6.03391 16.6695 4.86222 15.3705 4.21653 13.7983C3.57084 12.2262 3.49125 10.4787 3.99136 8.85437C4.49146 7.23007 5.54022 5.82991 6.95834 4.89323C8.37646 3.95655 10.0759 3.54151 11.7661 3.71907C13.4564 3.89662 15.0325 4.65575 16.225 5.86667M18.3333 3.66667V8.25H13.75" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'scope': { size: 18, draw: (color: string) => (<>
+    <Path d="M12.75 3H5.25C4.00736 3 3 4.00736 3 5.25V12.75C3 13.9926 4.00736 15 5.25 15H12.75C13.9926 15 15 13.9926 15 12.75V5.25C15 4.00736 13.9926 3 12.75 3Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M6.75 9L8.25 10.5L11.25 7.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'search': { size: 20, draw: (color: string) => (<>
+    <Path d="M9.16667 15C12.3883 15 15 12.3883 15 9.16667C15 5.94501 12.3883 3.33333 9.16667 3.33333C5.94501 3.33333 3.33333 5.94501 3.33333 9.16667C3.33333 12.3883 5.94501 15 9.16667 15Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M16.6667 16.6667L13.75 13.75" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'sliders': { size: 20, draw: (color: string) => (<>
+    <Path d="M3.33333 5H11.6667M15 5H16.6667M3.33333 10H6.66667M10 10H16.6667M3.33333 15H13.3333" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M13.3333 6.66667C14.2538 6.66667 15 5.92047 15 5C15 4.07953 14.2538 3.33333 13.3333 3.33333C12.4129 3.33333 11.6667 4.07953 11.6667 5C11.6667 5.92047 12.4129 6.66667 13.3333 6.66667Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M8.33333 11.6667C9.25381 11.6667 10 10.9205 10 10C10 9.07953 9.25381 8.33333 8.33333 8.33333C7.41286 8.33333 6.66667 9.07953 6.66667 10C6.66667 10.9205 7.41286 11.6667 8.33333 11.6667Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M15 16.6667C15.9205 16.6667 16.6667 15.9205 16.6667 15C16.6667 14.0795 15.9205 13.3333 15 13.3333C14.0795 13.3333 13.3333 14.0795 13.3333 15C13.3333 15.9205 14.0795 16.6667 15 16.6667Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'spark': { size: 20, draw: (color: string) => (<>
+    <Path d="M10 3.33333V6.66667M10 13.3333V16.6667M3.33333 10H6.66667M13.3333 10H16.6667M5.83333 5.83333L7.5 7.5M12.5 12.5L14.1667 14.1667M14.1667 5.83333L12.5 7.5M7.5 12.5L5.83333 14.1667" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'stack': { size: 24, draw: (color: string) => (<>
+    <Path d="M18 9H6C4.89543 9 4 9.89543 4 11V18C4 19.1046 4.89543 20 6 20H18C19.1046 20 20 19.1046 20 18V11C20 9.89543 19.1046 9 18 9Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M6 6H18M8 3H16" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'target-tab': { size: 24, draw: (color: string) => (<>
+    <Path d="M12 20C16.4183 20 20 16.4183 20 12C20 7.58172 16.4183 4 12 4C7.58172 4 4 7.58172 4 12C4 16.4183 7.58172 20 12 20Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M12 15C13.6569 15 15 13.6569 15 12C15 10.3431 13.6569 9 12 9C10.3431 9 9 10.3431 9 12C9 13.6569 10.3431 15 12 15Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'target': { size: 36, draw: (color: string) => (<>
+    <Path d="M18 30C24.6274 30 30 24.6274 30 18C30 11.3726 24.6274 6 18 6C11.3726 6 6 11.3726 6 18C6 24.6274 11.3726 30 18 30Z" stroke={color} strokeWidth="2" fill="none" />
+    <Path d="M18 22.5C20.4853 22.5 22.5 20.4853 22.5 18C22.5 15.5147 20.4853 13.5 18 13.5C15.5147 13.5 13.5 15.5147 13.5 18C13.5 20.4853 15.5147 22.5 18 22.5Z" stroke={color} strokeWidth="2" fill="none" />
+  </>) },
+  'text': { size: 22, draw: (color: string) => (<>
+    <Path d="M4.58333 5.5H17.4167M4.58333 10.0833H17.4167M4.58333 14.6667H12.8333" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'video': { size: 22, draw: (color: string) => (<>
+    <Path d="M12.8333 5.5H3.66667C2.65414 5.5 1.83333 6.32081 1.83333 7.33333V14.6667C1.83333 15.6792 2.65414 16.5 3.66667 16.5H12.8333C13.8459 16.5 14.6667 15.6792 14.6667 14.6667V7.33333C14.6667 6.32081 13.8459 5.5 12.8333 5.5Z" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M20.1667 7.33333L14.6667 11L20.1667 14.6667V7.33333Z" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'x': { size: 14, draw: (color: string) => (<>
+    <Path d="M4.08333 4.08333L9.91667 9.91667M9.91667 4.08333L4.08333 9.91667" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
+  </>) },
+};
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, color, size }: { name: IconName; color: string; size?: number }) {
+  const icon = ICONS[name];
+  const s = size ?? icon.size;
+  return (
+    <Svg width={s} height={s} viewBox={`0 0 ${icon.size} ${icon.size}`} accessible={false}>
+      {icon.draw(color)}
+    </Svg>
+  );
+}
