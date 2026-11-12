@@ -1,11 +1,13 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { TargetCard, TargetList } from '../../core/store';
-import { colors } from '../../ui';
+import { BottomSheet, Button, Chip, TargetCard as TargetCardView, type Tone } from '../../design';
+import { useFixture } from '../../fixture';
+import { Icon } from '../../icons';
+import { colors, radius, screenTop, size, space, type } from '../../ui';
 
 type Sort = 'recent' | 'name' | 'count';
 
@@ -15,9 +17,9 @@ const SORTS: { key: Sort; label: string }[] = [
   { key: 'count', label: '자료 많은순' },
 ];
 
-const BADGE: Record<NonNullable<TargetCard['badge']>, string> = {
-  needs_confirmation: '연결 확인 필요',
-  no_materials: '연결 자료 없음',
+const BADGE: Record<NonNullable<TargetCard['badge']>, { tone: Tone; label: string }> = {
+  needs_confirmation: { tone: 'warn', label: '연결 확인 필요' },
+  no_materials: { tone: 'neutral', label: '연결 자료 없음' },
 };
 
 const day = (iso?: string | null) => {
@@ -28,6 +30,7 @@ const day = (iso?: string | null) => {
   return `${d.getMonth() + 1}월 ${d.getDate()}일`;
 };
 
+// repick/대상 카드(65:737). 검색 결과면 아래에 일치 근거 띠(66:943)가 붙는다.
 function Card({ card }: { card: TargetCard }) {
   const linked = day(card.lastLinkedAt);
   const meta =
@@ -37,44 +40,38 @@ function Card({ card }: { card: TargetCard }) {
   return (
     <View>
       <Pressable
-        style={styles.card}
         onPress={() => router.push({ pathname: '/target/[id]', params: { id: card.id } })}
         accessibilityRole="button"
       >
-        {card.image ? (
-          <Image source={card.image} style={styles.thumb} accessibilityIgnoresInvertColors />
-        ) : (
-          <View style={[styles.thumb, card.materialCount === 0 && styles.thumbEmpty]}>
-            <Text style={styles.thumbText}>{card.materialCount === 0 ? '자료 없음' : '대표'}</Text>
-          </View>
-        )}
-        <View style={styles.cardBody}>
-          <Text style={styles.name} numberOfLines={1}>
-            {card.name ?? '이름 없는 대상'}
-            {card.nameConflict ? ' · 이름 확인 필요' : ''}
-          </Text>
-          <Text style={styles.meta}>{meta}</Text>
-          {card.badge && (
-            <Text style={card.badge === 'needs_confirmation' ? styles.badgeConfirm : styles.badgeEmpty}>
-              {BADGE[card.badge]}
-            </Text>
-          )}
-        </View>
+        <TargetCardView
+          name={`${card.name ?? '이름 없는 대상'}${card.nameConflict ? ' · 이름 확인 필요' : ''}`}
+          meta={meta}
+          badge={card.badge ? BADGE[card.badge] : undefined}
+          empty={card.materialCount === 0}
+          image={card.image}
+        />
       </Pressable>
-      {card.match && <Text style={styles.match}>{card.match}</Text>}
+      {card.match && (
+        <View style={styles.match}>
+          <Text style={[type.caption, { color: colors.statusInfoText }]}>{card.match}</Text>
+        </View>
+      )}
     </View>
   );
 }
 
-/** 대상 탭: 같은 대상의 자료를 모아 본다. 정렬 세 가지, 종류 칩 하나, 이름·남긴 정보 검색 */
+/** 대상 탭(T2 66:813): 같은 대상의 자료를 모아 본다. 정렬 세 가지, 종류 칩 하나, 이름·남긴 정보 검색 */
 export default function Targets() {
-  const [list, setList] = useState<TargetList | 'unavailable' | null>(null);
+  const insets = useSafeAreaInsets();
+  const fixture = useFixture();
+  const [loaded, setList] = useState<TargetList | 'unavailable' | null>(null);
+  const list = fixture?.targets ?? loaded;
   const [sort, setSort] = useState<Sort>('recent');
   const [kind, setKind] = useState<string | null>(null);
-  const [input, setInput] = useState('');
-  const [q, setQ] = useState('');
-  const [sorting, setSorting] = useState(false);
-  const [emptyOpen, setEmptyOpen] = useState(false);
+  const [input, setInput] = useState(fixture?.targetQuery ?? '');
+  const [q, setQ] = useState(fixture?.targetQuery ?? '');
+  const [sorting, setSorting] = useState(fixture?.sortSheet ?? false);
+  const [emptyOpen, setEmptyOpen] = useState(fixture?.emptyOpen ?? false);
   const [reload, setReload] = useState(0);
 
   // 검색어는 입력이 멈춘 뒤 찾는다.
@@ -93,6 +90,7 @@ export default function Targets() {
   );
 
   useEffect(() => {
+    if (fixture) return;
     let current = true;
     void store
       // 검색 중에는 종류 칩이 숨으므로 종류로 거르지 않는다.
@@ -101,32 +99,36 @@ export default function Targets() {
     return () => {
       current = false;
     };
-  }, [sort, kind, q, reload]);
+  }, [sort, kind, q, reload, fixture]);
 
   const data = list && list !== 'unavailable' ? list : null;
   const nothingYet = data && !q && !kind && data.targets.length === 0 && data.empty.length === 0;
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.title}>대상</Text>
+    <View style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={[type.title, styles.text]}>대상</Text>
         {nothingYet ? (
-          <View style={styles.none}>
-            <Ionicons name="radio-button-on-outline" size={32} color={colors.textMuted} />
-            <Text style={styles.noneTitle}>아직 대상이 없어요</Text>
-            <Text style={styles.noneBody}>
-              {'자료를 저장하면 그 안에서 찾은 대상이 여기 모여요.\n같은 대상의 자료를 한곳에서 볼 수 있어요.'}
-            </Text>
-            <Pressable style={styles.noneButton} onPress={() => router.push('/library')} accessibilityRole="button">
-              <Text style={styles.noneButtonText}>보관함으로</Text>
-            </Pressable>
-          </View>
+          <>
+            <View style={styles.noneTop} />
+            <View style={styles.none}>
+              <Icon name="target" color={colors.textMuted} size={size.icon36} />
+              <Text style={[type.heading, styles.text, styles.center]}>아직 대상이 없어요</Text>
+              <Text style={[type.body, styles.center, { color: colors.textSecondary }]}>
+                자료를 저장하면 그 안에서 찾은 대상이 여기 모여요. 같은 대상의 자료를 한곳에서 볼 수 있어요.
+              </Text>
+              <Button kind="secondary" label="보관함으로" style={styles.stretch} onPress={() => router.push('/library')} />
+            </View>
+          </>
         ) : (
           <>
             <View style={styles.search}>
-              <Ionicons name="search" size={18} color={colors.textMuted} />
+              <Icon name="search" color={colors.textMuted} size={size.icon18} />
               <TextInput
-                style={styles.searchInput}
+                style={[type.body, styles.searchInput]}
                 value={input}
                 onChangeText={setInput}
                 placeholder="대상 이름이나 남긴 정보로 찾기"
@@ -136,212 +138,195 @@ export default function Targets() {
               />
               {input ? (
                 <Pressable onPress={() => setInput('')} accessibilityRole="button" accessibilityLabel="지우기" hitSlop={8}>
-                  <Ionicons name="close" size={18} color={colors.textMuted} />
+                  <Icon name="x" color={colors.textMuted} size={size.icon18} />
                 </Pressable>
               ) : null}
             </View>
             {!q && data && data.kinds.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                 {[{ id: null, name: '전체' }, ...data.kinds].map((k) => (
-                  <Pressable
+                  <Chip
                     key={k.id ?? 'all'}
-                    style={[styles.chip, kind === k.id && styles.chipOn]}
+                    label={k.name}
+                    variant={kind === k.id ? 'selected' : 'card'}
                     onPress={() => setKind(k.id)}
-                    accessibilityRole="button"
                     accessibilityState={{ selected: kind === k.id }}
-                  >
-                    <Text style={[styles.chipText, kind === k.id && styles.chipTextOn]}>{k.name}</Text>
-                  </Pressable>
+                  />
                 ))}
               </ScrollView>
             )}
             {list === 'unavailable' ? (
-              <Text style={styles.muted}>연결되면 볼 수 있어요.</Text>
+              <Text style={[type.body, styles.muted]}>연결되면 볼 수 있어요.</Text>
             ) : !data ? (
-              <Text style={styles.muted}>불러오는 중…</Text>
+              <Text style={[type.body, styles.muted]}>불러오는 중…</Text>
             ) : (
               <>
                 <View style={styles.row}>
-                  <Text style={styles.count}>
+                  <Text style={[type.label, styles.count]}>
                     대상 {data.targets.length + (q ? data.empty.length : 0)}개{q ? ' · 이름과 남긴 정보에서 찾음' : ''}
                   </Text>
                   {!q && (
-                    <Pressable onPress={() => setSorting(true)} accessibilityRole="button" style={styles.sortButton}>
-                      <Text style={styles.sortText}>{SORTS.find((s) => s.key === sort)?.label}</Text>
-                      <Ionicons name="chevron-down" size={16} color={colors.textPrimary} />
+                    <Pressable onPress={() => setSorting(true)} accessibilityRole="button" style={styles.row}>
+                      <Text style={[type.label, styles.text]}>{SORTS.find((s) => s.key === sort)?.label}</Text>
+                      <Icon name="down" color={colors.textPrimary} size={size.icon14} />
                     </Pressable>
                   )}
                 </View>
-                {(q ? [...data.targets, ...data.empty] : data.targets).map((card) => (
-                  <Card key={card.id} card={card} />
-                ))}
+                <View style={styles.list}>
+                  {(q ? [...data.targets, ...data.empty] : data.targets).map((card) => (
+                    <Card key={card.id} card={card} />
+                  ))}
+                  {!q && data.empty.length > 0 && (
+                    <>
+                      <Pressable
+                        style={emptyOpen ? styles.emptyOpen : styles.emptyBox}
+                        onPress={() => setEmptyOpen((o) => !o)}
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: emptyOpen }}
+                      >
+                        {/* 접힘(T2 66:894)과 펼침(D5 130:1429)은 모양과 설명 위치가 다르다. */}
+                        <View style={[styles.emptyHead, emptyOpen && styles.emptyHeadOpen]}>
+                          <Text
+                            style={[
+                              type.bodyStrong,
+                              styles.flex,
+                              { color: emptyOpen ? colors.statusNeutralText : colors.textPrimary },
+                            ]}
+                          >
+                            연결된 자료가 없는 대상 {data.empty.length}
+                          </Text>
+                          {emptyOpen ? (
+                            <View style={styles.up}>
+                              <Icon name="down-alt" color={colors.textSecondary} size={size.iconSmall} />
+                            </View>
+                          ) : (
+                            <Icon name="down" color={colors.textSecondary} size={size.icon18} />
+                          )}
+                        </View>
+                        {!emptyOpen && (
+                          <Text style={[type.caption, { color: colors.textSecondary }]}>
+                            연결을 정리해도 직접 남긴 정보는 보관해요. 눌러서 펼쳐요.
+                          </Text>
+                        )}
+                      </Pressable>
+                      {emptyOpen && (
+                        <>
+                          <Text style={[type.caption, { color: colors.textMuted }]}>
+                            자료를 삭제하거나 연결을 풀어도 직접 남긴 정보는 여기 남아요. 새 자료 속 항목을 이 대상에 다시 연결할
+                            수 있어요.
+                          </Text>
+                          {data.empty.map((card) => (
+                            <Card key={card.id} card={card} />
+                          ))}
+                        </>
+                      )}
+                    </>
+                  )}
+                </View>
                 {q ? (
                   <Pressable
                     style={styles.library}
                     onPress={() => router.push({ pathname: '/search', params: { q } })}
                     accessibilityRole="button"
                   >
-                    <View style={styles.cardBody}>
-                      <Text style={styles.libraryTitle}>자료에서 ‘{q}’ 찾기</Text>
-                      <Text style={styles.meta}>보관함에서 저장 자료 단위로 찾아요</Text>
+                    <View style={styles.libraryBody}>
+                      <Text style={[type.bodyStrong, { color: colors.actionPrimary }]}>자료에서 ‘{q}’ 찾기</Text>
+                      <Text style={[type.caption, { color: colors.textSecondary }]}>보관함에서 저장 자료 단위로 찾아요</Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.actionPrimary} />
+                    <Icon name="chev" color={colors.actionPrimary} size={size.iconSmall} />
                   </Pressable>
-                ) : (
-                  data.empty.length > 0 && (
-                    <View style={styles.emptyBox}>
-                      <Pressable
-                        style={styles.row}
-                        onPress={() => setEmptyOpen((o) => !o)}
-                        accessibilityRole="button"
-                        accessibilityState={{ expanded: emptyOpen }}
-                      >
-                        <Text style={styles.emptyTitle}>연결된 자료가 없는 대상 {data.empty.length}</Text>
-                        <Ionicons name={emptyOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textPrimary} />
-                      </Pressable>
-                      <Text style={styles.meta}>연결을 정리해도 직접 남긴 정보는 보관해요. 눌러서 펼쳐요.</Text>
-                      {emptyOpen && data.empty.map((card) => <Card key={card.id} card={card} />)}
-                    </View>
-                  )
-                )}
+                ) : null}
               </>
             )}
           </>
         )}
       </ScrollView>
-      <Modal visible={sorting} transparent animationType="slide" onRequestClose={() => setSorting(false)}>
-        <Pressable style={styles.backdrop} onPress={() => setSorting(false)} accessibilityLabel="닫기" />
-        <View style={styles.sheet}>
-          <Text style={styles.sheetTitle}>정렬</Text>
-          {SORTS.map((s) => (
-            <Pressable
-              key={s.key}
-              style={styles.sheetRow}
-              onPress={() => {
-                setSort(s.key);
-                setSorting(false);
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: s.key === sort }}
-            >
-              <Text style={styles.sheetText}>{s.label}</Text>
-              {s.key === sort && <Ionicons name="checkmark" size={20} color={colors.actionPrimary} />}
-            </Pressable>
-          ))}
-        </View>
-      </Modal>
-    </SafeAreaView>
+      <BottomSheet visible={sorting} onClose={() => setSorting(false)} title="정렬">
+        {SORTS.map((s) => (
+          <Pressable
+            key={s.key}
+            style={styles.sheetRow}
+            onPress={() => {
+              setSort(s.key);
+              setSorting(false);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: s.key === sort }}
+          >
+            <Text style={[s.key === sort ? type.bodyStrong : type.body, styles.text, styles.flex]}>{s.label}</Text>
+            {s.key === sort && <Icon name="check-alt" color={colors.actionPrimary} size={size.iconSmall} />}
+          </Pressable>
+        ))}
+      </BottomSheet>
+    </View>
   );
 }
 
-const pill = { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' as const, alignSelf: 'flex-start' as const, fontSize: 12, fontWeight: '600' as const };
-
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bgGround },
-  content: { paddingHorizontal: 16, paddingBottom: 160, gap: 10 },
-  title: { fontSize: 22, fontWeight: '700', color: colors.textPrimary, marginTop: 24, marginBottom: 6 },
+  screen: { flex: 1, backgroundColor: colors.bgPage },
+  content: { paddingHorizontal: space.s16, paddingBottom: 160, gap: space.s12 },
+  text: { color: colors.textPrimary },
+  center: { textAlign: 'center', alignSelf: 'stretch' },
+  flex: { flex: 1 },
+  stretch: { alignSelf: 'stretch' },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.bgPage,
+    gap: space.s8,
+    backgroundColor: colors.bgCard,
     borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
+    borderWidth: size.border,
+    borderRadius: radius.card,
+    paddingHorizontal: space.s14 - size.border,
+    paddingVertical: space.s12 - size.border,
   },
-  searchInput: { flex: 1, fontSize: 15, color: colors.textPrimary, paddingVertical: 12 },
-  chips: { gap: 8 },
-  chip: {
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    backgroundColor: colors.bgPage,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  chipOn: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
-  chipText: { fontSize: 14, color: colors.textPrimary },
-  chipTextOn: { color: colors.textOnAction, fontWeight: '600' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  count: { fontSize: 14, color: colors.textPrimary },
-  sortButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  sortText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
-  card: {
-    flexDirection: 'row',
-    gap: 12,
-    alignItems: 'center',
-    backgroundColor: colors.bgPage,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-  },
-  thumb: {
-    width: 56,
-    height: 56,
-    borderRadius: 8,
-    backgroundColor: colors.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  thumbEmpty: { backgroundColor: 'transparent', borderStyle: 'dashed', borderWidth: 1, borderColor: colors.borderSubtle },
-  thumbText: { fontSize: 12, color: colors.textMuted },
-  cardBody: { flex: 1, gap: 4 },
-  name: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
-  meta: { fontSize: 13, color: colors.textMuted },
-  badgeConfirm: { ...pill, color: colors.textPrimary, backgroundColor: colors.statusWarnBg },
-  badgeEmpty: { ...pill, color: colors.textPrimary, backgroundColor: colors.borderSubtle },
+  // iOS TextInput은 lineHeight로 높이를 잡지 않아 줄 높이만큼 높이를 준다.
+  searchInput: { flex: 1, color: colors.textPrimary, padding: 0, height: type.body.lineHeight },
+  chips: { gap: space.s6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  count: { flex: 1, color: colors.textSecondary },
+  list: { gap: space.s10 },
   match: {
-    fontSize: 13,
-    color: colors.actionPrimary,
     backgroundColor: colors.statusInfoBg,
-    borderBottomLeftRadius: 10,
-    borderBottomRightRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    marginTop: -4,
-    overflow: 'hidden',
+    borderRadius: radius.thumb,
+    paddingHorizontal: space.s14,
+    paddingVertical: space.s8,
   },
   library: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.bgPage,
+    gap: space.s8,
+    backgroundColor: colors.bgCard,
     borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    marginTop: 6,
+    borderWidth: size.border,
+    borderRadius: radius.card,
+    paddingHorizontal: space.s16 - size.border,
+    paddingVertical: space.s14 - size.border,
   },
-  libraryTitle: { fontSize: 16, fontWeight: '600', color: colors.actionPrimary },
-  emptyBox: { backgroundColor: colors.borderSubtle, borderRadius: 12, padding: 14, gap: 6, marginTop: 6 },
-  emptyTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
-  muted: { fontSize: 15, color: colors.textMuted, textAlign: 'center', marginTop: 40 },
+  libraryBody: { flex: 1, gap: space.s2 },
+  emptyBox: {
+    backgroundColor: colors.statusNeutralBg,
+    borderRadius: radius.card,
+    paddingHorizontal: space.s16,
+    paddingVertical: space.s14,
+    gap: space.s4,
+  },
+  emptyOpen: { backgroundColor: colors.statusNeutralBg, borderRadius: radius.card, padding: space.s14 },
+  emptyHead: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
+  emptyHeadOpen: { gap: space.s8 },
+  // D5 130:1431: 아래 화살표를 180° 돌려 쓴다.
+  up: { transform: [{ rotate: '180deg' }] },
+  muted: { color: colors.textMuted, textAlign: 'center', marginTop: 40 },
+  noneTop: { height: size.emptyTop },
   none: {
     alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.bgPage,
+    gap: space.s10,
+    backgroundColor: colors.bgCard,
     borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 20,
-    marginTop: 120,
+    borderWidth: size.border,
+    borderRadius: radius.targetCard,
+    paddingHorizontal: space.s20 - size.border,
+    paddingVertical: space.s24 - size.border,
   },
-  noneTitle: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  noneBody: { fontSize: 14, color: colors.textMuted, textAlign: 'center', lineHeight: 21 },
-  noneButton: {
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 12,
-    backgroundColor: colors.bgPage,
-  },
-  noneButtonText: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
-  sheet: { backgroundColor: colors.bgPage, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16, gap: 4 },
-  sheetTitle: { fontSize: 17, fontWeight: '700', color: colors.textPrimary, marginBottom: 8 },
-  sheetRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14 },
-  sheetText: { fontSize: 16, color: colors.textPrimary },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: space.s10, paddingVertical: space.s12 },
 });
