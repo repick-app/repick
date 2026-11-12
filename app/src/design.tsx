@@ -209,6 +209,7 @@ export function Band({
   medium,
   row,
   bodyLabel,
+  titleLabel,
   children,
 }: {
   tone: Tone;
@@ -221,6 +222,8 @@ export function Band({
   row?: boolean;
   /** 설명을 읽어 줄 때 쓸 이름(보이는 글과 다를 때) */
   bodyLabel?: string;
+  /** 제목을 읽어 줄 때 쓸 이름(보이는 글과 다를 때) */
+  titleLabel?: string;
   children?: ReactNode;
 }) {
   if (row) {
@@ -228,7 +231,9 @@ export function Band({
       <View style={[styles.bandRow, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
         {icon && <Icon name={icon} color={TONE[tone].text} size={size.iconSmall} />}
         <View style={styles.bandRowText}>
-          <Text style={[type.bodyStrong, { color: TONE[tone].text }]}>{title}</Text>
+          <Text style={[type.bodyStrong, { color: TONE[tone].text }]} accessibilityLabel={titleLabel}>
+            {title}
+          </Text>
           {body ? (
             <Text style={[type.caption, { color: TONE[tone].text }]} accessibilityLabel={bodyLabel}>
               {body}
@@ -239,7 +244,11 @@ export function Band({
       </View>
     );
   }
-  const heading = <Text style={[type.bodyStrong, styles.bandTitle, { color: TONE[tone].text }]}>{title}</Text>;
+  const heading = (
+    <Text style={[type.bodyStrong, styles.bandTitle, { color: TONE[tone].text }]} accessibilityLabel={titleLabel}>
+      {title}
+    </Text>
+  );
   return (
     <View style={[styles.band, loose && styles.bandLoose, medium && styles.bandMedium, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
       {icon ? (
