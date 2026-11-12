@@ -146,6 +146,18 @@ export const size = {
   labelColumnWide: 44,
   /** 자료 상세 대상 미확인 표의 이름 칸(G 33:245) */
   labelColumnXL: 60,
+  /** ‘알아낸 내용’ 줄의 이름 칸(108:1036) */
+  labelColumn64: 64,
+  /** 시트 선택지의 아이콘 상자(108:962, 모서리 radius.control) */
+  optionIcon: 44,
+  /** 라디오(34:190·34:197): 지름 20, 꺼짐 테두리 2, 켜짐 테두리 6 */
+  radio: 20,
+  radioBorder: 2,
+  radioBorderOn: 6,
+  /** 보완 사진 촬영 후 미리보기 높이(S2 108:1002, 모서리 radius.panel) */
+  capturePreview: 380,
+  /** 헤더 줄 안의 빈 Frame 높이(131:1419·108:945 등). 같은 화면의 다른 프레임과 다르면 오케스트레이터 결정을 따른다. */
+  headerSpacer: 100,
   /** 사진이 없을 때 원본 미리보기 높이(자료 상세 33:237·131:1474·121:1096) */
   preview: 170,
   /** 토글(33:256) */

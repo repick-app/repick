@@ -7,6 +7,10 @@ const ICONS = {
     <Path d="M12 12C14.2091 12 16 10.2091 16 8C16 5.79086 14.2091 4 12 4C9.79086 4 8 5.79086 8 8C8 10.2091 9.79086 12 12 12Z" stroke={color} strokeWidth="2" fill="none" />
     <Path d="M4 20C5.5 16 8.5 14 12 14C15.5 14 18.5 16 20 20" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
   </>) },
+  'alert-18': { size: 18, draw: (color: string) => (<>
+    <Path d="M9 15.75C12.7279 15.75 15.75 12.7279 15.75 9C15.75 5.27208 12.7279 2.25 9 2.25C5.27208 2.25 2.25 5.27208 2.25 9C2.25 12.7279 5.27208 15.75 9 15.75Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M9 5.25V9.75M9 12.375V12.75" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
   'alert-tri': { size: 18, draw: (color: string) => (<>
     <Path d="M9 3L15.75 15H2.25L9 3Z" stroke={color} strokeWidth="2" strokeLinejoin="round" fill="none" />
     <Path d="M9 7.5V10.5M9 12.75V13.125" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
@@ -171,6 +175,9 @@ const ICONS = {
     <Path d="M13.3333 6.66667C14.2538 6.66667 15 5.92047 15 5C15 4.07953 14.2538 3.33333 13.3333 3.33333C12.4129 3.33333 11.6667 4.07953 11.6667 5C11.6667 5.92047 12.4129 6.66667 13.3333 6.66667Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     <Path d="M8.33333 11.6667C9.25381 11.6667 10 10.9205 10 10C10 9.07953 9.25381 8.33333 8.33333 8.33333C7.41286 8.33333 6.66667 9.07953 6.66667 10C6.66667 10.9205 7.41286 11.6667 8.33333 11.6667Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     <Path d="M15 16.6667C15.9205 16.6667 16.6667 15.9205 16.6667 15C16.6667 14.0795 15.9205 13.3333 15 13.3333C14.0795 13.3333 13.3333 14.0795 13.3333 15C13.3333 15.9205 14.0795 16.6667 15 16.6667Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'spark-16': { size: 16, draw: (color: string) => (<>
+    <Path d="M8 2.66667V5.33333M8 10.6667V13.3333M2.66667 8H5.33333M10.6667 8H13.3333M4.66667 4.66667L6 6M10 10L11.3333 11.3333M11.3333 4.66667L10 6M6 10L4.66667 11.3333" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
   'spark': { size: 20, draw: (color: string) => (<>
     <Path d="M10 3.33333V6.66667M10 13.3333V16.6667M3.33333 10H6.66667M13.3333 10H16.6667M5.83333 5.83333L7.5 7.5M12.5 12.5L14.1667 14.1667M14.1667 5.83333L12.5 7.5M7.5 12.5L5.83333 14.1667" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />

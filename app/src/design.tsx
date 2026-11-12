@@ -175,7 +175,7 @@ export function SectionHeader({ title, link, onLink }: { title: string; link?: s
 /**
  * 안내 띠(정보·주의·문제·중립): 제목(Body Strong, 상태 글자색) + 설명(Caption, text/secondary). A6 116:987
  * icon: 제목 앞 18 아이콘(간격 6, 33:144·33:201·58:797). toneBody: 설명도 상태 글자색(33:206·58:802).
- * loose: 제목과 설명 간격 8(33:143·58:796).
+ * loose: 제목과 설명 간격 8(33:143·58:796). medium: 간격 6(108:952·109:958).
  */
 export function Band({
   tone,
@@ -184,6 +184,7 @@ export function Band({
   icon,
   toneBody,
   loose,
+  medium,
   children,
 }: {
   tone: Tone;
@@ -192,11 +193,12 @@ export function Band({
   icon?: IconName;
   toneBody?: boolean;
   loose?: boolean;
+  medium?: boolean;
   children?: ReactNode;
 }) {
   const heading = <Text style={[type.bodyStrong, styles.bandTitle, { color: TONE[tone].text }]}>{title}</Text>;
   return (
-    <View style={[styles.band, loose && styles.bandLoose, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
+    <View style={[styles.band, loose && styles.bandLoose, medium && styles.bandMedium, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
       {icon ? (
         <View style={styles.bandHead}>
           <Icon name={icon} color={TONE[tone].text} size={size.icon18} />
@@ -212,13 +214,24 @@ export function Band({
 }
 
 /** 토글(33:256). 꺼짐은 status/neutral-bg, 켜짐은 action/primary. */
-export function Toggle({ value, onValueChange, label }: { value: boolean; onValueChange: (v: boolean) => void; label: string }) {
+export function Toggle({
+  value,
+  onValueChange,
+  label,
+  disabled,
+}: {
+  value: boolean;
+  onValueChange: (v: boolean) => void;
+  label: string;
+  disabled?: boolean;
+}) {
   return (
     <Pressable
       onPress={() => onValueChange(!value)}
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: value }}
+      disabled={disabled}
+      accessibilityState={{ checked: value, disabled }}
       style={[styles.toggle, { backgroundColor: value ? colors.actionPrimary : colors.statusNeutralBg }]}
     >
       <View style={[styles.knob, value && styles.knobOn]} />
@@ -325,6 +338,8 @@ export function BottomSheet({
   handle = true,
   variant = 'page',
   headerLink,
+  subtitle,
+  dense,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -338,6 +353,10 @@ export function BottomSheet({
   variant?: 'page' | 'card' | 'filter';
   /** 제목 줄 오른쪽 링크(43:211 ‘모두 지우기’) */
   headerLink?: { label: string; onPress: () => void };
+  /** 제목 아래 설명(Caption, text/muted). 제목과 묶어 위아래 8·간격 4(108:958·109:1077) */
+  subtitle?: string;
+  /** 내용 사이 간격 8(108:956·109:1075) */
+  dense?: boolean;
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -348,18 +367,21 @@ export function BottomSheet({
           accessibilityRole="button"
           accessibilityLabel="닫기"
         />
-        <View style={[styles.sheet, variant === 'card' && styles.sheetCard, variant === 'filter' && styles.sheetFilter]}>
+        <View style={[styles.sheet, variant === 'card' && styles.sheetCard, variant === 'filter' && styles.sheetFilter, dense && styles.sheetDense]}>
           {handle && <View style={styles.handle} />}
           {title ? (
-            <View style={styles.sectionHeader}>
-              <Text style={[type.heading, styles.sectionTitle]} accessibilityRole="header">
-                {title}
-              </Text>
-              {headerLink && (
-                <Pressable onPress={headerLink.onPress} accessibilityRole="button" hitSlop={8}>
-                  <Text style={[type.label, { color: colors.actionPrimary }]}>{headerLink.label}</Text>
-                </Pressable>
-              )}
+            <View style={subtitle ? styles.sheetHeader : undefined}>
+              <View style={styles.sectionHeader}>
+                <Text style={[type.heading, styles.sectionTitle]} accessibilityRole="header">
+                  {title}
+                </Text>
+                {headerLink && (
+                  <Pressable onPress={headerLink.onPress} accessibilityRole="button" hitSlop={8}>
+                    <Text style={[type.label, { color: colors.actionPrimary }]}>{headerLink.label}</Text>
+                  </Pressable>
+                )}
+              </View>
+              {subtitle ? <Text style={[type.caption, { color: colors.textMuted }]}>{subtitle}</Text> : null}
             </View>
           ) : null}
           {children}
@@ -402,6 +424,7 @@ const styles = StyleSheet.create({
   sectionTitle: { flex: 1, color: colors.textPrimary },
   band: { padding: space.s14, borderRadius: radius.card, gap: space.s4 },
   bandLoose: { gap: space.s8 },
+  bandMedium: { gap: space.s6 },
   bandHead: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
   bandTitle: { flexShrink: 1 },
   toggle: {
@@ -480,6 +503,8 @@ const styles = StyleSheet.create({
     paddingTop: space.s10,
     gap: space.s12,
   },
+  sheetDense: { gap: space.s8 },
+  sheetHeader: { paddingVertical: space.s8, gap: space.s4 },
   /** 좁혀 찾기 시트(43:209) */
   sheetFilter: { paddingTop: space.s10, paddingBottom: space.s28, gap: space.s18 },
   handle: {
