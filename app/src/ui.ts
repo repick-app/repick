@@ -106,6 +106,8 @@ export const radius = {
   sheetCard: 24,
   /** 바텀 시트 손잡이 */
   handle: 2,
+  /** 보관함 빠른 검색어 칩(D1 130:1234) */
+  chip: 16,
   /** 칩·알약 */
   pill: 999,
 } as const;
@@ -114,6 +116,8 @@ export const radius = {
 export const size = {
   /** 버튼 높이 */
   button: 48,
+  /** 좁혀 찾기 적용 뒤 테두리 있는 검색 칸 높이(43:257, 43:313) */
+  searchCompact: 48,
   /** 검색 칸 높이 */
   search: 52,
   /** 좁혀 찾기 버튼 너비 */
@@ -146,6 +150,8 @@ export const size = {
   check: 22,
   /** 고르지 않은 체크 상자·라디오 테두리(M5 53:658, M6 53:695) */
   checkBorder: 1.5,
+  /** 내용 조건 고르기 체크 상자(43:266) */
+  checkSmall: 20,
 } as const;
 
 /**

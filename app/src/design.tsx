@@ -50,8 +50,8 @@ export function StatusBadge({ tone = 'info', label }: { tone?: Tone; label: stri
   );
 }
 
-type ButtonKind = 'primary' | 'secondary' | 'text';
-/** repick/Button (Primary·Secondary·Text). pill은 홈 ‘＋ 저장’처럼 모서리를 999로 둥글린 경우다. */
+type ButtonKind = 'primary' | 'secondary' | 'text' | 'danger';
+/** repick/Button (Primary·Secondary·Text, 위험 124:1305). pill은 홈 ‘＋ 저장’처럼 모서리를 999로 둥글린 경우다. */
 export function Button({
   kind = 'primary',
   label,
@@ -80,27 +80,51 @@ const BUTTON = StyleSheet.create({
   primary: { backgroundColor: colors.actionPrimary },
   secondary: { backgroundColor: colors.bgPage, borderWidth: size.border, borderColor: colors.borderSubtle },
   text: {},
+  danger: { backgroundColor: colors.statusDangerText },
 });
-const BUTTON_TEXT = { primary: colors.textOnAction, secondary: colors.textPrimary, text: colors.actionPrimary };
+const BUTTON_TEXT = {
+  primary: colors.textOnAction,
+  secondary: colors.textPrimary,
+  text: colors.actionPrimary,
+  danger: colors.textOnAction,
+};
 
-/** 칩. page는 홈 빠른 검색어(흰 바탕), card는 대상 탭 종류 칩(회색 바탕), selected는 고른 칩이다. */
+type ChipVariant = 'page' | 'card' | 'selected' | 'quick' | 'quickSelected' | 'info';
+/**
+ * 칩. page: 홈 빠른 검색어(흰 바탕·테두리), card: 대상 탭 종류 칩(회색 바탕), selected: 고른 칩,
+ * quick·quickSelected: 보관함 빠른 검색어(테두리 없음·모서리 16, D1 130:1234·130:1312), info: 고른 조건(43:228).
+ * removable이면 뒤에 ‘✕’를 붙인다(43:240).
+ */
 export function Chip({
   label,
   variant = 'page',
+  removable,
   ...props
-}: Omit<PressableProps, 'style' | 'children'> & { label: string; variant?: 'page' | 'card' | 'selected' }) {
-  const selected = variant === 'selected';
+}: Omit<PressableProps, 'style' | 'children'> & { label: string; variant?: ChipVariant; removable?: boolean }) {
+  const color = CHIP_TEXT[variant];
   return (
-    <Pressable accessibilityRole="button" {...props} style={[styles.chip, CHIP[variant]]}>
-      <Text style={[type.label, { color: selected ? colors.textOnAction : colors.textPrimary }]}>{label}</Text>
+    <Pressable accessibilityRole="button" {...props} style={[styles.chip, CHIP[variant], removable && styles.chipRemovable]}>
+      <Text style={[type.label, { color }]}>{label}</Text>
+      {removable && <Text style={[type.caption, { color }]}>✕</Text>}
     </Pressable>
   );
 }
+const CHIP_TEXT: Record<ChipVariant, string> = {
+  page: colors.textPrimary,
+  card: colors.textPrimary,
+  selected: colors.textOnAction,
+  quick: colors.textPrimary,
+  quickSelected: colors.textOnAction,
+  info: colors.statusInfoText,
+};
 const CHIP = StyleSheet.create({
   page: { backgroundColor: colors.bgPage, borderWidth: size.border, borderColor: colors.borderSubtle },
   card: { backgroundColor: colors.bgCard, borderWidth: size.border, borderColor: colors.borderSubtle },
   // 고른 칩은 테두리가 없다. 크기가 같도록 같은 색 테두리를 둔다.
   selected: { backgroundColor: colors.actionPrimary, borderWidth: size.border, borderColor: colors.actionPrimary },
+  quick: { backgroundColor: colors.bgPage, borderRadius: radius.chip, paddingVertical: space.s6 },
+  quickSelected: { backgroundColor: colors.actionPrimary, borderRadius: radius.chip, paddingVertical: space.s6 },
+  info: { backgroundColor: colors.statusInfoBg, paddingVertical: space.s7 },
 });
 
 /** 섹션 헤더: 제목(Heading) + 오른쪽 링크(Label, action/primary). 홈 50:473 */
@@ -218,6 +242,7 @@ export function BottomSheet({
   scrim = colors.scrim,
   handle = true,
   variant = 'page',
+  headerLink,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -228,7 +253,9 @@ export function BottomSheet({
   /** 손잡이. M6처럼 손잡이가 없는 시트는 false */
   handle?: boolean;
   /** page: 흰 바탕 모서리 20(D6). card: 회색 바탕 모서리 24·위 10·간격 12(P3 77:1073) */
-  variant?: 'page' | 'card';
+  variant?: 'page' | 'card' | 'filter';
+  /** 제목 줄 오른쪽 링크(43:211 ‘모두 지우기’) */
+  headerLink?: { label: string; onPress: () => void };
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -239,12 +266,19 @@ export function BottomSheet({
           accessibilityRole="button"
           accessibilityLabel="닫기"
         />
-        <View style={[styles.sheet, variant === 'card' && styles.sheetCard]}>
+        <View style={[styles.sheet, variant === 'card' && styles.sheetCard, variant === 'filter' && styles.sheetFilter]}>
           {handle && <View style={styles.handle} />}
           {title ? (
-            <Text style={[type.heading, styles.sheetTitle]} accessibilityRole="header">
-              {title}
-            </Text>
+            <View style={styles.sectionHeader}>
+              <Text style={[type.heading, styles.sectionTitle]} accessibilityRole="header">
+                {title}
+              </Text>
+              {headerLink && (
+                <Pressable onPress={headerLink.onPress} accessibilityRole="button" hitSlop={8}>
+                  <Text style={[type.label, { color: colors.actionPrimary }]}>{headerLink.label}</Text>
+                </Pressable>
+              )}
+            </View>
           ) : null}
           {children}
         </View>
@@ -272,10 +306,14 @@ const styles = StyleSheet.create({
   pill: { borderRadius: radius.pill },
   disabled: { opacity: disabledOpacity },
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
     paddingHorizontal: space.s12,
     paddingVertical: space.s7 - size.border,
     borderRadius: radius.pill,
   },
+  chipRemovable: { paddingRight: space.s8, gap: space.s4 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   sectionTitle: { flex: 1, color: colors.textPrimary },
   band: { padding: space.s14, borderRadius: radius.card, gap: space.s4 },
@@ -337,6 +375,8 @@ const styles = StyleSheet.create({
     paddingTop: space.s10,
     gap: space.s12,
   },
+  /** 좁혀 찾기 시트(43:209) */
+  sheetFilter: { paddingTop: space.s10, paddingBottom: space.s28, gap: space.s18 },
   handle: {
     alignSelf: 'center',
     width: size.handleWidth,
@@ -344,5 +384,4 @@ const styles = StyleSheet.create({
     borderRadius: radius.handle,
     backgroundColor: colors.borderSubtle,
   },
-  sheetTitle: { color: colors.textPrimary },
 });

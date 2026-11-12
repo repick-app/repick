@@ -133,6 +133,11 @@ const ICONS = {
     <Path d="M9.16667 15C12.3883 15 15 12.3883 15 9.16667C15 5.94501 12.3883 3.33333 9.16667 3.33333C5.94501 3.33333 3.33333 5.94501 3.33333 9.16667C3.33333 12.3883 5.94501 15 9.16667 15Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     <Path d="M16.6667 16.6667L13.75 13.75" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
+  'sliders-2': { size: 20, draw: (color: string) => (<>
+    <Path d="M3.33333 5.83333H11.6667M15 5.83333H16.6667M3.33333 14.1667H6.66667M10 14.1667H16.6667" stroke={color} strokeWidth="1.66667" strokeLinecap="round" fill="none" />
+    <Path d="M13.3333 7.5C14.2538 7.5 15 6.75381 15 5.83333C15 4.91286 14.2538 4.16667 13.3333 4.16667C12.4129 4.16667 11.6667 4.91286 11.6667 5.83333C11.6667 6.75381 12.4129 7.5 13.3333 7.5Z" stroke={color} strokeWidth="1.66667" fill="none" />
+    <Path d="M8.33333 15.8333C9.25381 15.8333 10 15.0871 10 14.1667C10 13.2462 9.25381 12.5 8.33333 12.5C7.41286 12.5 6.66667 13.2462 6.66667 14.1667C6.66667 15.0871 7.41286 15.8333 8.33333 15.8333Z" stroke={color} strokeWidth="1.66667" fill="none" />
+  </>) },
   'sliders': { size: 20, draw: (color: string) => (<>
     <Path d="M3.33333 5H11.6667M15 5H16.6667M3.33333 10H6.66667M10 10H16.6667M3.33333 15H13.3333" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     <Path d="M13.3333 6.66667C14.2538 6.66667 15 5.92047 15 5C15 4.07953 14.2538 3.33333 13.3333 3.33333C12.4129 3.33333 11.6667 4.07953 11.6667 5C11.6667 5.92047 12.4129 6.66667 13.3333 6.66667Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
