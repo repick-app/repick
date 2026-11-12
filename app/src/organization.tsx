@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, Chip, StatusBadge } from './design';
+import { Band, Button, Chip, StatusBadge } from './design';
 import { Icon } from './icons';
 import type { LinkWork, Organization, Proposal } from './core/store';
 import { enrichable } from './enrich';
@@ -507,19 +507,14 @@ export function OrganizationView({
 
 /** 연결 반영 실패(J): 선택은 남아 있고 기존 정보는 그대로다. 다시 시도하거나 선택을 버린다. */
 export function LinkFailedBanner({ name, onRetry, onCancel }: { name: string; onRetry: () => void; onCancel: () => void }) {
+  // J 34:222
   return (
-    <View style={styles.failedBox} accessibilityLiveRegion="polite">
-      <Text style={styles.failedTitle}>ⓘ {name} 연결을 반영하지 못했어요</Text>
-      <Text style={styles.failedBody}>선택은 남아 있고, 기존 정보는 바뀌지 않았어요.</Text>
+    <Band tone="danger" icon="alert-18" loose toneBody title={`${name} 연결을 반영하지 못했어요`} body="선택은 남아 있고, 기존 정보는 바뀌지 않았어요.">
       <View style={styles.failedActions}>
-        <Pressable style={styles.failedRetry} onPress={onRetry} accessibilityRole="button">
-          <Text style={styles.failedRetryText}>다시 시도</Text>
-        </Pressable>
-        <Pressable style={styles.failedCancel} onPress={onCancel} accessibilityRole="button">
-          <Text style={styles.failedCancelText}>선택 취소</Text>
-        </Pressable>
+        <Button label="다시 시도" onPress={onRetry} style={styles.failedButton} />
+        <Button kind="secondary" label="선택 취소" onPress={onCancel} style={styles.failedButton} />
       </View>
-    </View>
+    </Band>
   );
 }
 
@@ -548,13 +543,6 @@ const styles = StyleSheet.create({
   proposalSlot: { gap: space.s8 },
   proposalBox: { backgroundColor: colors.bgCard, borderRadius: radius.input, padding: space.s12, gap: space.s8 },
   actions: { flexDirection: 'row', gap: space.s8 },
-  // 연결 반영 실패(J)는 G6에서 맞춘다.
-  failedBox: { backgroundColor: colors.statusDangerBg, borderRadius: 12, padding: 14, gap: 6 },
-  failedTitle: { fontSize: 15, fontWeight: '600', color: colors.statusDangerText },
-  failedBody: { fontSize: 12, color: colors.statusDangerText },
-  failedActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  failedRetry: { flex: 1, height: 44, borderRadius: 10, backgroundColor: colors.actionPrimary, alignItems: 'center', justifyContent: 'center' },
-  failedRetryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '600' },
-  failedCancel: { flex: 1, height: 44, borderRadius: 10, backgroundColor: colors.bgPage, borderColor: colors.borderSubtle, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  failedCancelText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
+  failedActions: { flexDirection: 'row', gap: space.s8 },
+  failedButton: { flex: 1 },
 });

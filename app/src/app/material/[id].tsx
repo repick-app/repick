@@ -157,7 +157,12 @@ export default function MaterialDetail() {
   const [reload, setReload] = useState(0);
   const [retryFailed, setRetryFailed] = useState(false);
   // 단서 더하기 시트를 연 항목
-  const [enriching, setEnriching] = useState<Organization['items'][number] | null>(null);
+  const [enriching, setEnriching] = useState<Organization['items'][number] | null>(() => {
+    const d = fixture?.detail;
+    return d && d.source !== 'unavailable' ? (d.snapshot.organization?.items.find((i) => i.id === fixture?.enrichItem) ?? null) : null;
+  });
+  // 항목별 연결 결정의 반영 중·반영 실패. 디자인 확인 화면은 고정 데이터를 쓴다.
+  const linkState = (itemId: string) => fixture?.linkWork?.[itemId] ?? store.linkState(itemId);
   // 처리 중인 제안 응답의 범위와 실패 여부
   const [decision, setDecision] = useState<{ itemId: string | null; failed: boolean } | null>(null);
 
@@ -269,10 +274,11 @@ export default function MaterialDetail() {
   const openLink = (item: string, target?: string) =>
     router.push({ pathname: '/link/[item]', params: { item, ...(target ? { target } : {}) } });
   const saveMemo = (memo: string) => store.saveMaterialMemo(id, memo).then(() => setReload((n) => n + 1));
-  const band =
+  const enrich =
     detail?.source === 'server'
       ? enrichBand(detail, { onRetry: () => void retry(), onEnrich: setEnriching, retryFailed })
       : null;
+  const band = enrich?.band;
   const review = detail && detail.source !== 'unavailable' && detail.snapshot.organization
     ? reviewSummaries(detail.snapshot.organization)
     : [];
@@ -362,14 +368,14 @@ export default function MaterialDetail() {
             )}
             {editable &&
               detail.snapshot.organization?.items
-                .filter((i) => store.linkState(i.id)?.state === 'failed')
+                .filter((i) => linkState(i.id)?.state === 'failed')
                 .map((i) => (
                   <LinkFailedBanner
                     key={`link-failed:${i.id}`}
                     name={i.name?.value || '이 대상'}
                     // 다시 보냈는데 한 번 더 확인이 필요하면 차이를 보여 주는 연결 비교로 간다.
                     onRetry={() => {
-                      const target = store.linkState(i.id)?.decision.targetId ?? undefined;
+                      const target = linkState(i.id)?.decision.targetId ?? undefined;
                       void store.retryLink(i.id).then((r) => r === 'conflict' && openLink(i.id, target), () => {});
                     }}
                     onCancel={() => store.cancelLink(i.id)}
@@ -440,13 +446,18 @@ export default function MaterialDetail() {
                 onDecide={editable ? decide : undefined}
                 onLink={editable ? openLink : undefined}
                 onEnrich={editable ? setEnriching : undefined}
-                linkWork={editable ? store.linkState : undefined}
+                linkWork={editable ? linkState : undefined}
               />
             )}
             {!detail.snapshot.organization && keptNotice}
             {/* 촬영 위치 카드는 알아낸 내용 다음이다(G 33:251). */}
             {editable && detail.snapshot.kind === 'image' && detail.hasLocation && (
-              <PhotoLocation id={id} enabled={!!detail.locationEnabled} onChanged={() => setReload((n) => n + 1)} />
+              <PhotoLocation
+                id={id}
+                enabled={!!detail.locationEnabled}
+                organization={detail.snapshot.organization}
+                onChanged={() => setReload((n) => n + 1)}
+              />
             )}
             {editable && problem ? (
               // 처리 문제(F 33:222): 기억나는 내용을 메모로 남긴다. 정리 내용이 없으면 분류도 직접 더한다.
@@ -499,6 +510,13 @@ export default function MaterialDetail() {
           </>
         )}
       </ScrollView>
+      {enrich?.action && (
+        // 단서 보완 실패·보완 후에도 정하지 못함의 아래 버튼 줄(S5 109:979·S6 109:1019). 왼쪽 절반(나중에)은 기능이 없어 비워 둔다.
+        <View style={styles.enrichFooter}>
+          <View style={styles.enrichHalf} />
+          <Button label={enrich.action.label} onPress={enrich.action.onPress} style={styles.enrichHalf} />
+        </View>
+      )}
       {deletion.element}
       <EnrichSheet materialId={id} item={enriching} onClose={() => setEnriching(null)} onAdded={() => setReload((n) => n + 1)} />
     </View>
@@ -515,6 +533,8 @@ function host(url?: string) {
 }
 
 const styles = StyleSheet.create({
+  enrichFooter: { flexDirection: 'row', gap: space.s10, paddingHorizontal: space.s16, paddingBottom: space.s24 },
+  enrichHalf: { flex: 1 },
   screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { paddingHorizontal: space.s16, paddingBottom: space.s24, gap: space.s14 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

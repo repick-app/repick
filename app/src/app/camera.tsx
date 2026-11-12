@@ -2,23 +2,28 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
+import { Band, Button, Toggle } from '../design';
+import { useFixture } from '../fixture';
 import { type PickedPhoto, pickPhotos, toNewMaterial, toPicked } from '../photos';
 import { DeviceFullSheet, type Failure, RetryBar, failureOf } from '../saving';
-import { colors } from '../ui';
+import { colors, radius, screenTop, size, space, type } from '../ui';
 
 /**
  * 앱 내 카메라 → 미리보기 ‘다시 찍기 / 저장’. 찍기 전에 닫으면 자료가 생기지 않는다.
  * supplementFor(항목 ID)가 있으면 단서 보완 사진이다(Figma S2): 별도 자료로 저장하고 원래 자료 상세로 돌아간다.
  */
 export default function Camera() {
-  const { supplementFor, label } = useLocalSearchParams<{ supplementFor?: string; label?: string }>();
+  const fixture = useFixture();
+  const params = useLocalSearchParams<{ supplementFor?: string; label?: string }>();
+  const { supplementFor, label } = fixture?.camera ?? params;
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const [ready, setReady] = useState(false);
   const [shotFailed, setShotFailed] = useState(false);
-  const [photo, setPhoto] = useState<PickedPhoto | null>(null);
+  const insets = useSafeAreaInsets();
+  const [photo, setPhoto] = useState<PickedPhoto | null>(fixture?.camera?.photo ?? null);
   const [useLocation, setUseLocation] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
   const [busy, setBusy] = useState(false);
@@ -53,9 +58,9 @@ export default function Camera() {
     setFailure(null);
   };
 
-  if (!permission) return <View style={styles.dark} />;
+  if (!permission && !photo) return <View style={styles.dark} />;
 
-  if (!permission.granted || shotFailed) {
+  if (permission && !photo && (!permission.granted || shotFailed)) {
     return (
       <SafeAreaView style={styles.screen}>
         <View style={styles.fallback}>
@@ -94,18 +99,48 @@ export default function Camera() {
     );
   }
 
+  if (photo && supplementFor) {
+    // S2 108:993 보완 사진 촬영 후
+    return (
+      <View style={[styles.supplement, { paddingTop: screenTop(insets.top) }]}>
+        <View style={styles.supplementHeader}>
+          <Text style={[type.heading, styles.supplementText]}>보완 사진 확인</Text>
+        </View>
+        <View style={styles.supplementChip}>
+          <Text style={[type.label, styles.supplementInfo]}>‘{label}’ 보완용</Text>
+        </View>
+        <Image source={{ uri: photo.uri }} style={styles.supplementPreview} resizeMode="contain" accessibilityLabel="찍은 사진" />
+        <Band tone="neutral" medium toneBody title="아직 저장 전이에요" body="저장하면 보관함에 새 자료로 남고, 지정한 항목을 바로 다시 알아봐요." />
+        {photo.location && (
+          <View style={styles.supplementLocation}>
+            <View style={styles.grow}>
+              <Text style={[type.body, styles.supplementText]}>이 사진의 촬영 위치를 단서로 쓰기</Text>
+              <Text style={[type.caption, styles.supplementMuted]}>이 사진에만 적용돼요 · 나중에 자료 상세에서도 켤 수 있어요</Text>
+            </View>
+            <Toggle value={useLocation} onValueChange={setUseLocation} label="이 사진의 촬영 위치를 단서로 쓰기" />
+          </View>
+        )}
+        <View style={styles.grow} />
+        {failure === 'retry' ? (
+          <RetryBar onRetry={save} onCancel={() => router.back()} />
+        ) : (
+          <View style={styles.supplementButtons}>
+            <Button kind="secondary" label="다시 찍기" onPress={retake} style={styles.grow} />
+            <Button label="저장하고 알아보기" disabled={busy} onPress={save} style={styles.grow} />
+          </View>
+        )}
+        <DeviceFullSheet visible={failure === 'device_full'} onClose={() => setFailure(null)} />
+      </View>
+    );
+  }
+
   if (photo) {
     return (
       <SafeAreaView style={styles.dark}>
-        <Text style={styles.heading}>{supplementFor ? '보완 사진 확인' : '방금 찍은 사진'}</Text>
-        {supplementFor && <Text style={styles.chip}>‘{label}’ 보완용</Text>}
+        <Text style={styles.heading}>방금 찍은 사진</Text>
         <Image source={{ uri: photo.uri }} style={styles.preview} resizeMode="contain" accessibilityLabel="찍은 사진" />
         <View style={styles.bottom}>
-          <Text style={styles.note}>
-            {supplementFor
-              ? '아직 저장 전이에요. 저장하면 보관함에 새 자료로 남고, 지정한 항목을 바로 다시 알아봐요.'
-              : '아직 저장 전이에요. 저장하면 보관함에 남고, 무엇인지 정리는 이어서 해요.'}
-          </Text>
+          <Text style={styles.note}>아직 저장 전이에요. 저장하면 보관함에 남고, 무엇인지 정리는 이어서 해요.</Text>
           {photo.location && (
             <View style={styles.locationRow}>
               <View style={styles.grow}>
@@ -128,7 +163,7 @@ export default function Camera() {
                 onPress={save}
                 accessibilityRole="button"
               >
-                <Text style={styles.primaryText}>{supplementFor ? '저장하고 알아보기' : '저장'}</Text>
+                <Text style={styles.primaryText}>저장</Text>
               </Pressable>
             </View>
           )}
@@ -163,6 +198,31 @@ export default function Camera() {
 }
 
 const styles = StyleSheet.create({
+  supplement: { flex: 1, backgroundColor: colors.bgGround, paddingHorizontal: space.s16, paddingBottom: space.s24, gap: space.s14 },
+  // 시안 헤더는 높이 100인 빈 칸 때문에 높이가 100이다(108:999).
+  supplementHeader: { height: size.headerSpacer, flexDirection: 'row', alignItems: 'center' },
+  supplementChip: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.statusInfoBg,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.s12,
+    paddingVertical: space.s6,
+  },
+  supplementPreview: { height: size.capturePreview, borderRadius: radius.panel, backgroundColor: colors.bgWallpaper },
+  supplementLocation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s10,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
+    borderWidth: size.border,
+    borderRadius: radius.card,
+    padding: space.s14,
+  },
+  supplementButtons: { flexDirection: 'row', gap: space.s10 },
+  supplementText: { color: colors.textPrimary },
+  supplementMuted: { color: colors.textMuted },
+  supplementInfo: { color: colors.statusInfoText },
   screen: { flex: 1, backgroundColor: colors.bgGround },
   dark: { flex: 1, backgroundColor: '#000' },
   overlay: { flex: 1, justifyContent: 'space-between', alignItems: 'center', padding: 20 },
@@ -173,18 +233,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1, gap: 2 },
   light: { color: colors.textOnAction, fontSize: 16, fontWeight: '600' },
   heading: { color: colors.textOnAction, fontSize: 17, fontWeight: '700', padding: 16 },
-  chip: {
-    alignSelf: 'flex-start',
-    marginHorizontal: 16,
-    marginBottom: 8,
-    fontSize: 12,
-    color: colors.actionPrimary,
-    backgroundColor: colors.statusInfoBg,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    overflow: 'hidden',
-  },
   note: { color: colors.textOnAction, fontSize: 12, lineHeight: 17 },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.bgPage, borderRadius: 14, padding: 12 },
   locationTitle: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
