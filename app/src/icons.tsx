@@ -7,6 +7,10 @@ const ICONS = {
     <Path d="M12 12C14.2091 12 16 10.2091 16 8C16 5.79086 14.2091 4 12 4C9.79086 4 8 5.79086 8 8C8 10.2091 9.79086 12 12 12Z" stroke={color} strokeWidth="2" fill="none" />
     <Path d="M4 20C5.5 16 8.5 14 12 14C15.5 14 18.5 16 20 20" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
   </>) },
+  'alert-18': { size: 18, draw: (color: string) => (<>
+    <Path d="M9 15.75C12.7279 15.75 15.75 12.7279 15.75 9C15.75 5.27208 12.7279 2.25 9 2.25C5.27208 2.25 2.25 5.27208 2.25 9C2.25 12.7279 5.27208 15.75 9 15.75Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M9 5.25V9.75M9 12.375V12.75" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
   'alert-tri': { size: 18, draw: (color: string) => (<>
     <Path d="M9 3L15.75 15H2.25L9 3Z" stroke={color} strokeWidth="2" strokeLinejoin="round" fill="none" />
     <Path d="M9 7.5V10.5M9 12.75V13.125" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
