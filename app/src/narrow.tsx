@@ -99,7 +99,8 @@ export function SelectedFilters({
   return (
     <View style={styles.selected}>
       <View style={styles.selectedChips}>
-        <DesignChip variant="info" removable label={label} onPress={clear} accessibilityLabel={`${label} 해제`} />
+        {/* 칩 하나에 조건 전부가 들어 있어 개별 해제가 없다. ✕는 시안 모양만 두고 해제는 ‘모두 해제’로 한다. */}
+        <DesignChip variant="info" removable label={label} accessibilityRole="text" accessibilityLabel={labels.join(' · ')} />
       </View>
       <Pressable onPress={clear} accessibilityRole="button" accessibilityLabel="좁혀 찾기 조건 모두 해제" hitSlop={8}>
         <Text style={[type.label, styles.link]}>모두 해제</Text>
@@ -154,7 +155,12 @@ export function NarrowPanel({
         <Text style={[type.heading, styles.title]} accessibilityRole="header">
           좁혀 찾기
         </Text>
-        <Pressable onPress={() => onChange(NO_FILTERS)} accessibilityRole="button" hitSlop={8}>
+        <Pressable
+          onPress={() => onChange(NO_FILTERS)}
+          accessibilityRole="button"
+          accessibilityLabel="좁혀 찾기 조건 모두 해제"
+          hitSlop={8}
+        >
           <Text style={[type.label, styles.link]}>모두 지우기</Text>
         </Pressable>
       </View>
