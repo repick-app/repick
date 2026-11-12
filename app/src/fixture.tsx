@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 import type { AccountView } from './account';
 import type { SessionState } from './core/session';
 import type { SearchFixture } from './app/search';
+import type { Shared } from './core/share';
 import type {
   BundleCandidate,
   BundleCard,
@@ -124,6 +125,10 @@ export type Fixture = {
   /** 계정 삭제 안내에서 연 시트(A9 최종 확인·A11 인터넷 없음)와 확인 체크 */
   deleteSheet?: 'confirm' | 'offline';
   deleteChecked?: boolean;
+  /** 다른 앱에서 공유로 받은 것(G4). 있으면 로그아웃 상태의 시트(A5)도 연 채로 시작한다. */
+  shareIntent?: Shared;
+  /** 공유 받기 화면의 저장 결과(I10·I11·B8) */
+  shareState?: 'saved' | 'failed';
 };
 
 const FixtureContext = createContext<Fixture | null>(null);
