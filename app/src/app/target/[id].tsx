@@ -7,6 +7,9 @@ import { store } from '../../core/expo';
 import type { SharePage, TargetDetail, TargetMap } from '../../core/store';
 import { LocationCard } from '../../location';
 import { MaterialCard, serverCard } from '../../materials';
+import { DeleteConfirm } from '../../deletion';
+import { BottomSheet } from '../../design';
+import { useFixture } from '../../fixture';
 import { BASIS } from '../../organization';
 import { colors } from '../../ui';
 
@@ -41,7 +44,9 @@ function Row({ label, field }: { label: string; field: Field }) {
 /** 대상 상세: 대표 정보와 출처, 연결 자료 목록, 내가 직접 남긴 메모 */
 export default function Target() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [target, setTarget] = useState<TargetDetail | 'unavailable' | null>(null);
+  // 디자인 확인 화면은 고정 데이터로 그리고 저장소를 읽지 않는다.
+  const fixture = useFixture();
+  const [target, setTarget] = useState<TargetDetail | 'unavailable' | null>(fixture?.target ?? null);
   const [editing, setEditing] = useState(false);
   const [memo, setMemo] = useState('');
   const [saveFailed, setSaveFailed] = useState(false);
@@ -54,64 +59,56 @@ export default function Target() {
   );
 
   useEffect(() => {
+    if (fixture) return;
     let current = true;
     void store.target(id).then((t) => current && setTarget(t));
     return () => {
       current = false;
     };
-  }, [id]);
+  }, [id, fixture]);
 
   // 공유 진입: 활성 공유가 있으면 ‘공유 관리’, 없으면 ‘공유 페이지 만들기’. 공유 화면에서 돌아올 때 다시 읽는다.
-  const [share, setShare] = useState<SharePage | false | null>(null);
+  const [share, setShare] = useState<SharePage | false | null>(fixture?.share ?? null);
   const sharing = share === null ? null : share !== false;
   useFocusEffect(
     useCallback(() => {
+      if (fixture) return;
       let current = true;
       void store.shareStatus(id).then((s) => current && setShare(s === 'unavailable' ? null : (s.page ?? false)));
       return () => {
         current = false;
       };
-    }, [id]),
+    }, [id, fixture]),
   );
 
   // 위치 카드(장소 대상만). 지도 정보 직접 추가·수정에서 돌아올 때 다시 읽는다. 못 읽으면 카드를 숨긴다.
-  const [map, setMap] = useState<TargetMap | null>(null);
+  const [map, setMap] = useState<TargetMap | null>(fixture?.targetMap ?? null);
   useFocusEffect(
     useCallback(() => {
+      if (fixture) return;
       let current = true;
       void store.targetMap(id).then((m) => current && setMap(m === 'unavailable' ? null : m));
       return () => {
         current = false;
       };
-    }, [id]),
+    }, [id, fixture]),
   );
 
-  function remove(t: TargetDetail) {
-    const name = t.name ? `‘${t.name}’` : '이 대상';
-    Alert.alert(
-      `대상 ${name}를 삭제할까요?`,
-      [
-        '되돌릴 수 없어요.',
-        `연결된 자료 ${t.materials.length}개는 보관함에 그대로 남아요. 이 대상과의 연결만 풀리고, 같은 근거로 다시 자동 연결하지 않아요.`,
-        '직접 적은 메모가 지워져요. 자료 속 원본과 정리 내용은 지우지 않아요.',
-        // 공유 상태를 못 읽었으면(null) 있을 수도 있다고 알린다. 서버는 어느 경우든 활성 공유를 끝낸다.
-        ...(sharing === false
-          ? []
-          : [`${sharing ? '공유 페이지도' : '공유 중인 페이지가 있으면 함께'} 종료돼요. 링크에는 ‘공유가 종료되었습니다’만 보여요.`]),
-      ].join('\n\n'),
-      [
-        { text: '취소', style: 'cancel' },
-        {
-          text: '대상 삭제',
-          style: 'destructive',
-          onPress: () =>
-            void store.deleteTarget(id).then(
-              () => router.back(),
-              () => Alert.alert('대상을 삭제하지 못했어요', '대상과 연결은 그대로예요. 연결을 확인하고 다시 시도해 주세요.'),
-            ),
-        },
-      ],
-    );
+  // 대상 삭제 확인 시트(C4 124:1246)
+  const [deleting, setDeleting] = useState(fixture?.targetDelete ?? false);
+  const [busy, setBusy] = useState(false);
+  async function remove() {
+    setBusy(true);
+    try {
+      await store.deleteTarget(id);
+    } catch {
+      setBusy(false);
+      setDeleting(false);
+      Alert.alert('대상을 삭제하지 못했어요', '대상과 연결은 그대로예요. 연결을 확인하고 다시 시도해 주세요.');
+      return;
+    }
+    setDeleting(false);
+    router.back();
   }
 
   async function saveMemo() {
@@ -142,7 +139,7 @@ export default function Target() {
             <Pressable
               onPress={() =>
                 Alert.alert('', undefined, [
-                  { text: '대상 삭제', style: 'destructive', onPress: () => remove(target) },
+                  { text: '대상 삭제', style: 'destructive', onPress: () => setDeleting(true) },
                   { text: '취소', style: 'cancel' },
                 ])
               }
@@ -244,6 +241,35 @@ export default function Target() {
             <Text style={styles.shareText}>공유 페이지 만들기</Text>
           </Pressable>
         </View>
+      )}
+      {target !== null && target !== 'unavailable' && (
+        <BottomSheet visible={deleting} onClose={() => !busy && setDeleting(false)}>
+          <DeleteConfirm
+            title={`대상 ${target.name ? `‘${target.name}’` : '이 대상'}를 삭제할까요?`}
+            body="되돌릴 수 없어요."
+            impact={[
+              {
+                title: `연결된 자료 ${target.materials.length}개는 보관함에 그대로 남아요`,
+                body: '이 대상과의 연결만 풀리고, 같은 근거로 다시 자동 연결하지 않아요.',
+              },
+              // 지도 정보는 대상과 함께 지워진다(map_infos on delete cascade).
+              { title: '직접 적은 메모·지도 정보가 지워져요', body: '자료 속 원본과 정리 내용은 지우지 않아요.' },
+              // 대상의 활성 공유는 하나다. 공유 상태를 못 읽었으면(null) 있을 수도 있다고 알린다. 서버는 어느 경우든 활성 공유를 끝낸다.
+              ...(sharing === false
+                ? []
+                : [
+                    {
+                      title: sharing ? '공유 중인 링크 1개가 종료돼요' : '공유 중인 링크가 있으면 함께 종료돼요',
+                      body: '받는 사람에게 공유가 끝났다고 보여요.',
+                    },
+                  ]),
+            ]}
+            label="대상 삭제"
+            busy={busy}
+            onConfirm={() => void remove()}
+            onCancel={() => setDeleting(false)}
+          />
+        </BottomSheet>
       )}
     </SafeAreaView>
   );

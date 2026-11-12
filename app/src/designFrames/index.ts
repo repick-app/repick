@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Fixture } from '../fixture';
+import { deletion } from './deletion';
 import { home } from './home';
 import { library } from './library';
 import { material } from './material';
@@ -12,4 +13,5 @@ export const FRAMES: Record<string, Frame> = {
   ...home,
   ...library,
   ...material,
+  ...deletion,
 };
