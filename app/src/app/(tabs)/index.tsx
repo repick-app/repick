@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   bundle: {
     flex: 1,
     gap: space.s2,
-    padding: space.s14 - size.border,
+    padding: space.s14,
     backgroundColor: colors.bgCard,
     borderWidth: size.border,
     borderColor: colors.borderSubtle,
