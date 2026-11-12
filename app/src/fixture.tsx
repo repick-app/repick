@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { createContext, useContext } from 'react';
+import type { AccountView } from './account';
 import type { SessionState } from './core/session';
 import type {
   BundleCandidate,
@@ -39,6 +40,17 @@ export type Fixture = {
   /** 목적 질문·검토(M7·M8). picked는 검토에서 고른 자료다. */
   suggestion?: SuggestionDetail | 'unavailable';
   suggestionPicked?: string[];
+  /** 계정 표시 정보와 계정별 보내지 못한 자료 수(G10) */
+  account?: AccountView;
+  /** 설정의 ‘모바일 데이터로도 원본 보내기’ */
+  cellular?: boolean;
+  /** 로그인 화면이 계정 삭제 완료 띠를 보이는 상태(A10) */
+  accountDeleted?: boolean;
+  /** 연 채로 시작하는 로그아웃 확인 시트(A3) */
+  logoutOpen?: boolean;
+  /** 계정 삭제 안내에서 연 시트(A9 최종 확인·A11 인터넷 없음)와 확인 체크 */
+  deleteSheet?: 'confirm' | 'offline';
+  deleteChecked?: boolean;
 };
 
 const FixtureContext = createContext<Fixture | null>(null);

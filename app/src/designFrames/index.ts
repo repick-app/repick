@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Fixture } from '../fixture';
+import { g10 } from './g10';
 import { g8 } from './g8';
 import { home } from './home';
 
@@ -10,4 +11,5 @@ export type Frame = { fixture: Fixture; render: () => ReactNode };
 export const FRAMES: Record<string, Frame> = {
   ...home,
   ...g8,
+  ...g10,
 };
