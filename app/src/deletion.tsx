@@ -119,7 +119,7 @@ export function useDeleteMaterials(onDeleted: () => void) {
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.handle} />
-          {sheet?.step === 'loading' && <ActivityIndicator color={colors.muted} style={styles.loading} />}
+          {sheet?.step === 'loading' && <ActivityIndicator color={colors.textMuted} style={styles.loading} />}
           {sheet?.step === 'failed' && (
             <>
               <Text style={[styles.title, styles.failed]} accessibilityLiveRegion="polite">
@@ -209,7 +209,7 @@ function Confirm({
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   sheet: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bgPage,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 32,
@@ -217,27 +217,27 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
   },
-  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border },
+  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderSubtle },
   loading: { marginVertical: 40 },
-  title: { fontSize: 17, fontWeight: '700', color: colors.text },
-  failed: { color: colors.danger },
-  body: { fontSize: 12, color: colors.muted, lineHeight: 17 },
-  impacts: { backgroundColor: colors.notice, borderRadius: 14, padding: 14, gap: 8 },
+  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  failed: { color: colors.statusDangerText },
+  body: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
+  impacts: { backgroundColor: colors.statusWarnBg, borderRadius: 14, padding: 14, gap: 8 },
   impact: { gap: 2 },
-  impactTitle: { fontSize: 15, fontWeight: '500', color: colors.warnText },
-  impactBody: { fontSize: 12, color: colors.text, lineHeight: 17 },
-  danger: { backgroundColor: colors.danger, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
+  impactTitle: { fontSize: 15, fontWeight: '500', color: colors.statusWarnText },
+  impactBody: { fontSize: 12, color: colors.textPrimary, lineHeight: 17 },
+  danger: { backgroundColor: colors.statusDangerText, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
   busy: { opacity: 0.6 },
-  primary: { backgroundColor: colors.primary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontSize: 15, fontWeight: '500' },
+  primary: { backgroundColor: colors.actionPrimary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '500' },
   secondary: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  secondaryText: { color: colors.text, fontSize: 15, fontWeight: '500' },
+  secondaryText: { color: colors.textPrimary, fontSize: 15, fontWeight: '500' },
 });

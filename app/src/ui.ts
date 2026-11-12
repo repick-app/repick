@@ -1,20 +1,129 @@
-// Figma 구현 기준 v1에서 읽은 값. 구현 중 다듬을 수 있다.
+import type { TextStyle } from 'react-native';
+
+// Figma(repick, QrCMwDaMt0TSoDjQaSBnRd) 변수·글자 스타일과 같은 값. 시안과 같게 구현한다(#112). 값을 바꾸려면 Figma를 먼저 바꾼다.
+// 색 키 규칙: Figma 변수 이름의 '/'·'-'를 없애고 camelCase로 쓴다(bg/page → bgPage, status/info-bg → statusInfoBg).
+// 부록 프레임 117개에 get_variable_defs를 돌려 합친 전체 목록이다(2026-11-12, 같은 이름에 다른 값 없음).
 export const colors = {
-  background: '#F4F1EA',
-  surface: '#FFFFFF',
-  border: '#E3DED3',
-  text: '#1A1A1A',
-  muted: '#6B6B6B',
-  primary: '#1F3FD8',
-  primarySoft: '#E8ECFC',
-  danger: '#C62828',
-  notice: '#FFF4D6',
-  // 공유 화면(공유 S1~S7)에서 쓰는 값
+  bgPage: '#FFFFFF',
+  bgGround: '#F4F1EA',
+  bgCard: '#F2F2F4',
+  bgWallpaper: '#E6E2DA',
+  borderSubtle: '#E3DFD6',
+  textPrimary: '#141416',
   textSecondary: '#3C3C40',
-  card: '#F2F2F4',
-  wallpaper: '#E6E2DA',
-  neutral: '#ECEAE4',
-  neutralText: '#4A4A46',
-  warnText: '#7A4B00',
-  dangerSoft: '#FDE7E4',
+  textMuted: '#6B6B67',
+  textLogo: '#141416',
+  textOnAction: '#FFFFFF',
+  actionPrimary: '#1335C8',
+  statusInfoBg: '#E6EBFB',
+  statusInfoText: '#1335C8',
+  statusWarnBg: '#FFF1D2',
+  statusWarnText: '#7A4B00',
+  statusDangerBg: '#FDE7E4',
+  statusDangerText: '#A1260F',
+  statusNeutralBg: '#ECEAE4',
+  statusNeutralText: '#4A4A46',
+  /** 바텀 시트 뒤 ‘배경 흐림’. Figma 변수가 아니라 레이어 채우기 값이다(D6 130:1518). */
+  scrim: 'rgba(0,0,0,0.4)',
 };
+
+/** expo-font로 번들에 넣은 글꼴 이름(_layout.tsx의 useFonts 키와 같다). */
+export const fonts = {
+  regular: 'NotoSansKR_400Regular',
+  medium: 'NotoSansKR_500Medium',
+  bold: 'NotoSansKR_700Bold',
+  /** 로고 글자(repick/로고 · 가로의 Inter Extra Bold) */
+  logo: 'Inter_800ExtraBold',
+} as const;
+
+// Figma 자간 -1은 %다(get_design_context: 15px → -0.15px). 줄 높이는 배수 × 글자 크기의 절대값이다.
+// 굵기(400·500·700)는 글꼴 이름에 들어 있다. fontWeight를 같이 주면 플랫폼이 굵기를 다시 고르므로 주지 않는다.
+const style = (fontFamily: string, fontSize: number, lineHeight: number): TextStyle => ({
+  fontFamily,
+  fontSize,
+  lineHeight: Math.round(fontSize * lineHeight * 100) / 100,
+  letterSpacing: -fontSize / 100,
+});
+
+/** Figma 글자 스타일 repick/* (부록 프레임 전체에서 이 여섯 가지만 쓰인다) */
+export const type = {
+  /** repick/Title — Bold 22 / 1.4 */
+  title: style(fonts.bold, 22, 1.4),
+  /** repick/Heading — Bold 17 / 1.4 */
+  heading: style(fonts.bold, 17, 1.4),
+  /** repick/Body — Regular 15 / 1.5 */
+  body: style(fonts.regular, 15, 1.5),
+  /** repick/Body Strong — Medium 15 / 1.5 */
+  bodyStrong: style(fonts.medium, 15, 1.5),
+  /** repick/Label — Medium 13 / 1.4 */
+  label: style(fonts.medium, 13, 1.4),
+  /** repick/Caption — Regular 12 / 1.4 */
+  caption: style(fonts.regular, 12, 1.4),
+};
+
+/** 프레임에서 쓰인 간격(px). Figma에 간격 변수는 없어 get_design_context 값에서 모았다. 키는 값이다. */
+export const space = {
+  s2: 2,
+  s3: 3,
+  s4: 4,
+  s6: 6,
+  s7: 7,
+  s8: 8,
+  s10: 10,
+  s12: 12,
+  s14: 14,
+  s16: 16,
+  s18: 18,
+  s28: 28,
+  s32: 32,
+} as const;
+
+/** 프레임에서 쓰인 모서리 둥글기 */
+export const radius = {
+  /** 상태 배지 */
+  badge: 6,
+  /** 자료 카드 썸네일 */
+  thumb: 10,
+  /** 버튼·검색 칸·안내 띠·대상 카드 썸네일 */
+  control: 12,
+  /** 자료 카드·홈 대상/묶음 카드 */
+  card: 14,
+  /** 대상 카드 */
+  targetCard: 16,
+  /** 바텀 시트 위 모서리 */
+  sheet: 20,
+  /** 바텀 시트 손잡이 */
+  handle: 2,
+  /** 칩·알약 */
+  pill: 999,
+} as const;
+
+/** 프레임에서 쓰인 크기 */
+export const size = {
+  /** 버튼 높이 */
+  button: 48,
+  /** 검색 칸 높이 */
+  search: 52,
+  /** 좁혀 찾기 버튼 너비 */
+  searchTool: 60,
+  /** 하단 탭 높이 */
+  tabBar: 84,
+  /** 자료 카드 썸네일 */
+  materialThumb: 72,
+  /** 대상 카드 썸네일 */
+  targetThumb: 56,
+  /** 홈 최근 본 대상 카드 너비 */
+  homeTarget: 132,
+  icon: 24,
+  iconSmall: 20,
+  /** 바텀 시트 손잡이 */
+  handleWidth: 36,
+  handleHeight: 4,
+  border: 1,
+} as const;
+
+/**
+ * 시안 프레임(390×844)의 콘텐츠는 위에서 56부터 시작한다. 시안의 상태 표시줄 자리는 iPhone 17e의 위 안전 영역(47)과 같으므로,
+ * 화면은 안전 영역 + 9에서 시작해 다른 기기에서도 상태 표시줄 아래 같은 간격을 둔다.
+ */
+export const screenTop = (insetTop: number) => insetTop + 56 - 47;

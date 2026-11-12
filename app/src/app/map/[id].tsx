@@ -66,7 +66,7 @@ export default function MapEdit() {
         <View style={styles.card}>
           <Text style={styles.label}>네이버 지도 공유 링크</Text>
           <View style={styles.inputRow}>
-            <Ionicons name="link-outline" size={18} color={colors.muted} />
+            <Ionicons name="link-outline" size={18} color={colors.textMuted} />
             <TextInput
               style={styles.input}
               value={link}
@@ -102,27 +102,27 @@ export default function MapEdit() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { padding: 16, gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cancel: { fontSize: 15, color: colors.text },
-  title: { fontSize: 17, fontWeight: '700', color: colors.text },
-  save: { fontSize: 15, fontWeight: '700', color: colors.primary },
-  subtitle: { fontSize: 13, fontWeight: '500', color: colors.text },
-  card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 16, gap: 8 },
-  label: { fontSize: 13, fontWeight: '500', color: colors.muted },
+  cancel: { fontSize: 15, color: colors.textPrimary },
+  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  save: { fontSize: 15, fontWeight: '700', color: colors.actionPrimary },
+  subtitle: { fontSize: 13, fontWeight: '500', color: colors.textPrimary },
+  card: { backgroundColor: colors.bgPage, borderColor: colors.borderSubtle, borderWidth: 1, borderRadius: 16, padding: 16, gap: 8 },
+  label: { fontSize: 13, fontWeight: '500', color: colors.textMuted },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 12,
   },
-  input: { flex: 1, fontSize: 15, color: colors.text, paddingVertical: 12 },
-  hint: { fontSize: 12, color: colors.muted },
-  error: { fontSize: 12, color: colors.danger },
-  info: { backgroundColor: colors.primarySoft, borderRadius: 12, padding: 14, gap: 6 },
-  infoText: { fontSize: 12, color: colors.primary },
+  input: { flex: 1, fontSize: 15, color: colors.textPrimary, paddingVertical: 12 },
+  hint: { fontSize: 12, color: colors.textMuted },
+  error: { fontSize: 12, color: colors.statusDangerText },
+  info: { backgroundColor: colors.statusInfoBg, borderRadius: 12, padding: 14, gap: 6 },
+  infoText: { fontSize: 12, color: colors.actionPrimary },
 });

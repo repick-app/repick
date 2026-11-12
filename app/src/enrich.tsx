@@ -29,13 +29,13 @@ function Option({
   return (
     <Pressable style={styles.option} onPress={onPress} accessibilityRole="button" accessibilityLabel={title}>
       <View style={styles.optionIcon}>
-        <Ionicons name={icon} size={22} color={colors.primary} />
+        <Ionicons name={icon} size={22} color={colors.actionPrimary} />
       </View>
       <View style={styles.grow}>
         <Text style={styles.optionTitle}>{title}</Text>
         <Text style={styles.optionBody}>{body}</Text>
       </View>
-      <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+      <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
     </Pressable>
   );
 }
@@ -223,7 +223,7 @@ export function SupplementCards({ detail }: { detail: Loaded }) {
               <Text style={styles.cardTitle}>{of.title ?? '원래 자료'}</Text>
               <Text style={styles.cardBody}>‘{of.itemName ?? '이름 없는 항목'}’ 항목을 알아보는 데 썼어요</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+            <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
           </Pressable>
           <Text style={styles.cardBody}>묶음·공유에는 자동으로 들어가지 않아요. 원래 자료의 사진은 바뀌지 않아요.</Text>
         </View>
@@ -237,7 +237,7 @@ export function SupplementCards({ detail }: { detail: Loaded }) {
                 <Text style={styles.cardTitle}>{s.title ?? '보완 사진'}</Text>
                 <Text style={styles.cardBody}>‘{s.itemName ?? '이름 없는 항목'}’ 보완 · 보관함의 별도 자료</Text>
               </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.muted} />
+              <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
             </Pressable>
           ))}
         </View>
@@ -327,7 +327,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, gap: 2 },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   sheet: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bgPage,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 32,
@@ -335,45 +335,45 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
   },
-  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border },
-  title: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 8 },
-  body: { fontSize: 12, color: colors.muted, lineHeight: 17, marginBottom: 4 },
+  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderSubtle },
+  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary, marginTop: 8 },
+  body: { fontSize: 12, color: colors.textMuted, lineHeight: 17, marginBottom: 4 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 4, paddingVertical: 12 },
   optionIcon: {
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.statusInfoBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  optionTitle: { fontSize: 15, fontWeight: '500', color: colors.text },
-  optionBody: { fontSize: 12, color: colors.muted },
+  optionTitle: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
+  optionBody: { fontSize: 12, color: colors.textMuted },
   input: {
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 10,
     padding: 10,
     fontSize: 15,
-    color: colors.text,
+    color: colors.textPrimary,
     minHeight: 80,
     textAlignVertical: 'top',
   },
-  failed: { fontSize: 12, color: colors.danger },
-  primary: { backgroundColor: colors.primary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
+  failed: { fontSize: 12, color: colors.statusDangerText },
+  primary: { backgroundColor: colors.actionPrimary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
   inlinePrimary: {
     alignSelf: 'flex-start',
-    backgroundColor: colors.primary,
+    backgroundColor: colors.actionPrimary,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 8,
     marginTop: 4,
   },
-  primaryText: { color: '#fff', fontSize: 15, fontWeight: '500' },
+  primaryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '500' },
   disabled: { opacity: 0.5 },
   secondary: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     height: 48,
@@ -381,17 +381,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 4,
   },
-  secondaryText: { color: colors.text, fontSize: 15, fontWeight: '500' },
-  info: { backgroundColor: colors.primarySoft, borderRadius: 14, padding: 14, gap: 6 },
-  infoTitle: { fontSize: 15, fontWeight: '500', color: colors.primary },
-  infoBody: { fontSize: 12, color: colors.primary, lineHeight: 17 },
-  problem: { backgroundColor: colors.dangerSoft, borderRadius: 14, padding: 14, gap: 6 },
-  problemTitle: { fontSize: 15, fontWeight: '500', color: colors.danger },
-  problemBody: { fontSize: 12, color: colors.danger, lineHeight: 17 },
-  card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
-  cardLabel: { fontSize: 13, color: colors.muted },
+  secondaryText: { color: colors.textPrimary, fontSize: 15, fontWeight: '500' },
+  info: { backgroundColor: colors.statusInfoBg, borderRadius: 14, padding: 14, gap: 6 },
+  infoTitle: { fontSize: 15, fontWeight: '500', color: colors.actionPrimary },
+  infoBody: { fontSize: 12, color: colors.actionPrimary, lineHeight: 17 },
+  problem: { backgroundColor: colors.statusDangerBg, borderRadius: 14, padding: 14, gap: 6 },
+  problemTitle: { fontSize: 15, fontWeight: '500', color: colors.statusDangerText },
+  problemBody: { fontSize: 12, color: colors.statusDangerText, lineHeight: 17 },
+  card: { backgroundColor: colors.bgPage, borderColor: colors.borderSubtle, borderWidth: 1, borderRadius: 14, padding: 14, gap: 8 },
+  cardLabel: { fontSize: 13, color: colors.textMuted },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  cardTitle: { fontSize: 15, fontWeight: '500', color: colors.text },
-  cardBody: { fontSize: 12, color: colors.muted, lineHeight: 17 },
-  link: { fontSize: 14, fontWeight: '600', color: colors.primary },
+  cardTitle: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
+  cardBody: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
+  link: { fontSize: 14, fontWeight: '600', color: colors.actionPrimary },
 });

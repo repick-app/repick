@@ -46,7 +46,7 @@ export default function BundleCandidates() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}>
-            <Ionicons name="arrow-back" size={22} color={colors.text} />
+            <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
           </Pressable>
           <Text style={styles.title} numberOfLines={1}>
             {name ? `${name}에 넣을 자료` : '넣을 자료'}
@@ -113,22 +113,22 @@ export default function BundleCandidates() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { paddingHorizontal: 16, paddingBottom: 180, gap: 14 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
-  title: { flex: 1, fontSize: 17, fontWeight: '700', color: colors.text },
+  title: { flex: 1, fontSize: 17, fontWeight: '700', color: colors.textPrimary },
   note: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
   range: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   rangeText: { flex: 1, fontSize: 13, fontWeight: '500', color: colors.textSecondary },
-  link: { fontSize: 13, fontWeight: '500', color: colors.primary },
-  empty: { fontSize: 15, color: colors.muted, textAlign: 'center', lineHeight: 22, marginTop: 80 },
+  link: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
+  empty: { fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 22, marginTop: 80 },
   bar: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: colors.surface,
-    borderTopColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderTopColor: colors.borderSubtle,
     borderTopWidth: 1,
     paddingHorizontal: 16,
     paddingTop: 12,
@@ -136,5 +136,5 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   textButton: { height: 48, alignItems: 'center', justifyContent: 'center' },
-  textButtonText: { fontSize: 15, fontWeight: '500', color: colors.primary },
+  textButtonText: { fontSize: 15, fontWeight: '500', color: colors.actionPrimary },
 });

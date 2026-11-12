@@ -15,9 +15,9 @@ export function EmptyScreen({ title, body }: { title: string; body: string }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background, paddingHorizontal: 16 },
-  logo: { fontSize: 22, fontWeight: '800', color: colors.text, marginTop: 16 },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text, marginTop: 24 },
+  screen: { flex: 1, backgroundColor: colors.bgGround, paddingHorizontal: 16 },
+  logo: { fontSize: 22, fontWeight: '800', color: colors.textPrimary, marginTop: 16 },
+  title: { fontSize: 22, fontWeight: '700', color: colors.textPrimary, marginTop: 24 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 120 },
-  body: { fontSize: 15, color: colors.muted, textAlign: 'center', lineHeight: 22 },
+  body: { fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 22 },
 });

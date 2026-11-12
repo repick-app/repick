@@ -35,7 +35,7 @@ export default function AccountDelete() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable style={styles.header} onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
+          <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           <Text style={styles.heading}>계정 삭제</Text>
         </Pressable>
 
@@ -185,36 +185,36 @@ function OfflineSheet({ visible, onClose }: { visible: boolean; onClose: () => v
 
 // Figma A8·A9·A11. 시트·버튼 모양은 account.tsx의 로그아웃 시트와 같다.
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { padding: 16, gap: 14 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 20 },
-  heading: { fontSize: 17, fontWeight: '700', color: colors.text },
-  card: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, gap: 8 },
-  body: { fontSize: 15, color: colors.text, lineHeight: 22 },
-  warn: { backgroundColor: colors.notice, borderRadius: 14, padding: 14, gap: 4 },
-  warnTitle: { fontSize: 15, fontWeight: '500', color: colors.warnText },
+  heading: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  card: { backgroundColor: colors.bgPage, borderRadius: 14, padding: 14, gap: 8 },
+  body: { fontSize: 15, color: colors.textPrimary, lineHeight: 22 },
+  warn: { backgroundColor: colors.statusWarnBg, borderRadius: 14, padding: 14, gap: 4 },
+  warnTitle: { fontSize: 15, fontWeight: '500', color: colors.statusWarnText },
   caption: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
-  muted: { fontSize: 12, color: colors.muted, lineHeight: 17 },
+  muted: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
   textButton: { height: 48, justifyContent: 'center', paddingHorizontal: 18, alignSelf: 'flex-start' },
-  textButtonText: { fontSize: 15, fontWeight: '500', color: colors.primary },
+  textButtonText: { fontSize: 15, fontWeight: '500', color: colors.actionPrimary },
   bottom: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingBottom: 16 },
   flex: { flex: 1 },
-  danger: { backgroundColor: colors.danger, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
-  dangerText: { color: '#fff', fontSize: 15, fontWeight: '500' },
+  danger: { backgroundColor: colors.statusDangerText, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
+  dangerText: { color: colors.textOnAction, fontSize: 15, fontWeight: '500' },
   disabled: { opacity: 0.5 },
   secondary: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  secondaryText: { color: colors.text, fontSize: 15, fontWeight: '500' },
+  secondaryText: { color: colors.textPrimary, fontSize: 15, fontWeight: '500' },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   sheet: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bgPage,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 32,
@@ -222,17 +222,17 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
   },
-  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border },
+  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderSubtle },
   check: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
   box: {
     width: 22,
     height: 22,
     borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  boxOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  failed: { color: colors.danger, fontSize: 14 },
+  boxOn: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
+  failed: { color: colors.statusDangerText, fontSize: 14 },
 });

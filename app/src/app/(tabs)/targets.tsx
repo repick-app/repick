@@ -112,7 +112,7 @@ export default function Targets() {
         <Text style={styles.title}>대상</Text>
         {nothingYet ? (
           <View style={styles.none}>
-            <Ionicons name="radio-button-on-outline" size={32} color={colors.muted} />
+            <Ionicons name="radio-button-on-outline" size={32} color={colors.textMuted} />
             <Text style={styles.noneTitle}>아직 대상이 없어요</Text>
             <Text style={styles.noneBody}>
               {'자료를 저장하면 그 안에서 찾은 대상이 여기 모여요.\n같은 대상의 자료를 한곳에서 볼 수 있어요.'}
@@ -124,19 +124,19 @@ export default function Targets() {
         ) : (
           <>
             <View style={styles.search}>
-              <Ionicons name="search" size={18} color={colors.muted} />
+              <Ionicons name="search" size={18} color={colors.textMuted} />
               <TextInput
                 style={styles.searchInput}
                 value={input}
                 onChangeText={setInput}
                 placeholder="대상 이름이나 남긴 정보로 찾기"
-                placeholderTextColor={colors.muted}
+                placeholderTextColor={colors.textMuted}
                 returnKeyType="search"
                 accessibilityLabel="대상 찾기"
               />
               {input ? (
                 <Pressable onPress={() => setInput('')} accessibilityRole="button" accessibilityLabel="지우기" hitSlop={8}>
-                  <Ionicons name="close" size={18} color={colors.muted} />
+                  <Ionicons name="close" size={18} color={colors.textMuted} />
                 </Pressable>
               ) : null}
             </View>
@@ -168,7 +168,7 @@ export default function Targets() {
                   {!q && (
                     <Pressable onPress={() => setSorting(true)} accessibilityRole="button" style={styles.sortButton}>
                       <Text style={styles.sortText}>{SORTS.find((s) => s.key === sort)?.label}</Text>
-                      <Ionicons name="chevron-down" size={16} color={colors.text} />
+                      <Ionicons name="chevron-down" size={16} color={colors.textPrimary} />
                     </Pressable>
                   )}
                 </View>
@@ -185,7 +185,7 @@ export default function Targets() {
                       <Text style={styles.libraryTitle}>자료에서 ‘{q}’ 찾기</Text>
                       <Text style={styles.meta}>보관함에서 저장 자료 단위로 찾아요</Text>
                     </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.primary} />
+                    <Ionicons name="chevron-forward" size={18} color={colors.actionPrimary} />
                   </Pressable>
                 ) : (
                   data.empty.length > 0 && (
@@ -197,7 +197,7 @@ export default function Targets() {
                         accessibilityState={{ expanded: emptyOpen }}
                       >
                         <Text style={styles.emptyTitle}>연결된 자료가 없는 대상 {data.empty.length}</Text>
-                        <Ionicons name={emptyOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.text} />
+                        <Ionicons name={emptyOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textPrimary} />
                       </Pressable>
                       <Text style={styles.meta}>연결을 정리해도 직접 남긴 정보는 보관해요. 눌러서 펼쳐요.</Text>
                       {emptyOpen && data.empty.map((card) => <Card key={card.id} card={card} />)}
@@ -225,7 +225,7 @@ export default function Targets() {
               accessibilityState={{ selected: s.key === sort }}
             >
               <Text style={styles.sheetText}>{s.label}</Text>
-              {s.key === sort && <Ionicons name="checkmark" size={20} color={colors.primary} />}
+              {s.key === sort && <Ionicons name="checkmark" size={20} color={colors.actionPrimary} />}
             </Pressable>
           ))}
         </View>
@@ -237,42 +237,42 @@ export default function Targets() {
 const pill = { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' as const, alignSelf: 'flex-start' as const, fontSize: 12, fontWeight: '600' as const };
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { paddingHorizontal: 16, paddingBottom: 160, gap: 10 },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text, marginTop: 24, marginBottom: 6 },
+  title: { fontSize: 22, fontWeight: '700', color: colors.textPrimary, marginTop: 24, marginBottom: 6 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 14,
   },
-  searchInput: { flex: 1, fontSize: 15, color: colors.text, paddingVertical: 12 },
+  searchInput: { flex: 1, fontSize: 15, color: colors.textPrimary, paddingVertical: 12 },
   chips: { gap: 8 },
   chip: {
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bgPage,
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 14, color: colors.text },
-  chipTextOn: { color: '#fff', fontWeight: '600' },
+  chipOn: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
+  chipText: { fontSize: 14, color: colors.textPrimary },
+  chipTextOn: { color: colors.textOnAction, fontWeight: '600' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  count: { fontSize: 14, color: colors.text },
+  count: { fontSize: 14, color: colors.textPrimary },
   sortButton: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  sortText: { fontSize: 14, fontWeight: '600', color: colors.text },
+  sortText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
   card: {
     flexDirection: 'row',
     gap: 12,
     alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
@@ -281,21 +281,21 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 8,
-    backgroundColor: colors.border,
+    backgroundColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  thumbEmpty: { backgroundColor: 'transparent', borderStyle: 'dashed', borderWidth: 1, borderColor: colors.border },
-  thumbText: { fontSize: 12, color: colors.muted },
+  thumbEmpty: { backgroundColor: 'transparent', borderStyle: 'dashed', borderWidth: 1, borderColor: colors.borderSubtle },
+  thumbText: { fontSize: 12, color: colors.textMuted },
   cardBody: { flex: 1, gap: 4 },
-  name: { fontSize: 16, fontWeight: '600', color: colors.text },
-  meta: { fontSize: 13, color: colors.muted },
-  badgeConfirm: { ...pill, color: colors.text, backgroundColor: colors.notice },
-  badgeEmpty: { ...pill, color: colors.text, backgroundColor: colors.border },
+  name: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
+  meta: { fontSize: 13, color: colors.textMuted },
+  badgeConfirm: { ...pill, color: colors.textPrimary, backgroundColor: colors.statusWarnBg },
+  badgeEmpty: { ...pill, color: colors.textPrimary, backgroundColor: colors.borderSubtle },
   match: {
     fontSize: 13,
-    color: colors.primary,
-    backgroundColor: colors.primarySoft,
+    color: colors.actionPrimary,
+    backgroundColor: colors.statusInfoBg,
     borderBottomLeftRadius: 10,
     borderBottomRightRadius: 10,
     paddingHorizontal: 14,
@@ -306,42 +306,42 @@ const styles = StyleSheet.create({
   library: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     padding: 16,
     marginTop: 6,
   },
-  libraryTitle: { fontSize: 16, fontWeight: '600', color: colors.primary },
-  emptyBox: { backgroundColor: colors.border, borderRadius: 12, padding: 14, gap: 6, marginTop: 6 },
-  emptyTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
-  muted: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 40 },
+  libraryTitle: { fontSize: 16, fontWeight: '600', color: colors.actionPrimary },
+  emptyBox: { backgroundColor: colors.borderSubtle, borderRadius: 12, padding: 14, gap: 6, marginTop: 6 },
+  emptyTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+  muted: { fontSize: 15, color: colors.textMuted, textAlign: 'center', marginTop: 40 },
   none: {
     alignItems: 'center',
     gap: 10,
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 16,
     padding: 20,
     marginTop: 120,
   },
-  noneTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
-  noneBody: { fontSize: 14, color: colors.muted, textAlign: 'center', lineHeight: 21 },
+  noneTitle: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  noneBody: { fontSize: 14, color: colors.textMuted, textAlign: 'center', lineHeight: 21 },
   noneButton: {
     alignSelf: 'stretch',
     alignItems: 'center',
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 10,
     paddingVertical: 12,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bgPage,
   },
-  noneButtonText: { fontSize: 15, fontWeight: '600', color: colors.text },
+  noneButtonText: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16, gap: 4 },
-  sheetTitle: { fontSize: 17, fontWeight: '700', color: colors.text, marginBottom: 8 },
+  sheet: { backgroundColor: colors.bgPage, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16, gap: 4 },
+  sheetTitle: { fontSize: 17, fontWeight: '700', color: colors.textPrimary, marginBottom: 8 },
   sheetRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14 },
-  sheetText: { fontSize: 16, color: colors.text },
+  sheetText: { fontSize: 16, color: colors.textPrimary },
 });

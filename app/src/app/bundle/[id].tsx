@@ -231,7 +231,7 @@ export default function Bundle() {
 function Back() {
   return (
     <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}>
-      <Ionicons name="arrow-back" size={22} color={colors.text} />
+      <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
     </Pressable>
   );
 }
@@ -245,38 +245,38 @@ function MenuItem({ label, danger, onPress }: { label: string; danger?: boolean;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { paddingHorizontal: 16, paddingBottom: 120, gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16 },
-  title: { flex: 1, fontSize: 17, fontWeight: '700', color: colors.text },
+  title: { flex: 1, fontSize: 17, fontWeight: '700', color: colors.textPrimary },
   more: { fontSize: 17, fontWeight: '700', color: colors.textSecondary },
-  action: { fontSize: 13, fontWeight: '500', color: colors.primary },
+  action: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
   info: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   candidates: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.statusInfoBg,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  candidatesText: { flex: 1, fontSize: 13, fontWeight: '500', color: colors.primary },
-  meta: { fontSize: 12, color: colors.muted },
-  hint: { fontSize: 12, color: colors.muted, lineHeight: 17 },
-  empty: { fontSize: 15, color: colors.muted, textAlign: 'center', lineHeight: 22, marginTop: 80 },
-  failure: { backgroundColor: colors.dangerSoft, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
+  candidatesText: { flex: 1, fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
+  meta: { fontSize: 12, color: colors.textMuted },
+  hint: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
+  empty: { fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 22, marginTop: 80 },
+  failure: { backgroundColor: colors.statusDangerBg, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
   failureHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  failureTitle: { flex: 1, fontSize: 13, fontWeight: '500', color: colors.danger },
+  failureTitle: { flex: 1, fontSize: 13, fontWeight: '500', color: colors.statusDangerText },
   failureBody: { fontSize: 12, color: colors.textSecondary },
   bar: { position: 'absolute', left: 16, right: 16, bottom: 12 },
   menu: { gap: 4 },
   handleGap: { marginBottom: 8 },
   menuItem: { paddingVertical: 14 },
-  menuText: { fontSize: 15, fontWeight: '500', color: colors.text },
-  dangerText: { color: colors.danger },
-  deleteNote: { backgroundColor: colors.neutral, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, marginVertical: 8 },
+  menuText: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
+  dangerText: { color: colors.statusDangerText },
+  deleteNote: { backgroundColor: colors.statusNeutralBg, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, marginVertical: 8 },
   deleteNoteText: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
-  danger: { backgroundColor: colors.danger, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
+  danger: { backgroundColor: colors.statusDangerText, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
   cancel: { height: 48, alignItems: 'center', justifyContent: 'center' },
 });

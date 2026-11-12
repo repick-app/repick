@@ -135,7 +135,7 @@ export default function Target() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} accessibilityRole="button" style={styles.back} hitSlop={8}>
-            <Ionicons name="chevron-back" size={22} color={colors.text} />
+            <Ionicons name="chevron-back" size={22} color={colors.textPrimary} />
             <Text style={styles.backText}>대상</Text>
           </Pressable>
           {target && target !== 'unavailable' && (
@@ -263,7 +263,7 @@ function ShareRow({ page, open }: { page: SharePage; open: () => void }) {
         )}
       </View>
       <Text style={styles.manage}>공유 관리</Text>
-      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
     </Pressable>
   );
 }
@@ -273,53 +273,53 @@ const badge = { fontSize: 13, fontWeight: '500' as const, borderRadius: 6, paddi
 const styles = StyleSheet.create({
   shareRow: { flexDirection: 'row', alignItems: 'center' },
   badges: { flexDirection: 'row', gap: 6 },
-  infoBadge: { ...badge, color: colors.primary, backgroundColor: colors.primarySoft },
-  warnBadge: { ...badge, color: colors.warnText, backgroundColor: colors.notice },
-  manage: { fontSize: 13, fontWeight: '500', color: colors.primary },
-  screen: { flex: 1, backgroundColor: colors.background },
+  infoBadge: { ...badge, color: colors.actionPrimary, backgroundColor: colors.statusInfoBg },
+  warnBadge: { ...badge, color: colors.statusWarnText, backgroundColor: colors.statusWarnBg },
+  manage: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { padding: 16, gap: 12, paddingBottom: 80 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   back: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  more: { fontSize: 18, fontWeight: '700', color: colors.text },
-  emptyCard: { backgroundColor: colors.border, borderRadius: 12, padding: 14, gap: 6 },
-  emptyTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
-  backText: { fontSize: 17, fontWeight: '700', color: colors.text },
-  muted: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 40 },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text },
-  subtitle: { fontSize: 14, color: colors.muted, marginTop: -6 },
+  more: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
+  emptyCard: { backgroundColor: colors.borderSubtle, borderRadius: 12, padding: 14, gap: 6 },
+  emptyTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+  backText: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  muted: { fontSize: 15, color: colors.textMuted, textAlign: 'center', marginTop: 40 },
+  title: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
+  subtitle: { fontSize: 14, color: colors.textMuted, marginTop: -6 },
   card: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     padding: 16,
     gap: 12,
   },
-  cardLabel: { fontSize: 13, color: colors.muted },
+  cardLabel: { fontSize: 13, color: colors.textMuted },
   infoRow: { flexDirection: 'row', gap: 12 },
-  infoLabel: { width: 48, fontSize: 13, color: colors.muted, paddingTop: 2 },
+  infoLabel: { width: 48, fontSize: 13, color: colors.textMuted, paddingTop: 2 },
   infoValues: { flex: 1, gap: 6 },
-  infoValue: { fontSize: 16, color: colors.text },
-  source: { fontSize: 12, color: colors.muted },
-  conflict: { fontSize: 12, fontWeight: '600', color: colors.text, backgroundColor: colors.notice, alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden' },
-  add: { fontSize: 15, fontWeight: '600', color: colors.primary },
+  infoValue: { fontSize: 16, color: colors.textPrimary },
+  source: { fontSize: 12, color: colors.textMuted },
+  conflict: { fontSize: 12, fontWeight: '600', color: colors.textPrimary, backgroundColor: colors.statusWarnBg, alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden' },
+  add: { fontSize: 15, fontWeight: '600', color: colors.actionPrimary },
   input: {
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 10,
     padding: 10,
     fontSize: 15,
-    color: colors.text,
+    color: colors.textPrimary,
     minHeight: 60,
     textAlignVertical: 'top',
   },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 20 },
-  cancel: { fontSize: 15, color: colors.text },
-  save: { fontSize: 15, fontWeight: '700', color: colors.primary },
-  failed: { fontSize: 12, color: colors.danger },
-  section: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 8 },
-  sectionCount: { fontSize: 14, fontWeight: '400', color: colors.muted },
+  cancel: { fontSize: 15, color: colors.textPrimary },
+  save: { fontSize: 15, fontWeight: '700', color: colors.actionPrimary },
+  failed: { fontSize: 12, color: colors.statusDangerText },
+  section: { fontSize: 17, fontWeight: '700', color: colors.textPrimary, marginTop: 8 },
+  sectionCount: { fontSize: 14, fontWeight: '400', color: colors.textMuted },
   footer: { padding: 16, paddingTop: 8 },
-  shareButton: { backgroundColor: colors.primary, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  shareText: { fontSize: 15, fontWeight: '500', color: colors.surface },
+  shareButton: { backgroundColor: colors.actionPrimary, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  shareText: { fontSize: 15, fontWeight: '500', color: colors.bgPage },
 });
