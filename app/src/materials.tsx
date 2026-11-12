@@ -144,19 +144,27 @@ export function WaitingBudgetBand() {
   );
 }
 
-/** 검색 자리. 누르면 다시 찾기 화면으로 간다. 오프라인에서는 흐리게 두고 칸 안에 이유를 보여 준다(B1 120:1032). */
-export function SearchBar() {
+/**
+ * 검색 자리. 누르면 다시 찾기 화면으로 간다. 오프라인에서는 흐리게 두고 칸 안에 이유를 보여 준다(B1 120:1032).
+ * library는 보관함(D1 130:1221): 테두리 없는 칸에 돋보기 search-alt(text/secondary).
+ */
+export function SearchBar({ variant = 'home' }: { variant?: 'home' | 'library' }) {
   const online = useOnline();
+  const library = variant === 'library';
   return (
     <Pressable
-      style={online ? styles.search : styles.searchOffline}
+      style={online ? (library ? styles.searchLibrary : styles.search) : styles.searchOffline}
       disabled={!online}
       onPress={() => router.push('/search')}
       accessibilityRole="button"
       accessibilityLabel="기억나는 단어로 찾기"
       accessibilityState={{ disabled: !online }}
     >
-      <Icon name={online ? 'search' : 'search-alt'} color={colors.textMuted} size={size.iconSmall} />
+      <Icon
+        name={online && !library ? 'search' : 'search-alt'}
+        color={online && library ? colors.textSecondary : colors.textMuted}
+        size={size.iconSmall}
+      />
       <Text style={[type.body, styles.searchText]}>{online ? '기억나는 단어로 찾기' : '검색은 연결되면 쓸 수 있어요'}</Text>
     </Pressable>
   );
@@ -164,7 +172,17 @@ export function SearchBar() {
 
 /** 빠른 검색어 칩. 누르면 그 말 하나로 찾는다(여러 칩을 조건으로 묶지 않는다). */
 /** title이 있으면 칩 위에 작은 제목을 단다(홈 50:456 ‘내 보관함에서 자주 나온 말’). */
-export function QuickTerms({ onPick, title }: { onPick?: (term: string) => void; title?: string }) {
+/** library는 보관함·다시 찾기(D1 130:1232·130:1233): 제목 Caption, 제목과 칩 사이 14, 테두리 없는 칩 사이 6. */
+export function QuickTerms({
+  onPick,
+  title,
+  variant = 'home',
+}: {
+  onPick?: (term: string) => void;
+  title?: string;
+  variant?: 'home' | 'library';
+}) {
+  const library = variant === 'library';
   const online = useOnline();
   const fixture = useFixture();
   const [loaded, setTerms] = useState<string[]>([]);
@@ -181,13 +199,14 @@ export function QuickTerms({ onPick, title }: { onPick?: (term: string) => void;
   );
   if (!online || !terms.length) return null;
   return (
-    <View style={styles.quickTerms}>
-      {title && <Text style={[type.label, styles.quickTitle]}>{title}</Text>}
-      <View style={styles.chips}>
+    <View style={library ? styles.quickTermsLibrary : styles.quickTerms}>
+      {title && <Text style={[library ? type.caption : type.label, styles.quickTitle]}>{title}</Text>}
+      <View style={library ? styles.chipsLibrary : styles.chips}>
         {terms.map((term) => (
           <Chip
             key={term}
             label={term}
+            variant={library ? 'quick' : 'page'}
             onPress={() => (onPick ? onPick(term) : router.push({ pathname: '/search', params: { q: term } }))}
             accessibilityLabel={`${term}로 찾기`}
           />
@@ -199,7 +218,7 @@ export function QuickTerms({ onPick, title }: { onPick?: (term: string) => void;
 
 const FALLBACK_TITLE: Record<Kind, string> = { text: '텍스트 메모', link: '링크', image: '사진' };
 /** 썸네일이 없을 때 썸네일 자리의 종류 이름(시안 31:63 ‘캡처’·‘사진’ 자리) */
-const KIND_LABEL: Record<Kind, string> = { text: '메모', link: '링크', image: '사진' };
+const KIND_LABEL: Record<Kind, string> = { text: '텍스트', link: '링크', image: '사진' };
 
 /** 카드 배지 색(Figma B10 121:1178). 원본 손실은 B10에 없어 처리 문제와 같은 ‘문제’로 둔다. */
 export function badgeTone(badge: string): Tone {
@@ -211,8 +230,11 @@ export function badgeTone(badge: string): Tone {
 /** 카드 제목: 미리보기 첫 줄, 없으면 종류 이름 */
 export const cardTitle = (preview: string, kind: Kind) => preview.split('\n')[0] || FALLBACK_TITLE[kind];
 
+/** 카드 아래 근거 한 줄: 앞머리(‘조건 일치’ 등)와 내용 */
+export type Evidence = { label: string; text: string };
+
 /**
- * evidence: 다시 찾기에서 어디서 일치했는지(카드 아래 띠).
+ * evidence: 다시 찾기에서 어디서 일치했는지(카드 아래 띠). 글 하나면 앞머리 없이 그 글만 쓴다.
  * selected가 있으면 선택 모드다: 체크 표시를 붙이고 누르면 onPress(선택 바꾸기)를 부른다.
  */
 export function MaterialCard({
@@ -222,7 +244,7 @@ export function MaterialCard({
   onPress,
 }: {
   card: Card;
-  evidence?: string;
+  evidence?: string | Evidence[];
   selected?: boolean;
   onPress?: () => void;
 }) {
@@ -235,20 +257,16 @@ export function MaterialCard({
       accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: selected } : undefined}
     >
-      <MaterialCardView
-        title={title}
-        meta={relativeDay(card.savedAt)}
-        kindLabel={KIND_LABEL[card.kind]}
-        image={card.image}
-        badge={card.badge ? { tone: badgeTone(card.badge), label: card.badge } : undefined}
-        footer={
-          evidence ? (
-            <Text style={styles.evidence} numberOfLines={2}>
-              {evidence}
-            </Text>
-          ) : undefined
-        }
-      />
+      <View style={evidence ? styles.evidenceCard : undefined}>
+        <MaterialCardView
+          title={title}
+          meta={relativeDay(card.savedAt)}
+          kindLabel={KIND_LABEL[card.kind]}
+          image={card.image}
+          badge={card.badge ? { tone: badgeTone(card.badge), label: card.badge } : undefined}
+        />
+      </View>
+      {evidence ? <EvidenceStrip lines={typeof evidence === 'string' ? [{ label: '', text: evidence }] : evidence} /> : null}
     </Pressable>
   );
   if (!selecting) return body;
@@ -265,6 +283,20 @@ export function MaterialCard({
         {selected && <Ionicons name="checkmark" size={16} color="#fff" />}
       </Pressable>
       {body}
+    </View>
+  );
+}
+
+/** 일치 근거 띠(43:337): 카드 아래에 6만큼 겹쳐 붙는 정보 띠. 앞머리 Label(info) + 내용 Caption(secondary). */
+function EvidenceStrip({ lines }: { lines: Evidence[] }) {
+  return (
+    <View style={styles.evidence}>
+      {lines.map((line) => (
+        <View key={line.label + line.text} style={styles.evidenceLine}>
+          {line.label ? <Text style={[type.label, styles.evidenceLabel]}>{line.label}</Text> : null}
+          <Text style={[type.caption, styles.evidenceText]}>{line.text}</Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -309,16 +341,30 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checked: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
+  // 시안은 카드 아래 여백 -6으로 띠가 카드 아래 모서리를 덮는다.
+  evidenceCard: { marginBottom: -space.s6 },
   evidence: {
-    fontSize: 13,
-    color: colors.textPrimary,
-    backgroundColor: colors.statusWarnBg,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    overflow: 'hidden',
+    backgroundColor: colors.statusInfoBg,
+    borderBottomLeftRadius: radius.input,
+    borderBottomRightRadius: radius.input,
+    paddingHorizontal: space.s12,
+    paddingVertical: space.s8,
+    gap: space.s4,
   },
+  evidenceLine: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s8 },
+  evidenceLabel: { color: colors.statusInfoText },
+  evidenceText: { flex: 1, color: colors.textSecondary },
   quickTerms: { gap: space.s8 },
+  quickTermsLibrary: { gap: space.s14 },
+  chipsLibrary: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s6 },
+  searchLibrary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s10,
+    backgroundColor: colors.bgPage,
+    borderRadius: radius.card,
+    padding: space.s14,
+  },
   quickTitle: { color: colors.textMuted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
 });
