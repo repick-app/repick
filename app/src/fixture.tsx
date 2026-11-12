@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { SessionState } from './core/session';
-import type { BundleCard, Detail, LinkComparison, LinkWork, ReviewList, SharePage, SuggestionList, TargetDetail, TargetList, TargetMap } from './core/store';
+import type { BundleCard, Detail, LinkComparison, LinkWork, ReviewList, ShareOptions, SharePage, SharePreview, SuggestionList, TargetDetail, TargetList, TargetMap } from './core/store';
 import type { Card } from './materials';
 import type { PickedPhoto } from './photos';
 
@@ -45,6 +45,19 @@ export type Fixture = {
   locationAsk?: boolean;
   /** 카메라에서 방금 찍은 사진(촬영 후 확인 화면)과 경로 값(보완할 항목·이름) */
   camera?: { photo: PickedPhoto; supplementFor?: string; label?: string };
+  /**
+   * 공유 화면(target-share/[id]). options는 store.shareOptions, 활성 공유는 share를 쓴다.
+   * step: 공유가 없으면 'preview', 있으면 'refresh'(갱신 미리보기)·'done'(완료)로 연다. failure·ending은 실패 띠·종료 시트 상태다.
+   */
+  shareFlow?: {
+    options: ShareOptions;
+    step?: 'preview' | 'refresh' | 'done';
+    preview?: SharePreview;
+    selected?: string[];
+    include?: { ai?: boolean; memo?: boolean; map?: boolean };
+    failure?: 'create' | 'refresh';
+    ending?: 'open' | 'failed';
+  };
 };
 
 const FixtureContext = createContext<Fixture | null>(null);
