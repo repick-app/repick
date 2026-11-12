@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { store } from './core/expo';
+import { josa } from './core/korean';
 import { type DeletePreview, SendingError } from './core/store';
+import { BottomSheet, Button } from './design';
+import { useFixture } from './fixture';
 import { useOnline } from './materials';
-import { colors } from './ui';
+import { colors, radius, space, type } from './ui';
 
-type Line = { title: string; body: string };
+export type Line = { title: string; body: string };
 type Sheet =
   | { step: 'loading' }
   | { step: 'confirm'; preview: DeletePreview }
@@ -14,7 +17,7 @@ type Sheet =
 
 const named = (name?: string | null) => `‘${name ?? '이름 없는 대상'}’`;
 
-/** 영향 줄(Figma C2·C3·C5b). 한 건은 영향마다 한 줄, 여러 건은 종류별 개수로 줄인다. */
+/** 영향 줄(Figma C2·C3·C5b). 한 건은 영향마다 한 줄, 여러 건은 종류별 개수로 줄인다. 순서는 C2(대상·묶음·공유·보완 단서)를 따른다. */
 function lines(preview: DeletePreview, total: number): Line[] {
   const info = preview.impacts.filter((i) => i.kind === 'target_info');
   const last = preview.impacts.filter((i) => i.kind === 'last_material');
@@ -26,8 +29,11 @@ function lines(preview: DeletePreview, total: number): Line[] {
           title:
             total > 1 || bundles.length > 1
               ? `포함된 묶음 ${bundles.length}개`
-              : `묶음 ‘${bundles[0].name ?? ''}’에 들어 있어요`,
-          body: `${total === 1 ? '이' : '지우는'} 자료는 모든 묶음에서 빠져요. 묶음과 다른 자료는 그대로예요.`,
+              : `묶음 ‘${bundles[0].name ?? ''}’`,
+          body:
+            total > 1 || bundles.length > 1
+              ? `${total === 1 ? '이' : '지우는'} 자료는 모든 묶음에서 빠져요. 묶음과 다른 자료는 그대로예요.`
+              : '이 묶음에서 빠져요. 묶음과 다른 자료는 그대로예요.',
         },
       ]
     : [];
@@ -46,7 +52,8 @@ function lines(preview: DeletePreview, total: number): Line[] {
         },
       ]
     : [];
-  const lastBody = `대상과 직접 적은 메모는 ‘연결된 자료 없음’으로 남아요. ${total === 1 ? '이' : '지우는'} 자료에서 나온 정보는 빠져요.`;
+  // 직접 적은 지도 정보도 남는다(서버 MapDeletion은 이 자료에서 나온 자동 지도 정보만 거둔다).
+  const lastBody = `대상과 직접 적은 메모·지도 정보는 ‘연결된 자료 없음’으로 남아요. ${total === 1 ? '이' : '지우는'} 자료에서 나온 정보는 빠져요.`;
   if (total > 1) {
     return [
       ...(info.length
@@ -54,20 +61,24 @@ function lines(preview: DeletePreview, total: number): Line[] {
         : []),
       ...(last.length ? [{ title: `마지막 자료가 되는 대상 ${last.length}개`, body: lastBody }] : []),
       ...bundleLine,
-      ...(clue.length ? [{ title: `보완 단서에서 빠지는 항목 ${clue.length}개`, body: supplementBody }] : []),
-      ...(photo.length ? [{ title: `별도 자료로 남는 보완 사진 ${photo.length}장`, body: supplementBody }] : []),
       ...(shared.length ? [{ title: `자료가 빠지는 공유 페이지 ${shared.length}개`, body: sharedBody }] : []),
       ...(ended.length ? [{ title: `종료되는 공유 페이지 ${ended.length}개`, body: endedBody }] : []),
+      ...(clue.length ? [{ title: `보완 단서에서 빠지는 항목 ${clue.length}개`, body: supplementBody }] : []),
+      ...(photo.length ? [{ title: `별도 자료로 남는 보완 사진 ${photo.length}장`, body: supplementBody }] : []),
       ...unsent,
     ];
   }
   return [
     ...info.map((i) => ({
       title: `대상 ${named(i.name)}`,
-      body: `이 자료에서만 나온 ‘${i.fields.join('·')}’ 정보가 대상 정보에서 빠져요. 다른 자료의 정보는 남아요.`,
+      body: `이 자료에서만 나온 ‘${i.fields.join('·')}’${josa(i.fields.join('·'), '이', '가')} 대상 정보에서 빠져요. 다른 자료의 정보는 남아요.`,
     })),
     ...last.map((i) => ({ title: `${named(i.name)}의 마지막 자료예요`, body: lastBody })),
     ...bundleLine,
+    ...(shared.length ? [{ title: `공유 중인 링크 ${shared.length}개`, body: '받는 사람 화면에서 이 자료가 바로 빠져요.' }] : []),
+    ...(ended.length
+      ? [{ title: `공유 중인 링크 ${ended.length}개가 종료돼요`, body: '받는 사람에게 공유가 끝났다고 보여요. 다시 공유하려면 새 링크를 만들어야 해요.' }]
+      : []),
     ...clue.map((i) => ({
       title: `${named(i.name)} 항목의 보완 단서예요`,
       body: '이 사진만 지워지고 원래 자료와 지금 알아낸 내용은 그대로예요. 다음 분석부터 이 사진은 쓰지 않아요.',
@@ -76,8 +87,6 @@ function lines(preview: DeletePreview, total: number): Line[] {
       title: i.name ? `보완 사진 ‘${i.name}’은 남아요` : '보완 사진은 남아요',
       body: '이 자료의 항목을 알아보는 데 쓴 사진은 별도 자료로 보관함에 남아요.',
     })),
-    ...shared.map((i) => ({ title: `${named(i.name)} 공유 페이지에 있는 자료예요`, body: sharedBody })),
-    ...ended.map((i) => ({ title: `${named(i.name)} 공유가 종료돼요`, body: endedBody })),
     ...unsent,
   ];
 }
@@ -87,8 +96,15 @@ function lines(preview: DeletePreview, total: number): Line[] {
  * 성공하면 onDeleted를 부른다(완료 알림은 앱 전체에서 띄운다).
  */
 export function useDeleteMaterials(onDeleted: () => void) {
-  const [ids, setIds] = useState<string[]>([]);
-  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const fixture = useFixture()?.deletion;
+  const [ids, setIds] = useState<string[]>(fixture?.ids ?? []);
+  const [sheet, setSheet] = useState<Sheet | null>(
+    fixture
+      ? fixture.preview
+        ? { step: 'confirm', preview: fixture.preview }
+        : { step: 'failed', reason: fixture.failed ?? 'error' }
+      : null,
+  );
   const online = useOnline();
 
   async function start(next: string[]) {
@@ -114,130 +130,104 @@ export function useDeleteMaterials(onDeleted: () => void) {
   }
 
   const close = () => setSheet(null);
+  const total = ids.length;
   const element = (
-    <Modal visible={sheet !== null} transparent animationType="slide" onRequestClose={close}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-          {sheet?.step === 'loading' && <ActivityIndicator color={colors.textMuted} style={styles.loading} />}
-          {sheet?.step === 'failed' && (
-            <>
-              <Text style={[styles.title, styles.failed]} accessibilityLiveRegion="polite">
-                지금은 삭제하지 못했어요
-              </Text>
-              <Text style={styles.body}>
-                {sheet.reason === 'sending'
-                  ? '보내는 중인 자료가 있어요. 아무것도 지우지 않았어요. 보내기가 끝나면 다시 시도해 주세요.'
-                  : online
-                    ? '아무것도 지우지 않았어요. 잠시 뒤에 다시 시도해 주세요.'
-                    : '인터넷에 연결되어 있어야 보관함에서 지울 수 있어요. 아무것도 지우지 않았어요. 아직 보내지 못한 자료는 연결 없이도 지울 수 있어요.'}
-              </Text>
-              <Pressable style={styles.primary} onPress={() => void start(ids)} accessibilityRole="button">
-                <Text style={styles.primaryText}>다시 시도</Text>
-              </Pressable>
-              <Pressable style={styles.secondary} onPress={close} accessibilityRole="button">
-                <Text style={styles.secondaryText}>닫기</Text>
-              </Pressable>
-            </>
-          )}
-          {(sheet?.step === 'confirm' || sheet?.step === 'deleting') && (
-            <Confirm
-              preview={sheet.preview}
-              total={ids.length}
+    <BottomSheet visible={sheet !== null} onClose={close}>
+      {sheet?.step === 'loading' && <ActivityIndicator color={colors.textMuted} style={styles.loading} />}
+      {/* C6 124:1375 */}
+      {sheet?.step === 'failed' && (
+        <>
+          <Text style={[type.heading, styles.failed]} accessibilityLiveRegion="polite">
+            지금은 삭제하지 못했어요
+          </Text>
+          <Text style={[type.caption, styles.body]}>
+            {sheet.reason === 'sending'
+              ? '보내는 중인 자료가 있어요. 아무것도 지우지 않았어요. 보내기가 끝나면 다시 시도해 주세요.'
+              : online
+                ? '아무것도 지우지 않았어요. 잠시 뒤에 다시 시도해 주세요.'
+                : '인터넷에 연결되어 있어야 보관함에서 지울 수 있어요. 아무것도 지우지 않았어요. 아직 보내지 못한 자료는 연결 없이도 지울 수 있어요.'}
+          </Text>
+          <Button label="다시 시도" onPress={() => void start(ids)} />
+          <Button kind="secondary" label="닫기" onPress={close} />
+        </>
+      )}
+      {(sheet?.step === 'confirm' || sheet?.step === 'deleting') &&
+        (() => {
+          const impact = lines(sheet.preview, total);
+          const last = sheet.preview.impacts.some((i) => i.kind === 'last_material');
+          return (
+            <DeleteConfirm
+              title={total === 1 ? '이 자료를 삭제할까요?' : `자료 ${total}개를 삭제할까요?`}
+              body={
+                total > 1
+                  ? '되돌릴 수 없어요. 휴대폰 사진첩의 사진은 그대로예요.'
+                  : last
+                    ? '되돌릴 수 없어요.'
+                    : impact.length
+                      ? '되돌릴 수 없어요. 삭제하면 다음이 함께 바뀌어요.'
+                      : '원본과 정리 내용이 보관함에서 지워져요. 되돌릴 수 없어요. 휴대폰 사진첩의 사진은 그대로예요.'
+              }
+              impact={impact}
+              label={total === 1 ? '삭제' : `${total}개 삭제`}
               busy={sheet.step === 'deleting'}
               onConfirm={() => void confirm(sheet.preview)}
               onCancel={close}
             />
-          )}
-        </View>
-      </View>
-    </Modal>
+          );
+        })()}
+    </BottomSheet>
   );
   return { start, element };
 }
 
-function Confirm({
-  preview,
-  total,
-  busy,
+/** 삭제 확인 시트의 내용(C1~C5b 124:1136, B4 120:1209): 제목·설명·영향 띠·위험 버튼·취소. BottomSheet 안에 둔다. */
+export function DeleteConfirm({
+  title,
+  body,
+  impact = [],
+  label,
+  busy = false,
   onConfirm,
   onCancel,
 }: {
-  preview: DeletePreview;
-  total: number;
-  busy: boolean;
+  title: string;
+  body: string;
+  impact?: Line[];
+  label: string;
+  busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const impact = lines(preview, total);
   return (
     <>
-      <Text style={styles.title}>{total === 1 ? '이 자료를 삭제할까요?' : `자료 ${total}개를 삭제할까요?`}</Text>
-      <Text style={styles.body}>
-        {total > 1
-          ? '되돌릴 수 없어요. 휴대폰 사진첩의 사진은 그대로예요.'
-          : impact.length
-            ? '되돌릴 수 없어요. 삭제하면 다음이 함께 바뀌어요.'
-            : '원본과 정리 내용이 보관함에서 지워져요. 되돌릴 수 없어요. 휴대폰 사진첩의 사진은 그대로예요.'}
+      <Text style={[type.heading, styles.title]} accessibilityRole="header">
+        {title}
       </Text>
+      <Text style={[type.caption, styles.body]}>{body}</Text>
       {impact.length > 0 && (
         <View style={styles.impacts}>
           {impact.map((line) => (
             <View key={line.title} style={styles.impact}>
-              <Text style={styles.impactTitle}>{line.title}</Text>
-              <Text style={styles.impactBody}>{line.body}</Text>
+              <Text style={[type.bodyStrong, styles.impactTitle]}>{line.title}</Text>
+              <Text style={[type.caption, styles.impactBody]}>{line.body}</Text>
             </View>
           ))}
         </View>
       )}
-      <Pressable
-        style={[styles.danger, busy && styles.busy]}
-        onPress={onConfirm}
-        disabled={busy}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: busy, busy }}
-      >
-        <Text style={styles.primaryText}>{total === 1 ? '삭제' : `${total}개 삭제`}</Text>
-      </Pressable>
-      <Pressable style={styles.secondary} onPress={onCancel} disabled={busy} accessibilityRole="button">
-        <Text style={styles.secondaryText}>취소</Text>
-      </Pressable>
+      <Button kind="danger" label={label} onPress={onConfirm} disabled={busy} accessibilityState={{ disabled: busy, busy }} />
+      <Button kind="secondary" label="취소" onPress={onCancel} disabled={busy} />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet: {
-    backgroundColor: colors.bgPage,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 32,
-    gap: 10,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-  },
-  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderSubtle },
-  loading: { marginVertical: 40 },
-  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  loading: { marginVertical: space.s32 },
+  title: { color: colors.textPrimary },
   failed: { color: colors.statusDangerText },
-  body: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
-  impacts: { backgroundColor: colors.statusWarnBg, borderRadius: 14, padding: 14, gap: 8 },
-  impact: { gap: 2 },
-  impactTitle: { fontSize: 15, fontWeight: '500', color: colors.statusWarnText },
-  impactBody: { fontSize: 12, color: colors.textPrimary, lineHeight: 17 },
-  danger: { backgroundColor: colors.statusDangerText, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
-  busy: { opacity: 0.6 },
-  primary: { backgroundColor: colors.actionPrimary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '500' },
-  secondary: {
-    backgroundColor: colors.bgPage,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  secondaryText: { color: colors.textPrimary, fontSize: 15, fontWeight: '500' },
+  body: { color: colors.textMuted },
+  // 영향 띠(124:1158): 주의 바탕, 항목 사이 8, 제목과 설명 사이 2
+  impacts: { alignSelf: 'stretch', backgroundColor: colors.statusWarnBg, borderRadius: radius.card, padding: space.s14, gap: space.s8 },
+  impact: { gap: space.s2 },
+  impactTitle: { color: colors.statusWarnText },
+  impactBody: { color: colors.textSecondary },
 });

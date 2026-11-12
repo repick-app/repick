@@ -1,10 +1,10 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Image, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
-import { BottomSheet, Button, Toggle } from '../design';
+import { Band, BottomSheet, Button, Toggle } from '../design';
 import { useFixture } from '../fixture';
 import { Icon } from '../icons';
 import { type PickedPhoto, pickPhotos, toNewMaterial, toPicked } from '../photos';
@@ -16,8 +16,9 @@ import { colors, radius, screenTop, size, space, type } from '../ui';
  * supplementFor(항목 ID)가 있으면 단서 보완 사진이다(Figma S2): 별도 자료로 저장하고 원래 자료 상세로 돌아간다.
  */
 export default function Camera() {
-  const { supplementFor, label } = useLocalSearchParams<{ supplementFor?: string; label?: string }>();
+  const params = useLocalSearchParams<{ supplementFor?: string; label?: string }>();
   const fixture = useFixture()?.camera;
+  const { supplementFor, label } = fixture?.supplementFor ? fixture : params;
   const [devicePermission, requestPermission] = useCameraPermissions();
   // 디자인 확인 화면은 시뮬레이터 권한 대신 고정 데이터의 권한을 쓴다.
   const permission = fixture ? { granted: fixture.granted ?? true, canAskAgain: true } : devicePermission;
@@ -168,47 +169,38 @@ export default function Camera() {
     );
   }
 
-  if (photo) {
+  if (photo && supplementFor) {
+    // S2 108:993 보완 사진 촬영 후
     return (
-      <SafeAreaView style={styles.dark}>
-        <Text style={styles.heading}>{supplementFor ? '보완 사진 확인' : '방금 찍은 사진'}</Text>
-        {supplementFor && <Text style={styles.chip}>‘{label}’ 보완용</Text>}
-        <Image source={{ uri: photo.uri }} style={styles.oldPreview} resizeMode="contain" accessibilityLabel="찍은 사진" />
-        <View style={styles.oldBottom}>
-          <Text style={styles.note}>
-            {supplementFor
-              ? '아직 저장 전이에요. 저장하면 보관함에 새 자료로 남고, 지정한 항목을 바로 다시 알아봐요.'
-              : '아직 저장 전이에요. 저장하면 보관함에 남고, 무엇인지 정리는 이어서 해요.'}
-          </Text>
-          {photo.location && (
-            <View style={styles.locationRow}>
-              <View style={styles.grow}>
-                <Text style={styles.locationTitle}>이 사진의 촬영 위치를 단서로 쓰기</Text>
-                <Text style={styles.locationBody}>이 사진에만 적용돼요 · 나중에 자료 상세에서도 켤 수 있어요</Text>
-              </View>
-              <Switch value={useLocation} onValueChange={setUseLocation} accessibilityLabel="이 사진의 촬영 위치를 단서로 쓰기" />
-            </View>
-          )}
-          {failure === 'retry' ? (
-            <RetryBar onRetry={save} onCancel={() => router.back()} />
-          ) : (
-            <View style={styles.row}>
-              <Pressable style={styles.secondary} onPress={retake} accessibilityRole="button">
-                <Text style={styles.secondaryText}>다시 찍기</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.primaryButton, styles.grow, busy && styles.disabled]}
-                disabled={busy}
-                onPress={save}
-                accessibilityRole="button"
-              >
-                <Text style={styles.primaryText}>{supplementFor ? '저장하고 알아보기' : '저장'}</Text>
-              </Pressable>
-            </View>
-          )}
+      <View style={[styles.supplement, { paddingTop: screenTop(insets.top) }]}>
+        <View style={styles.supplementHeader}>
+          <Text style={[type.heading, styles.supplementText]}>보완 사진 확인</Text>
         </View>
+        <View style={styles.supplementChip}>
+          <Text style={[type.label, styles.supplementInfo]}>‘{label}’ 보완용</Text>
+        </View>
+        <Image source={{ uri: photo.uri }} style={styles.supplementPreview} resizeMode="contain" accessibilityLabel="찍은 사진" />
+        <Band tone="neutral" medium toneBody title="아직 저장 전이에요" body="저장하면 보관함에 새 자료로 남고, 지정한 항목을 바로 다시 알아봐요." />
+        {photo.location && (
+          <View style={styles.supplementLocation}>
+            <View style={styles.grow}>
+              <Text style={[type.body, styles.supplementText]}>이 사진의 촬영 위치를 단서로 쓰기</Text>
+              <Text style={[type.caption, styles.supplementMuted]}>이 사진에만 적용돼요 · 나중에 자료 상세에서도 켤 수 있어요</Text>
+            </View>
+            <Toggle value={useLocation} onValueChange={setUseLocation} label="이 사진의 촬영 위치를 단서로 쓰기" />
+          </View>
+        )}
+        <View style={styles.grow} />
+        {failure === 'retry' ? (
+          <RetryBar onRetry={save} onCancel={() => router.back()} />
+        ) : (
+          <View style={styles.supplementButtons}>
+            <Button kind="secondary" label="다시 찍기" onPress={retake} style={styles.grow} />
+            <Button label="저장하고 알아보기" disabled={busy} onPress={save} style={styles.grow} />
+          </View>
+        )}
         <DeviceFullSheet visible={failure === 'device_full'} onClose={() => setFailure(null)} />
-      </SafeAreaView>
+      </View>
     );
   }
 
@@ -246,6 +238,31 @@ export default function Camera() {
 }
 
 const styles = StyleSheet.create({
+  supplement: { flex: 1, backgroundColor: colors.bgGround, paddingHorizontal: space.s16, paddingBottom: space.s24, gap: space.s14 },
+  // 시안 헤더는 높이 100인 빈 칸 때문에 높이가 100이다(108:999).
+  supplementHeader: { height: size.headerSpacer, flexDirection: 'row', alignItems: 'center' },
+  supplementChip: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.statusInfoBg,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.s12,
+    paddingVertical: space.s6,
+  },
+  supplementPreview: { height: size.capturePreview, borderRadius: radius.panel, backgroundColor: colors.bgWallpaper },
+  supplementLocation: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s10,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
+    borderWidth: size.border,
+    borderRadius: radius.card,
+    padding: space.s14,
+  },
+  supplementButtons: { flexDirection: 'row', gap: space.s10 },
+  supplementText: { color: colors.textPrimary },
+  supplementMuted: { color: colors.textMuted },
+  supplementInfo: { color: colors.statusInfoText },
   camera: { flex: 1, backgroundColor: colors.cameraBg },
   ground: { flex: 1, backgroundColor: colors.bgGround },
   // 시안 촬영 화면 아래 여백 40(88:1002 pb-40)
@@ -278,40 +295,7 @@ const styles = StyleSheet.create({
   },
   locationText: { flex: 1, gap: space.s2 },
   bottom: { gap: space.s12 },
-  // 아래는 보완 사진 확인(S2) 상태다. 그 상태는 G6(#131)이 시안에 맞춘다.
   dark: { flex: 1, backgroundColor: colors.cameraBg },
-  oldPreview: { flex: 1 },
-  oldBottom: { padding: 16, gap: 12 },
-  row: { flexDirection: 'row', gap: 10 },
   grow: { flex: 1, gap: 2 },
-  heading: { color: colors.textOnAction, fontSize: 17, fontWeight: '700', padding: 16 },
-  chip: {
-    alignSelf: 'flex-start',
-    marginHorizontal: 16,
-    marginBottom: 8,
-    fontSize: 12,
-    color: colors.actionPrimary,
-    backgroundColor: colors.statusInfoBg,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    overflow: 'hidden',
-  },
-  note: { color: colors.textOnAction, fontSize: 12, lineHeight: 17 },
-  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.bgPage, borderRadius: 14, padding: 12 },
-  locationTitle: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
-  locationBody: { fontSize: 12, color: colors.textMuted },
-  primaryButton: { backgroundColor: colors.actionPrimary, borderRadius: 12, paddingVertical: 15, alignItems: 'center' },
-  primaryText: { color: colors.textOnAction, fontSize: 16, fontWeight: '600' },
-  secondary: {
-    backgroundColor: colors.bgPage,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: 15,
-    paddingHorizontal: 18,
-    alignItems: 'center',
-  },
-  secondaryText: { color: colors.textPrimary, fontSize: 16, fontWeight: '600' },
   disabled: { opacity: 0.5 },
 });

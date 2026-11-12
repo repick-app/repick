@@ -24,7 +24,7 @@ type ShareState = 'ready' | 'saving' | 'saved' | 'failed';
 export default function Share() {
   const fixture = useFixture();
   const { shareIntent, resetShareIntent } = useShareIntentContext();
-  const shared = fixture?.share ?? shareIntent;
+  const shared = fixture?.shareIntent ?? shareIntent;
   const plan = useMemo(() => planShare(shared), [shared]);
   const online = useOnline();
   const auth = useAuthState();

@@ -1,4 +1,4 @@
-import { objectParticle } from './particle';
+import { objectParticle } from './korean';
 
 test('object particle follows the final consonant', () => {
   expect(objectParticle('제주 여행')).toBe('을');
