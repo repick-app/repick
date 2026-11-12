@@ -97,6 +97,7 @@ type ChipVariant = 'page' | 'card' | 'selected' | 'quick' | 'quickSelected' | 'i
  * neutral(57:732), add(테두리만, 57:823), map(지도 칩, 모서리 14, 131:1476).
  * compact는 px10·py6(정리 정보 수정 57:800·57:802·58:737). icon은 앞에 붙는 16 아이콘(131:1476).
  * removable이면 뒤에 ‘✕’ 글자(43:240), removable='icon'이면 icon/x 14(57:819)를 붙인다.
+ * onRemove를 주면 칩 몸통은 누를 수 없고 뒤의 ✕만 누를 수 있다(removeLabel이 그 버튼의 접근성 이름).
  */
 export function Chip({
   label,
@@ -111,24 +112,44 @@ export function Chip({
   removable?: boolean | 'icon';
   compact?: boolean;
   icon?: IconName;
+  onRemove?: () => void;
+  removeLabel?: string;
 }) {
   const color = CHIP_TEXT[variant];
+  const { onRemove, removeLabel, ...rest } = props;
+  const remove =
+    removable === true ? (
+      <Text style={[type.caption, { color }]}>✕</Text>
+    ) : removable === 'icon' ? (
+      <Icon name="x" color={color} size={size.icon14} />
+    ) : null;
+  const style = [
+    styles.chip,
+    CHIP[variant],
+    compact && styles.chipCompact,
+    (removable || icon) && styles.chipWithIcon,
+    removable === true && styles.chipRemovable,
+  ];
+  if (onRemove) {
+    return (
+      <View style={style}>
+        {icon && <Icon name={icon} color={color} size={16} />}
+        <Text style={[type.label, { color }]}>{label}</Text>
+        <Pressable onPress={onRemove} accessibilityRole="button" accessibilityLabel={removeLabel} hitSlop={8}>
+          {remove}
+        </Pressable>
+      </View>
+    );
+  }
   return (
     <Pressable
       accessibilityRole="button"
-      {...props}
-      style={[
-        styles.chip,
-        CHIP[variant],
-        compact && styles.chipCompact,
-        (removable || icon) && styles.chipWithIcon,
-        removable === true && styles.chipRemovable,
-      ]}
+      {...rest}
+      style={style}
     >
       {icon && <Icon name={icon} color={color} size={16} />}
       <Text style={[type.label, { color }]}>{label}</Text>
-      {removable === true && <Text style={[type.caption, { color }]}>✕</Text>}
-      {removable === 'icon' && <Icon name="x" color={color} size={size.icon14} />}
+      {remove}
     </Pressable>
   );
 }
