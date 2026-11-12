@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Fixture } from '../fixture';
 import { home } from './home';
 import { review } from './review';
+import { share } from './share';
 import { targets } from './targets';
 
 /** 디자인 확인 화면에 올린 Figma 프레임. 키는 프레임 ID(‘50:438’)다. */
@@ -12,4 +13,5 @@ export const FRAMES: Record<string, Frame> = {
   ...home,
   ...targets,
   ...review,
+  ...share,
 };
