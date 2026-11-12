@@ -6,7 +6,7 @@ import { session, store } from './core/expo';
 import type { AccountInfo, Provider } from './core/session';
 import { planShare } from './core/share';
 import { PROVIDER_NAMES } from './core/socialSignIn';
-import { Band, Button, SectionHeader } from './design';
+import { Band, BottomSheet, Button, SectionHeader } from './design';
 import { useFixture } from './fixture';
 import { colors, radius, space, type } from './ui';
 
@@ -60,12 +60,11 @@ export function takeAccountDeleted() {
 /** A10 계정 삭제 완료 띠 */
 export function AccountDeletedBand() {
   return (
-    <View style={styles.info} accessibilityLiveRegion="polite">
-      <Text style={styles.infoTitle}>계정을 삭제했어요</Text>
-      <Text style={styles.warnBody}>
-        보관함과 공유 링크를 닫았어요. 서버에 남은 원본과 기록은 차례로 지워져요. 휴대폰 사진첩의 사진은 그대로예요.
-      </Text>
-    </View>
+    <Band
+      tone="info"
+      title="계정을 삭제했어요"
+      body="보관함과 공유 링크를 닫았어요. 서버에 남은 원본과 기록은 차례로 지워져요. 휴대폰 사진첩의 사진은 그대로예요."
+    />
   );
 }
 
@@ -100,12 +99,11 @@ export function ReauthNotice() {
 export function OtherAccountBand({ count }: { count: number }) {
   if (!count) return null;
   return (
-    <View style={styles.neutral}>
-      <Text style={styles.neutralTitle}>이 기기에 다른 계정의 보내지 못한 자료 {count}개가 있어요</Text>
-      <Text style={styles.warnBody}>
-        그 계정으로 로그인하면 이어서 보내요. 내용은 이 계정에서 보이지 않고, 이 계정으로 보내지 않아요.
-      </Text>
-    </View>
+    <Band
+      tone="neutral"
+      title={`이 기기에 다른 계정의 보내지 못한 자료 ${count}개가 있어요`}
+      body="그 계정으로 로그인하면 이어서 보내요. 내용은 이 계정에서 보이지 않고, 이 계정으로 보내지 않아요."
+    />
   );
 }
 
@@ -115,12 +113,12 @@ export function PendingForAccounts({ view, except }: { view: AccountView; except
   return entries.map(([id, n]) => {
     const label = view.accounts[id]?.label;
     return (
-      <View key={id} style={styles.warn}>
-        <Text style={styles.warnTitle}>이 기기에 보내지 못한 자료 {n}개가 있어요</Text>
-        <Text style={styles.warnBody}>
-          {label ? `${label} 계정의 자료예요. ` : '이전 계정의 자료예요. '}그 계정으로 로그인하면 이어서 보내요.
-        </Text>
-      </View>
+      <Band
+        key={id}
+        tone="warn"
+        title={`이 기기에 보내지 못한 자료 ${n}개가 있어요`}
+        body={`${label ? `${label} 계정의 자료예요. ` : '이전 계정의 자료예요. '}그 계정으로 로그인하면 이어서 보내요.`}
+      />
     );
   });
 }
@@ -139,32 +137,20 @@ export function LogoutSheet({ visible, pending, onClose }: { visible: boolean; p
     }
   }
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-          <Text style={styles.title}>로그아웃할까요?</Text>
-          <Text style={styles.muted12}>이 기기에 남은 최근 본 자료 사본은 지워져요. 서버의 보관함은 그대로예요.</Text>
-          {pending > 0 && (
-            <View style={styles.warn}>
-              <Text style={styles.warnTitle}>보내지 못한 자료 {pending}개는 이 계정에 남아요</Text>
-              <Text style={styles.warnBody}>다시 이 계정으로 로그인하면 이어서 보내요. 다른 계정으로는 보내지 않아요.</Text>
-            </View>
-          )}
-          <Pressable
-            style={[styles.primary, busy && styles.busy]}
-            disabled={busy}
-            onPress={() => void logout()}
-            accessibilityRole="button"
-          >
-            <Text style={styles.primaryText}>로그아웃</Text>
-          </Pressable>
-          <Pressable style={styles.secondary} disabled={busy} onPress={onClose} accessibilityRole="button">
-            <Text style={styles.secondaryText}>취소</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
+    <BottomSheet visible={visible} onClose={onClose} title="로그아웃할까요?">
+      <Text style={[type.caption, styles.mutedText]}>
+        이 기기에 남은 최근 본 자료 사본은 지워져요. 서버의 보관함은 그대로예요.
+      </Text>
+      {pending > 0 && (
+        <Band
+          tone="warn"
+          title={`보내지 못한 자료 ${pending}개는 이 계정에 남아요`}
+          body="다시 이 계정으로 로그인하면 이어서 보내요. 다른 계정으로는 보내지 않아요."
+        />
+      )}
+      <Button label="로그아웃" disabled={busy} onPress={() => void logout()} />
+      <Button kind="secondary" label="취소" disabled={busy} onPress={onClose} />
+    </BottomSheet>
   );
 }
 
@@ -208,10 +194,6 @@ const styles = StyleSheet.create({
   warn: { backgroundColor: colors.statusWarnBg, borderRadius: 14, padding: 14, gap: 4 },
   warnTitle: { fontSize: 15, fontWeight: '500', color: colors.statusWarnText },
   warnBody: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
-  info: { backgroundColor: colors.statusInfoBg, borderRadius: 14, padding: 14, gap: 4 },
-  infoTitle: { fontSize: 15, fontWeight: '500', color: colors.actionPrimary },
-  neutral: { backgroundColor: colors.statusNeutralBg, borderRadius: 14, padding: 14, gap: 4 },
-  neutralTitle: { fontSize: 15, fontWeight: '500', color: colors.statusNeutralText },
   hiddenCard: { backgroundColor: colors.bgPage, borderRadius: radius.card, padding: space.s14 },
   muted12: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
@@ -226,7 +208,7 @@ const styles = StyleSheet.create({
   },
   handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderSubtle },
   title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  busy: { opacity: 0.6 },
+  mutedText: { color: colors.textMuted },
   primary: { backgroundColor: colors.actionPrimary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '500' },
   secondary: {
