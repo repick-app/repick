@@ -404,4 +404,12 @@ class ShareTest extends S1Test {
                 .param("t", page.substring(page.lastIndexOf('/') + 1)).query(String.class).single())
                 .isEqualTo("target_deleted");
     }
+
+    @Test
+    void shareWebFontsAreServedPubliclyWithALongCache() {
+        var font = openBytes("/fonts/NotoSansKR_400Regular.woff2");
+
+        assertThat(font.getStatusCode().value()).isEqualTo(200);
+        assertThat(font.getHeaders().getCacheControl()).contains("max-age=31536000").contains("public");
+    }
 }
