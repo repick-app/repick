@@ -2,7 +2,18 @@ import { createContext, useContext } from 'react';
 import type { AccountView } from './account';
 import type { SessionState } from './core/session';
 import type { SearchFixture } from './app/search';
-import type { BundleCard, BundleRef, Detail, ReviewList, SuggestionList } from './core/store';
+import type {
+  BundleCard,
+  BundleRef,
+  DeletePreview,
+  Detail,
+  LocalMaterial,
+  ReviewList,
+  SharePage,
+  SuggestionList,
+  TargetDetail,
+  TargetMap,
+} from './core/store';
 import type { EditFixture } from './app/edit/[id]';
 import type { Card } from './materials';
 
@@ -32,6 +43,20 @@ export type Fixture = {
   bundleNotice?: BundleRef[];
   /** 정리 정보 수정 화면의 열린 탭·입력·저장 실패(N5 58:791) */
   edit?: EditFixture;
+  /** 보내지 못한 자료(store.pending, B3·B5) */
+  pending?: LocalMaterial[];
+  /** 보내지 못한 자료 지우기 시트를 연 자료(B4 120:1155) */
+  pendingDelete?: string;
+  /** 자료 삭제 시트를 연 상태(C1~C3·C5b·C6). preview가 없으면 실패 시트다. */
+  deletion?: { ids: string[]; preview?: DeletePreview; failed?: 'sending' | 'error' };
+  /** 대상 상세(store.target) */
+  target?: TargetDetail;
+  /** 대상 상세의 활성 공유(store.shareStatus). false는 공유 없음 */
+  share?: SharePage | false;
+  /** 대상 상세 위치 카드(store.targetMap). null은 카드 없음 */
+  targetMap?: TargetMap | null;
+  /** 대상 삭제 시트를 연 상태(C4 124:1212) */
+  targetDelete?: boolean;
 };
 
 const FixtureContext = createContext<Fixture | null>(null);
