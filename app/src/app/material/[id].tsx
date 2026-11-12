@@ -1,29 +1,117 @@
 import { saveToLibraryAsync, requestPermissionsAsync } from 'expo-media-library';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { BundleRef, Detail, Organization } from '../../core/store';
 import { useDeleteMaterials } from '../../deletion';
 import { EnrichSheet, PhotoLocation, SupplementCards, enrichBand } from '../../enrich';
+import { useFixture } from '../../fixture';
+import { Icon, type IconName } from '../../icons';
 import { WaitingBudgetBand } from '../../materials';
 import { LinkFailedBanner, OrganizationView, reviewSummaries } from '../../organization';
-import { colors } from '../../ui';
+import { colors, radius, screenTop, size, space, type } from '../../ui';
 
+/** 원본을 사진첩에 저장한다. 성공하면 true. */
 async function saveToPhotos(id: string) {
   try {
     const { granted } = await requestPermissionsAsync(true);
     if (!granted) throw new Error('permission');
     await saveToLibraryAsync(await store.exportOriginal(id));
-    Alert.alert('사진첩에 저장했어요');
+    return true;
   } catch {
-    Alert.alert('사진첩에 저장하지 못했어요', '권한과 연결을 확인해 주세요.', [
-      { text: '닫기', style: 'cancel' },
-      { text: '다시 시도', onPress: () => void saveToPhotos(id) },
-    ]);
+    return false;
   }
 }
+
+type MenuItem = { label: string; icon?: IconName; danger?: boolean; onPress: () => void };
+
+/** ••• 메뉴(I8 89:986): 헤더 아래 오른쪽에 뜨는 220폭 메뉴. 바깥을 누르면 닫힌다. */
+function MoreMenu({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible transparent onRequestClose={onClose}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="닫기" />
+      <View style={[menu.box, { top: screenTop(insets.top) + size.icon + space.s12 }]} accessibilityRole="menu">
+        {items.map((item) => (
+          <Pressable
+            key={item.label}
+            style={menu.row}
+            onPress={() => {
+              onClose();
+              item.onPress();
+            }}
+            accessibilityRole="menuitem"
+          >
+            {item.icon ? <Icon name={item.icon} color={colors.textPrimary} size={size.icon18} /> : <View style={menu.slot} />}
+            <Text style={[type.body, { color: item.danger ? colors.statusDangerText : colors.textPrimary }]}>{item.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </Modal>
+  );
+}
+
+/** 사진첩 저장 결과 알림(I8 89:1002 성공, 89:1007 실패와 다시 시도) */
+function PhotosToast({ result, onRetry }: { result: 'saved' | 'failed'; onRetry: () => void }) {
+  return (
+    <View style={menu.toastWrap} pointerEvents="box-none">
+      {result === 'saved' ? (
+        <View style={menu.toast} accessibilityLiveRegion="polite">
+          <Icon name="check-circle-18" color={colors.textOnAction} size={size.icon18} />
+          <Text style={[type.bodyStrong, { color: colors.textOnAction }]}>사진첩에 저장했어요</Text>
+        </View>
+      ) : (
+        <View style={menu.failed} accessibilityLiveRegion="polite">
+          <Text style={[type.label, { color: colors.statusDangerText }]}>사진첩에 저장하지 못했어요</Text>
+          <Pressable onPress={onRetry} accessibilityRole="button" hitSlop={8}>
+            <Text style={[type.label, { color: colors.actionPrimary }]}>다시 시도</Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const menu = StyleSheet.create({
+  box: {
+    position: 'absolute',
+    right: space.s16,
+    width: size.menuWidth,
+    paddingVertical: space.s6,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
+    borderWidth: size.border,
+    borderRadius: radius.card,
+    shadowColor: colors.menuShadow,
+    shadowOpacity: 1,
+    shadowRadius: size.menuShadowBlur / 2,
+    shadowOffset: { width: 0, height: size.menuShadowOffset },
+  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s10, paddingHorizontal: space.s14, paddingVertical: space.s11 },
+  slot: { width: size.icon18, height: size.icon18 },
+  // 시안의 성공 알림은 화면 아래에서 52 위에 있다(89:1002 top 744, 높이 48).
+  toastWrap: { position: 'absolute', left: 0, right: 0, bottom: space.s28 + space.s24, alignItems: 'center' },
+  toast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s8,
+    paddingHorizontal: space.s18,
+    paddingVertical: space.s12,
+    borderRadius: radius.pill,
+    backgroundColor: colors.textPrimary,
+  },
+  failed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s8,
+    paddingHorizontal: space.s16,
+    paddingVertical: space.s10,
+    borderRadius: radius.pill,
+    backgroundColor: colors.statusDangerBg,
+  },
+});
 
 /**
  * 자료 메모(자료 자체에 붙인다). onSave가 없으면(최근 본 사본) 읽기만 한다.
@@ -129,7 +217,10 @@ const LINK_ERROR: Record<string, string> = {
 
 export default function MaterialDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [detail, setDetail] = useState<Detail | null>(null);
+  const fixture = useFixture();
+  const [detail, setDetail] = useState<Detail | null>(fixture?.detail ?? null);
+  const [menuOpen, setMenuOpen] = useState(fixture?.materialMenu?.open ?? false);
+  const [photosResult, setPhotosResult] = useState<'saved' | 'failed' | null>(fixture?.materialMenu?.toast ?? null);
   const [reload, setReload] = useState(0);
   const [retryFailed, setRetryFailed] = useState(false);
   // 단서 더하기 시트를 연 항목
@@ -185,6 +276,7 @@ export default function MaterialDetail() {
   }, [detail]);
 
   useEffect(() => {
+    if (fixture?.detail) return;
     let current = true;
     store.detail(id).then(
       (value) => current && setDetail(value),
@@ -193,7 +285,7 @@ export default function MaterialDetail() {
     return () => {
       current = false;
     };
-  }, [id, reload]);
+  }, [id, reload, fixture]);
 
   async function retry() {
     setRetryFailed(false);
@@ -228,16 +320,18 @@ export default function MaterialDetail() {
 
   const deletion = useDeleteMaterials(() => router.back());
 
-  function more() {
-    Alert.alert('', undefined, [
-      ...(detail?.source === 'server' ? [{ text: '재분석', onPress: () => void reanalyze() }] : []),
-      ...(canSaveToPhotos && detail?.snapshot.kind === 'image'
-        ? [{ text: '사진첩에 저장', onPress: () => void saveToPhotos(id) }]
-        : []),
-      { text: '삭제', style: 'destructive' as const, onPress: () => void deletion.start([id]) },
-      { text: '취소', style: 'cancel' as const },
-    ]);
+  async function savePhotos() {
+    setPhotosResult(null);
+    setPhotosResult((await saveToPhotos(id)) ? 'saved' : 'failed');
   }
+
+  // 성공 알림은 잠시 뒤 사라진다. 실패 알림은 다시 시도할 수 있게 남겨 둔다.
+  useEffect(() => {
+    if (photosResult !== 'saved' || fixture) return;
+    const timer = setTimeout(() => setPhotosResult(null), 3000);
+    return () => clearTimeout(timer);
+  }, [photosResult, fixture]);
+
 
   const editable = detail?.source === 'server';
   const openLink = (item: string, target?: string) =>
@@ -254,6 +348,14 @@ export default function MaterialDetail() {
   // 최근 본 사본은 썸네일뿐이라 원본을 사진첩에 저장할 수 없다.
   const canSaveToPhotos = detail?.source === 'device' || (detail?.source === 'server' && detail.snapshot.kind === 'image');
 
+  const menuItems: MenuItem[] = [
+    ...(canSaveToPhotos && detail?.snapshot.kind === 'image'
+      ? [{ label: '사진첩에 저장', icon: 'download' as const, onPress: () => void savePhotos() }]
+      : []),
+    ...(detail?.source === 'server' ? [{ label: '재분석', onPress: () => void reanalyze() }] : []),
+    { label: '자료 삭제', danger: true, onPress: () => void deletion.start([id]) },
+  ];
+
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -263,12 +365,12 @@ export default function MaterialDetail() {
           </Pressable>
           {detail && detail.source !== 'unavailable' && (
             <Pressable
-              onPress={more}
+              onPress={() => setMenuOpen(true)}
               accessibilityRole="button"
               accessibilityLabel="더 보기"
               hitSlop={8}
             >
-              <Text style={styles.more}>•••</Text>
+              <Icon name="more-bold" color={colors.textPrimary} />
             </Pressable>
           )}
         </View>
@@ -428,6 +530,8 @@ export default function MaterialDetail() {
         )}
       </ScrollView>
       {deletion.element}
+      {menuOpen && <MoreMenu items={menuItems} onClose={() => setMenuOpen(false)} />}
+      {photosResult && <PhotosToast result={photosResult} onRetry={() => void savePhotos()} />}
       <EnrichSheet materialId={id} item={enriching} onClose={() => setEnriching(null)} onAdded={() => setReload((n) => n + 1)} />
     </SafeAreaView>
   );
@@ -499,7 +603,6 @@ const styles = StyleSheet.create({
   content: { padding: 16, gap: 14 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   link: { fontSize: 16, fontWeight: '600', color: colors.actionPrimary },
-  more: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
   muted: { fontSize: 15, color: colors.textMuted, marginTop: 40, textAlign: 'center' },
   notice: { fontSize: 13, color: colors.textMuted },
   image: { width: '100%', aspectRatio: 3 / 4, borderRadius: 12, backgroundColor: colors.borderSubtle },
