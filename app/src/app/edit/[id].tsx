@@ -1,11 +1,13 @@
 import { router, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { Organization, OrganizationEdit } from '../../core/store';
+import { Band, Button, Chip, StatusBadge } from '../../design';
+import { useFixture } from '../../fixture';
 import { AXIS, BASIS } from '../../organization';
-import { colors } from '../../ui';
+import { colors, radius, screenTop, size, space, type } from '../../ui';
 
 type Axis = 'kind' | 'topic' | 'region';
 type Pair = { key: string; value: string };
@@ -93,43 +95,39 @@ function Adder({
     setOpen(false);
   };
 
-  if (!open) {
-    return (
-      <Pressable style={styles.add} onPress={() => setOpen(true)} accessibilityRole="button">
-        <Text style={styles.addText}>+ {label}</Text>
-      </Pressable>
-    );
-  }
+  if (!open) return <Chip variant="add" compact label={`+ ${label}`} onPress={() => setOpen(true)} />;
   const fresh = q.trim() && !existing.some((v) => sameText(v, q)) && !taken.some((t) => sameText(t, q));
   return (
     <View style={styles.adder}>
       {askName && (
-        <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="속성 이름(예: 분위기)" autoFocus />
+        <TextInput
+          style={[type.body, styles.input]}
+          value={name}
+          onChangeText={setName}
+          placeholder="속성 이름(예: 분위기)"
+          placeholderTextColor={colors.textMuted}
+          autoFocus
+        />
       )}
       <TextInput
-        style={styles.input}
+        style={[type.body, styles.input]}
         value={q}
         onChangeText={setQ}
         placeholder={askName ? '값' : '값 입력'}
+        placeholderTextColor={colors.textMuted}
         autoFocus={!askName}
         onSubmitEditing={() => add(q)}
         returnKeyType="done"
       />
-      {existing.length > 0 && <Text style={styles.hint}>보관함에 있는 값</Text>}
+      {existing.length > 0 && <Text style={[type.caption, styles.muted]}>보관함에 있는 값</Text>}
       <View style={styles.chips}>
         {existing.map((v) => (
-          <Pressable key={v} style={styles.suggestion} onPress={() => add(v)} accessibilityRole="button">
-            <Text style={styles.chipText}>{v}</Text>
-          </Pressable>
+          <Chip key={v} compact label={v} onPress={() => add(v)} />
         ))}
-        {fresh ? (
-          <Pressable style={styles.add} onPress={() => add(q)} accessibilityRole="button">
-            <Text style={styles.addText}>‘{q.trim()}’ 새로 추가</Text>
-          </Pressable>
-        ) : null}
+        {fresh ? <Chip variant="add" compact label={`‘${q.trim()}’ 새로 추가`} onPress={() => add(q)} /> : null}
       </View>
       <Pressable onPress={() => setOpen(false)} accessibilityRole="button" hitSlop={8}>
-        <Text style={styles.hint}>닫기</Text>
+        <Text style={[type.caption, styles.muted]}>닫기</Text>
       </Pressable>
     </View>
   );
@@ -139,27 +137,51 @@ function Chips({ values, onRemove }: { values: string[]; onRemove: (index: numbe
   return (
     <>
       {values.map((v, i) => (
-        <View key={`${v}:${i}`} style={styles.chip}>
-          <Text style={styles.chipText}>{v}</Text>
-          <Pressable onPress={() => onRemove(i)} accessibilityRole="button" accessibilityLabel={`${v} 지우기`} hitSlop={8}>
-            <Text style={styles.remove}>✕</Text>
-          </Pressable>
-        </View>
+        <Chip
+          key={`${v}:${i}`}
+          variant="neutral"
+          compact
+          removable="icon"
+          label={v}
+          onPress={() => onRemove(i)}
+          accessibilityLabel={`${v} 지우기`}
+          hitSlop={8}
+        />
       ))}
     </>
   );
 }
 
-/** 저장하지 못한 칸 표시: ‘저장 안 됨’과 저장된 값 */
-function Unsaved({ show, saved }: { show: boolean; saved: string }) {
-  if (!show) return null;
-  return <Text style={styles.unsaved}>저장 안 됨 · 저장된 값: {saved || '없음'}</Text>;
+type Value = NonNullable<Organization['descriptiveTitle']>;
+/** 근거 배지 문구(N2A 57:810·57:829). 원본 글자·위치 단서는 시안 문구, 나머지는 BASIS */
+const basisLabel = (v: Value) => (v.locationBased ? 'AI · 위치 단서' : v.basis === 'original' ? 'AI · 원본 글자' : BASIS[v.basis]);
+
+/** 칸 머리: 이름(Label) + 근거 배지. 저장하지 못한 칸은 ‘· 저장 안 됨’을 문제 색으로(N5 58:815) */
+function FieldHead({ label, basis, unsaved }: { label: string; basis?: Value; unsaved: boolean }) {
+  return (
+    <View style={styles.row}>
+      <Text style={[type.label, styles.grow, unsaved ? styles.danger : styles.muted]}>{unsaved ? `${label} · 저장 안 됨` : label}</Text>
+      {basis && !unsaved && <StatusBadge tone="neutral" label={basisLabel(basis)} />}
+    </View>
+  );
 }
+
+/** 저장하지 못한 칸의 저장된 값(N5 58:823) */
+function Saved({ show, saved }: { show: boolean; saved: string }) {
+  if (!show) return null;
+  return <Text style={[type.caption, styles.muted]}>저장된 값: {saved || '없음'}</Text>;
+}
+
+/** 확인 화면(N5)에서 여는 탭·입력·저장 실패 */
+export type EditFixture = { tab?: string; drafts?: Record<string, Partial<Draft>>; failed?: boolean };
 
 /** 정리 정보 수정. 탭(자료 전체 / 항목)마다 그 범위에만 저장한다. */
 export default function EditOrganization() {
   const { id, item } = useLocalSearchParams<{ id: string; item?: string }>();
   const navigation = useNavigation();
+  const fixture = useFixture();
+  const insets = useSafeAreaInsets();
+  const top = { paddingTop: screenTop(insets.top) };
   const [org, setOrg] = useState<Organization | null | 'unavailable'>(null);
   const [saved, setSaved] = useState<Record<string, Draft>>({});
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
@@ -170,7 +192,7 @@ export default function EditOrganization() {
 
   useEffect(() => {
     let current = true;
-    store.detail(id).then(
+    (fixture?.detail ? Promise.resolve(fixture.detail) : store.detail(id)).then(
       (d) => {
         if (!current) return;
         if (d.source !== 'server') return setOrg('unavailable');
@@ -179,6 +201,13 @@ export default function EditOrganization() {
         setDrafts(initial);
         // 연 사이 재분석으로 그 항목이 없어졌으면 자료 전체 탭으로 연다.
         setTab((t) => (initial[t] ? t : MATERIAL));
+        const edit = fixture?.edit;
+        if (edit) {
+          const tabKey = edit.tab ?? MATERIAL;
+          setTab(tabKey);
+          setDrafts(Object.fromEntries(Object.entries(initial).map(([k, d0]) => [k, { ...d0, ...edit.drafts?.[k] }])));
+          setFailed(!!edit.failed);
+        }
         setOrg(d.snapshot.organization ?? { keywords: [], classifications: [], items: [], proposals: [] });
       },
       () => current && setOrg('unavailable'),
@@ -186,25 +215,25 @@ export default function EditOrganization() {
     return () => {
       current = false;
     };
-  }, [id]);
+  }, [id, fixture]);
 
   const dirty = Object.keys(drafts).some((k) => !same(drafts[k], saved[k]));
-  usePreventRemove(dirty && !leaving.current, ({ data }) => {
+  usePreventRemove(dirty && !leaving.current && !fixture, ({ data }) => {
     Alert.alert('저장하지 않고 나갈까요?', '입력한 값은 버려져요. 자료의 정리 정보는 그대로예요.', [
       { text: '계속 고치기', style: 'cancel' },
       { text: '나가기', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
     ]);
   });
 
-  if (org === null) return <SafeAreaView style={styles.screen} />;
+  if (org === null) return <View style={styles.screen} />;
   if (org === 'unavailable') {
     return (
-      <SafeAreaView style={styles.screen}>
+      <View style={[styles.screen, top]}>
         <Pressable onPress={() => router.back()} accessibilityRole="button" style={styles.header}>
-          <Text style={styles.cancel}>닫기</Text>
+          <Text style={[type.body, styles.secondary]}>닫기</Text>
         </Pressable>
-        <Text style={styles.empty}>연결되면 고칠 수 있어요.</Text>
-      </SafeAreaView>
+        <Text style={[type.body, styles.empty]}>연결되면 고칠 수 있어요.</Text>
+      </View>
     );
   }
 
@@ -252,13 +281,11 @@ export default function EditOrganization() {
   const others = items.filter((i) => i.id !== itemId).map((i) => i.name?.value || '이름 없는 대상');
   const axisSection = (axis: Axis) => {
     const values = draft.classes.filter((c) => c.key === axis);
-    const basis = (current?.classifications ?? org.classifications).find((c) => c.key === axis)?.basis;
+    const basis = (current?.classifications ?? org.classifications).find((c) => c.key === axis);
+    const unsaved = changed((d) => d.classes.filter((c) => c.key === axis));
     return (
       <View key={axis} style={styles.section}>
-        <View style={styles.row}>
-          <Text style={styles.label}>{AXIS[axis]}</Text>
-          {basis && <Text style={styles.basis}>{BASIS[basis]}</Text>}
-        </View>
+        <FieldHead label={AXIS[axis]} basis={basis} unsaved={unsaved} />
         <View style={styles.chips}>
           <Chips
             values={values.map((v) => v.value)}
@@ -272,208 +299,174 @@ export default function EditOrganization() {
             taken={values.map((v) => v.value)}
           />
         </View>
-        {axis === 'region' && current && <Text style={styles.hint}>근거로 확인한 수준까지만 넣었어요. 비워 둬도 돼요.</Text>}
-        <Unsaved
-          show={changed((d) => d.classes.filter((c) => c.key === axis))}
-          saved={base.classes.filter((c) => c.key === axis).map((c) => c.value).join(', ')}
-        />
+        {axis === 'region' && current && !unsaved && (
+          <Text style={[type.caption, styles.muted]}>근거로 확인한 수준까지만 넣었어요. 비워 둬도 돼요.</Text>
+        )}
+        <Saved show={unsaved} saved={base.classes.filter((c) => c.key === axis).map((c) => c.value).join(', ')} />
       </View>
     );
   };
 
+  const nameValue = current ? current.name : org.descriptiveTitle;
+  const sections = [
+    <View key="name" style={styles.section}>
+      <FieldHead label={current ? '이름' : '제목'} basis={nameValue} unsaved={changed((d) => d.text)} />
+      <TextInput
+        style={[type.body, styles.input]}
+        value={draft.text}
+        onChangeText={(text) => update({ text })}
+        placeholder={current ? '대상 이름' : '자료를 설명하는 제목'}
+        placeholderTextColor={colors.textMuted}
+        accessibilityLabel={current ? '이름' : '제목'}
+      />
+      <Saved show={changed((d) => d.text)} saved={base.text} />
+    </View>,
+    ...AXES.map(axisSection),
+    current ? (
+      <View key="attributes" style={styles.section}>
+        <FieldHead label="속성" unsaved={changed((d) => d.attributes)} />
+        <View style={styles.chips}>
+          <Chips
+            values={draft.attributes.map((a) => `${a.key} · ${a.value}`)}
+            onRemove={(i) => update({ attributes: draft.attributes.filter((_, j) => j !== i) })}
+          />
+          <Adder
+            field="attribute"
+            valueKey=""
+            askName
+            label="속성 추가"
+            onAdd={(key, value) => update({ attributes: [...draft.attributes, { key, value }] })}
+          />
+        </View>
+        <Saved show={changed((d) => d.attributes)} saved={base.attributes.map((a) => `${a.key} · ${a.value}`).join(', ')} />
+      </View>
+    ) : (
+      <View key="keywords" style={styles.section}>
+        <FieldHead label="키워드" unsaved={changed((d) => d.keywords)} />
+        <View style={styles.chips}>
+          <Chips values={draft.keywords} onRemove={(i) => update({ keywords: draft.keywords.filter((_, j) => j !== i) })} />
+          <Adder
+            field="keyword"
+            valueKey=""
+            label="추가"
+            onAdd={(_, value) => update({ keywords: [...draft.keywords, value] })}
+            taken={draft.keywords}
+          />
+        </View>
+        <Saved show={changed((d) => d.keywords)} saved={base.keywords.join(', ')} />
+      </View>
+    ),
+  ];
+  const off = saving || same(draft, base);
+
   return (
-    <SafeAreaView style={styles.screen}>
+    <View style={[styles.screen, top]}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-          <Text style={styles.cancel}>취소</Text>
+          <Text style={[type.body, styles.secondary]}>취소</Text>
         </Pressable>
-        <Text style={styles.heading}>정리 정보 수정</Text>
-        <Pressable onPress={save} disabled={saving || same(draft, base)} accessibilityRole="button" hitSlop={8}>
-          <Text style={[styles.save, (saving || same(draft, base)) && styles.disabled]}>저장</Text>
+        <Text style={[type.heading, styles.heading]}>정리 정보 수정</Text>
+        <Pressable onPress={save} disabled={off} accessibilityRole="button" hitSlop={8}>
+          <Text style={[type.bodyStrong, off ? styles.muted : styles.action]}>저장</Text>
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {failed ? (
-          <View style={styles.failed} accessibilityLiveRegion="assertive">
-            <Text style={styles.failedTitle}>⚠ 저장하지 못했어요</Text>
-            <Text style={styles.failedText}>입력한 내용은 그대로 남아 있어요. 자료의 정리 정보도 이전 그대로예요.</Text>
-            <Pressable style={styles.retry} onPress={save} disabled={saving} accessibilityRole="button">
-              <Text style={styles.retryText}>다시 시도</Text>
-            </Pressable>
-          </View>
+          <Band
+            tone="danger"
+            icon="alert-tri"
+            loose
+            toneBody
+            title="저장하지 못했어요"
+            body="입력한 내용은 그대로 남아 있어요. 자료의 정리 정보도 이전 그대로예요."
+          >
+            <Button label="다시 시도" onPress={save} disabled={saving} style={styles.self} />
+          </Band>
         ) : (
-          <View style={styles.band}>
-            <Text style={styles.bandTitle}>ⓘ {current ? `${scopeName} 항목에만 반영돼요` : '자료 전체에 반영돼요'}</Text>
-            <Text style={styles.bandText}>
-              {current
+          <Band
+            tone="info"
+            icon="info"
+            toneBody
+            title={current ? `${scopeName} 항목에만 반영돼요` : '자료 전체에 반영돼요'}
+            body={
+              current
                 ? `이 자료의 다른 항목${others.length ? `(${others.join(', ')})` : ''}, 다른 자료, 같은 대상의 다른 자료, 묶음 구성은 바뀌지 않아요.`
-                : '각 항목의 이름·분류·속성과 다른 자료는 바뀌지 않아요. 자료 전체 분류는 이 자료의 모든 항목에 적용돼요.'}
-            </Text>
-          </View>
+                : '각 항목의 이름·분류·속성과 다른 자료는 바뀌지 않아요. 자료 전체 분류는 이 자료의 모든 항목에 적용돼요.'
+            }
+          />
         )}
         {items.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
             {[{ key: MATERIAL, label: '자료 전체' }, ...items.map((i) => ({ key: i.id, label: i.name?.value || '이름 없는 대상' }))].map(
               (t) => (
-                <Pressable
+                <Chip
                   key={t.key}
-                  style={[styles.tab, t.key === tab && styles.tabOn]}
+                  compact
+                  variant={t.key === tab ? 'selected' : 'card'}
+                  label={t.label}
                   onPress={() => switchTab(t.key)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: t.key === tab }}
-                >
-                  <Text style={[styles.tabText, t.key === tab && styles.tabTextOn]}>{t.label}</Text>
-                </Pressable>
+                />
               ),
             )}
           </ScrollView>
         )}
         <View style={styles.card}>
-          <View style={styles.section}>
-            <View style={styles.row}>
-              <Text style={styles.label}>{current ? '이름' : '제목'}</Text>
-              {(current ? current.name : org.descriptiveTitle) && (
-                <Text style={styles.basis}>{BASIS[(current ? current.name : org.descriptiveTitle)!.basis]}</Text>
-              )}
+          {sections.map((section, i) => (
+            <View key={section.key} style={styles.sectionWrap}>
+              {i > 0 && <View style={styles.divider} />}
+              {section}
             </View>
-            <TextInput
-              style={styles.input}
-              value={draft.text}
-              onChangeText={(text) => update({ text })}
-              placeholder={current ? '대상 이름' : '자료를 설명하는 제목'}
-              accessibilityLabel={current ? '이름' : '제목'}
-            />
-            <Unsaved show={changed((d) => d.text)} saved={base.text} />
-          </View>
-          {AXES.map(axisSection)}
-          {current ? (
-            <View style={styles.section}>
-              <Text style={styles.label}>속성</Text>
-              <View style={styles.chips}>
-                <Chips
-                  values={draft.attributes.map((a) => `${a.key} · ${a.value}`)}
-                  onRemove={(i) => update({ attributes: draft.attributes.filter((_, j) => j !== i) })}
-                />
-                <Adder
-                  field="attribute"
-                  valueKey=""
-                  askName
-                  label="속성 추가"
-                  onAdd={(key, value) => update({ attributes: [...draft.attributes, { key, value }] })}
-                />
-              </View>
-              <Unsaved
-                show={changed((d) => d.attributes)}
-                saved={base.attributes.map((a) => `${a.key} · ${a.value}`).join(', ')}
-              />
-            </View>
-          ) : (
-            <View style={styles.section}>
-              <Text style={styles.label}>키워드</Text>
-              <View style={styles.chips}>
-                <Chips
-                  values={draft.keywords}
-                  onRemove={(i) => update({ keywords: draft.keywords.filter((_, j) => j !== i) })}
-                />
-                <Adder
-                  field="keyword"
-                  valueKey=""
-                  label="추가"
-                  onAdd={(_, value) => update({ keywords: [...draft.keywords, value] })}
-                  taken={draft.keywords}
-                />
-              </View>
-              <Unsaved show={changed((d) => d.keywords)} saved={base.keywords.join(', ')} />
-            </View>
-          )}
+          ))}
         </View>
-        {failed && <Text style={styles.hint}>다시 시도하지 않고 나가면 입력한 값은 버려져요. 나가기 전에 한 번 더 물어봐요.</Text>}
+        {failed ? (
+          <Text style={[type.caption, styles.muted]}>다시 시도하지 않고 나가면 입력한 값은 버려져요. 나가기 전에 한 번 더 물어봐요.</Text>
+        ) : (
+          current && (
+            <Text style={[type.caption, styles.muted]}>대상 연결은 여기서 바꾸지 않아요. 자료 상세의 ‘다른 대상에 연결’을 써요.</Text>
+          )
+        )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bgGround },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  heading: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  cancel: { fontSize: 16, color: colors.textPrimary },
-  save: { fontSize: 16, fontWeight: '700', color: colors.actionPrimary },
-  disabled: { color: colors.textMuted },
-  content: { padding: 16, gap: 12, paddingBottom: 80 },
-  empty: { fontSize: 15, color: colors.textMuted, textAlign: 'center', marginTop: 40 },
-  band: { backgroundColor: colors.statusInfoBg, borderRadius: 12, padding: 14, gap: 4 },
-  bandTitle: { fontSize: 15, fontWeight: '700', color: colors.actionPrimary },
-  bandText: { fontSize: 13, color: colors.actionPrimary, lineHeight: 19 },
-  failed: { backgroundColor: colors.statusDangerBg, borderRadius: 12, padding: 14, gap: 8 },
-  failedTitle: { fontSize: 15, fontWeight: '700', color: colors.statusDangerText },
-  failedText: { fontSize: 13, color: colors.statusDangerText, lineHeight: 19 },
-  retry: { alignSelf: 'flex-start', backgroundColor: colors.actionPrimary, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
-  retryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '600' },
-  tabs: { gap: 8 },
-  tab: {
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    backgroundColor: colors.bgPage,
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  tabOn: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
-  tabText: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
-  tabTextOn: { color: colors.textOnAction },
+  screen: { flex: 1, backgroundColor: colors.bgPage },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.s8, paddingHorizontal: space.s16 },
+  heading: { flex: 1, textAlign: 'center', color: colors.textPrimary },
+  secondary: { color: colors.textSecondary },
+  muted: { color: colors.textMuted },
+  danger: { color: colors.statusDangerText },
+  action: { color: colors.actionPrimary },
+  grow: { flex: 1 },
+  self: { alignSelf: 'flex-start' },
+  content: { paddingHorizontal: space.s16, paddingTop: space.s12, paddingBottom: space.s24, gap: space.s12 },
+  empty: { color: colors.textMuted, textAlign: 'center', marginTop: space.s32 },
+  tabs: { gap: space.s6 },
+  /** 항목 정보 패널(N2A 57:806) */
   card: {
-    backgroundColor: colors.bgPage,
+    backgroundColor: colors.bgCard,
     borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    gap: 14,
+    borderWidth: size.border,
+    borderRadius: radius.panel,
+    paddingHorizontal: space.s16,
+    paddingVertical: space.s14,
+    gap: space.s10,
   },
-  section: { gap: 8, borderTopColor: colors.borderSubtle },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  label: { fontSize: 14, color: colors.textMuted },
-  basis: {
-    fontSize: 12,
-    color: colors.textPrimary,
-    backgroundColor: colors.bgGround,
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    overflow: 'hidden',
-  },
+  divider: { height: size.border, backgroundColor: colors.borderSubtle },
+  sectionWrap: { gap: space.s10 },
+  section: { gap: space.s6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
   input: {
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-    color: colors.textPrimary,
     backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
+    borderWidth: size.border,
+    borderRadius: radius.control,
+    padding: space.s12,
+    color: colors.textPrimary,
   },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.bgGround,
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  chipText: { fontSize: 14, color: colors.textPrimary },
-  remove: { fontSize: 13, color: colors.textPrimary, fontWeight: '700' },
-  suggestion: { borderColor: colors.borderSubtle, borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
-  add: { borderColor: colors.borderSubtle, borderWidth: 1, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
-  addText: { fontSize: 14, fontWeight: '600', color: colors.actionPrimary },
-  adder: { width: '100%', gap: 6 },
-  hint: { fontSize: 12, color: colors.textMuted },
-  unsaved: { fontSize: 12, color: colors.statusDangerText },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s6, alignItems: 'center' },
+  adder: { width: '100%', gap: space.s6 },
 });

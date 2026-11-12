@@ -2,7 +2,8 @@ import { createContext, useContext } from 'react';
 import type { AccountView } from './account';
 import type { SessionState } from './core/session';
 import type { SearchFixture } from './app/search';
-import type { BundleCard, ReviewList, SuggestionList } from './core/store';
+import type { BundleCard, BundleRef, Detail, ReviewList, SuggestionList } from './core/store';
+import type { EditFixture } from './app/edit/[id]';
 import type { Card } from './materials';
 
 /**
@@ -25,6 +26,12 @@ export type Fixture = {
   selected?: string[];
   /** 다시 찾기 화면의 검색어·조건·결과(D2·안1). 있으면 서버에 묻지 않는다. */
   search?: SearchFixture;
+  /** 자료 상세·정리 정보 수정이 읽는 자료(G5). 있으면 store.detail을 읽지 않는다. */
+  detail?: Detail;
+  /** 정리 정보를 고친 뒤 이 자료가 든 묶음 안내(N3 58:748) */
+  bundleNotice?: BundleRef[];
+  /** 정리 정보 수정 화면의 열린 탭·입력·저장 실패(N5 58:791) */
+  edit?: EditFixture;
 };
 
 const FixtureContext = createContext<Fixture | null>(null);
