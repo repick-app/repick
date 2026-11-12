@@ -1,6 +1,15 @@
+import { useLocalSearchParams } from 'expo-router';
 import { createContext, useContext } from 'react';
 import type { SessionState } from './core/session';
-import type { BundleCard, ReviewList, SuggestionList } from './core/store';
+import type {
+  BundleCandidate,
+  BundleCard,
+  BundleChoices,
+  BundleDetail,
+  ReviewList,
+  SuggestionDetail,
+  SuggestionList,
+} from './core/store';
 import type { Card } from './materials';
 
 /**
@@ -16,8 +25,29 @@ export type Fixture = {
   quickTerms?: string[];
   online?: boolean;
   auth?: SessionState;
+  /** 라우트 매개변수(id·name 등). 확인 화면 주소에는 화면 매개변수가 없다. */
+  params?: Record<string, string>;
+  /** 묶음 상세(M2~M4)와 추가 후보(M9) */
+  bundle?: BundleDetail | 'unavailable';
+  bundleCandidates?: BundleCandidate[] | 'unavailable';
+  /** 묶음 상세에서 사용자가 연 상태: 관리 메뉴(M3), 이름 바꾸기 실패와 삭제 실패(M4) */
+  bundleView?: { menu?: 'menu' | 'delete'; renaming?: { name: string; failed: boolean }; failure?: string };
+  /** 보관함 선택 모드(M5·M6): 고른 자료, 찾기 입력과 결과 */
+  librarySelect?: { selected: string[]; query?: string; hits?: Card[] };
+  /** 연 채로 시작하는 ‘묶음에 담기’ 시트(M6) */
+  bundleChoices?: { choices: BundleChoices; picked: string | 'new' | null };
+  /** 목적 질문·검토(M7·M8). picked는 검토에서 고른 자료다. */
+  suggestion?: SuggestionDetail | 'unavailable';
+  suggestionPicked?: string[];
 };
 
 const FixtureContext = createContext<Fixture | null>(null);
 export const FixtureProvider = FixtureContext.Provider;
 export const useFixture = () => useContext(FixtureContext);
+
+/** 화면 라우트 매개변수. 확인 화면에서는 고정 데이터의 params를 쓴다. */
+export function useScreenParams<T extends Record<string, string | undefined>>(): T {
+  const params = useLocalSearchParams<T>();
+  const fixture = useFixture();
+  return (fixture?.params ?? params) as T;
+}

@@ -263,7 +263,7 @@ export function MaterialCard({
         accessible={false}
         importantForAccessibility="no"
       >
-        {selected && <Ionicons name="checkmark" size={16} color="#fff" />}
+        {selected && <Text style={[type.caption, styles.checkMark]}>✓</Text>}
       </Pressable>
       {body}
     </View>
@@ -302,17 +302,17 @@ const styles = StyleSheet.create({
   searchHint: { fontSize: 13, color: colors.textMuted, marginTop: 6 },
   selectable: { flex: 1 },
   selectRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  // 체크 상자(Figma M5 53:636·53:658): 고르면 action/primary 바탕에 글자 ‘✓’(left 6, top 2)
   check: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
+    width: size.check,
+    height: size.check,
+    borderRadius: radius.badge,
+    borderWidth: size.checkBorder,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.bgPage,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  checked: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
+  checked: { backgroundColor: colors.actionPrimary, borderWidth: 0 },
+  checkMark: { position: 'absolute', left: space.s6, top: space.s2, color: colors.textOnAction },
   evidence: {
     fontSize: 13,
     color: colors.textPrimary,
