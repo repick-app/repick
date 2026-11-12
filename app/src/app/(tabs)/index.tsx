@@ -5,7 +5,17 @@ import { ReauthNotice } from '../../account';
 import { freshSuggestions, useBundles, useSuggestions } from '../../bundles';
 import { Logo, SectionHeader } from '../../design';
 import { Icon } from '../../icons';
-import { BudgetBanner, MaterialCard, OfflineBanner, QuickTerms, SearchBar, useMaterials, useReview } from '../../materials';
+import {
+  BudgetBanner,
+  type Card,
+  cardTitle,
+  MaterialCard,
+  OfflineBanner,
+  QuickTerms,
+  SearchBar,
+  useMaterials,
+  useReview,
+} from '../../materials';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { useAuthState } from '../_layout';
 
@@ -100,9 +110,11 @@ export default function Home() {
         <>
           <SectionHeader title="방금 저장" link="보관함에서 보기" onLink={() => router.navigate('/library')} />
           <View style={styles.cards}>
-            {cards.slice(0, JUST_SAVED).map((card) => (
-              <MaterialCard key={card.id} card={card} />
-            ))}
+            {cards
+              .slice(0, JUST_SAVED)
+              .map((card) =>
+                reauth ? <ReauthCard key={card.id} card={card} /> : <MaterialCard key={card.id} card={card} />,
+              )}
           </View>
         </>
       ) : (
@@ -114,6 +126,21 @@ export default function Home() {
         )
       )}
     </ScrollView>
+  );
+}
+
+/** 재로그인 필요(A6 116:996)의 방금 저장 카드: 제목과 상태 한 줄만. 누르면 자료 카드처럼 자료 화면으로 간다. */
+function ReauthCard({ card }: { card: Card }) {
+  return (
+    <Pressable
+      style={styles.reauthCard}
+      onPress={() => router.push({ pathname: '/material/[id]', params: { id: card.id } })}
+      accessibilityRole="button"
+    >
+      <Text style={[type.bodyStrong, styles.text]}>{cardTitle(card.preview, card.kind)}</Text>
+      {/* 시안의 출처(‘앱에서 촬영’)는 자료에 없어 상태 배지 문구만 쓴다. */}
+      {card.badge ? <Text style={[type.caption, styles.muted]}>{card.badge}</Text> : null}
+    </Pressable>
   );
 }
 
@@ -164,5 +191,6 @@ const styles = StyleSheet.create({
   },
   suggestionText: { flex: 1, color: colors.statusInfoText },
   cards: { gap: space.s10 },
+  reauthCard: { gap: space.s8, padding: space.s14, backgroundColor: colors.bgPage, borderRadius: radius.card },
   empty: { textAlign: 'center', marginTop: 120 },
 });
