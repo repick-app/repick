@@ -108,7 +108,9 @@ export default function Library() {
             <View style={styles.selectHead}>
               {/* C5 124:1250 선택 헤더 */}
               <View style={styles.selectHeader}>
-                <Text style={[type.heading, styles.text]}>{chosen.length}개 선택됨</Text>
+                <Text style={[type.heading, styles.text]} accessibilityLabel={`${chosen.length}개 선택`}>
+                  {chosen.length}개 선택됨
+                </Text>
                 <Button kind="text" label="취소" onPress={end} />
               </View>
               <TextInput
