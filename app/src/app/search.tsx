@@ -213,7 +213,11 @@ export default function Search() {
               <Pressable
                 onPress={() => setShowExcluded((v) => !v)}
                 accessibilityRole="button"
-                accessibilityLabel={showExcluded ? '넣지 않은 자료 접기' : `넣지 않은 자료 ${excludedCount}개 보기`}
+                accessibilityLabel={
+                  showExcluded
+                    ? '넣지 않은 자료 접기'
+                    : `조건이 서로 다른 항목에만 맞는 자료 ${excludedCount}개는 넣지 않았어요 · 보기`
+                }
                 hitSlop={8}
               >
                 <Text style={[type.label, styles.link]}>{showExcluded ? '접기' : '보기'}</Text>
@@ -230,21 +234,29 @@ export default function Search() {
             // D2 130:1297 결과 없음 + 이렇게 찾아볼 수 있어요
             <View style={gap} accessibilityLiveRegion="polite">
               <View style={styles.emptyHead}>
-                <Text style={[type.heading, styles.text, styles.center]}>
+                <Text
+                  style={[type.heading, styles.text, styles.center]}
+                  accessibilityLabel={query.trim() ? `‘${query}’와 맞는 자료가 없어요` : undefined}
+                >
                   {query.trim() ? `‘${query}’에 맞는 자료가 없어요` : '조건에 맞는 자료가 없어요'}
                 </Text>
                 {scopeText(result.scope) && (
-                  <Text style={[type.caption, styles.muted, styles.center]}>{scopeText(result.scope)}</Text>
+                  <Text
+                    style={[type.caption, styles.muted, styles.center]}
+                    accessibilityLabel={`찾은 범위: ${(result.scope ?? []).map((f) => FIELD[f]).join(' · ')}`}
+                  >
+                    {scopeText(result.scope)}
+                  </Text>
                 )}
               </View>
               <View style={styles.tips}>
                 <Text style={[type.label, styles.muted]}>이렇게 찾아볼 수 있어요</Text>
                 {narrowing && (
-                  <Tip onPress={clearConditions}>· 좁혀 찾기 조건 ‘{filterLabels(filters).join(' · ')}’를 빼고 다시 찾기</Tip>
+                  <Tip onPress={clearConditions} label="조건 빼고 다시 찾기">· 좁혀 찾기 조건 ‘{filterLabels(filters).join(' · ')}’를 빼고 다시 찾기</Tip>
                 )}
-                {query.trim() !== '' && <Tip onPress={() => router.push('/targets')}>· 같은 단어로 대상 탭에서 찾기</Tip>}
+                {query.trim() !== '' && <Tip onPress={() => router.push('/targets')} label="대상 탭에서 찾기">· 같은 단어로 대상 탭에서 찾기</Tip>}
                 {excludedCount > 0 && (
-                  <Tip onPress={() => setShowExcluded(true)}>· 다른 항목에만 맞아 넣지 않은 자료 {excludedCount}개 보기</Tip>
+                  <Tip onPress={() => setShowExcluded(true)} label={`넣지 않은 자료 보기 · ${excludedCount}`}>· 다른 항목에만 맞아 넣지 않은 자료 {excludedCount}개 보기</Tip>
                 )}
               </View>
               <QuickTerms onPick={submit} title="내 보관함에서 자주 나온 말" variant="library" />
@@ -256,9 +268,10 @@ export default function Search() {
   );
 }
 
-function Tip({ onPress, children }: { onPress: () => void; children: ReactNode }) {
+/** 결과 없음 대안. 보이는 글은 시안(D2) 문구, 접근성 이름은 예전 단추 이름(label)이다. */
+function Tip({ onPress, label, children }: { onPress: () => void; label: string; children: ReactNode }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button">
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
       <Text style={[type.body, styles.text]}>{children}</Text>
     </Pressable>
   );
@@ -296,7 +309,7 @@ const styles = StyleSheet.create({
     borderWidth: size.border,
     borderColor: colors.borderSubtle,
     borderRadius: radius.control,
-    paddingHorizontal: space.s14 - size.border,
+    paddingHorizontal: space.s14,
   },
   input: { flex: 1, padding: 0, color: colors.textPrimary },
   content: { paddingHorizontal: space.s16, paddingBottom: space.s32 },
