@@ -249,18 +249,27 @@ export function Band({
   );
 }
 
-/** 토글(33:256). 꺼짐은 status/neutral-bg, 켜짐은 action/primary. */
+/**
+ * 토글(33:256). 꺼짐은 status/neutral-bg, 켜짐은 action/primary, 손잡이 bg/page.
+ * compact(S1 69:928·P6 78:951): 44×26, 꺼짐 border/subtle, 손잡이 bg/card.
+ * subtle(D11 131:1504): 48×28 그대로 꺼짐만 border/subtle.
+ */
 export function Toggle({
   value,
   onValueChange,
   label,
   disabled,
+  compact,
+  subtle,
 }: {
   value: boolean;
   onValueChange: (v: boolean) => void;
   label: string;
   disabled?: boolean;
+  compact?: boolean;
+  subtle?: boolean;
 }) {
+  const off = compact || subtle ? colors.borderSubtle : colors.statusNeutralBg;
   return (
     <Pressable
       onPress={() => onValueChange(!value)}
@@ -268,9 +277,9 @@ export function Toggle({
       accessibilityLabel={label}
       disabled={disabled}
       accessibilityState={{ checked: value, disabled }}
-      style={[styles.toggle, { backgroundColor: value ? colors.actionPrimary : colors.statusNeutralBg }]}
+      style={[styles.toggle, compact && styles.toggleCompact, { backgroundColor: value ? colors.actionPrimary : off }]}
     >
-      <View style={[styles.knob, value && styles.knobOn]} />
+      <View style={[styles.knob, value && styles.knobOn, compact && styles.knobCompact]} />
     </Pressable>
   );
 }
@@ -372,6 +381,7 @@ export function BottomSheet({
   children,
   scrim = colors.scrim,
   handle = true,
+  handleWide,
   variant = 'page',
   headerLink,
   subtitle,
@@ -385,6 +395,8 @@ export function BottomSheet({
   scrim?: string;
   /** 손잡이. M6처럼 손잡이가 없는 시트는 false */
   handle?: boolean;
+  /** 너비 40 손잡이(88:1040·89:942·32:130) */
+  handleWide?: boolean;
   /** page: 흰 바탕 모서리 20(D6). card: 회색 바탕 모서리 24·위 10·간격 12(P3 77:1073) */
   variant?: 'page' | 'card' | 'filter';
   /** 제목 줄 오른쪽 링크(43:211 ‘모두 지우기’) */
@@ -404,7 +416,7 @@ export function BottomSheet({
           accessibilityLabel="닫기"
         />
         <View style={[styles.sheet, variant === 'card' && styles.sheetCard, variant === 'filter' && styles.sheetFilter, dense && styles.sheetDense]}>
-          {handle && <View style={styles.handle} />}
+          {handle && <View style={[styles.handle, handleWide && styles.handleWide]} />}
           {title ? (
             <View style={subtitle ? styles.sheetHeader : undefined}>
               <View style={styles.sectionHeader}>
@@ -463,7 +475,7 @@ const styles = StyleSheet.create({
   bandMedium: { gap: space.s6 },
   bandRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: space.s10,
     paddingHorizontal: space.s14,
     paddingVertical: space.s12,
@@ -480,6 +492,13 @@ const styles = StyleSheet.create({
   },
   knob: { width: size.toggleKnob, height: size.toggleKnob, borderRadius: size.toggleKnob / 2, backgroundColor: colors.bgPage },
   knobOn: { alignSelf: 'flex-end' },
+  toggleCompact: {
+    width: size.toggleCompactWidth,
+    height: size.toggleCompactHeight,
+    borderRadius: radius.toggleCompact,
+    padding: (size.toggleCompactHeight - size.toggleKnob) / 2,
+  },
+  knobCompact: { backgroundColor: colors.bgCard },
   inlineToast: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -549,6 +568,7 @@ const styles = StyleSheet.create({
     gap: space.s12,
   },
   sheetDense: { gap: space.s8 },
+  handleWide: { width: size.handleWidthWide },
   sheetHeader: { paddingVertical: space.s8, gap: space.s4 },
   /** 좁혀 찾기 시트(43:209) */
   sheetFilter: { paddingTop: space.s10, paddingBottom: space.s28, gap: space.s18 },

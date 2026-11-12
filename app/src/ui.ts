@@ -29,8 +29,16 @@ export const colors = {
   scrimSheet: 'rgba(31,31,36,0.32)',
   /** 네이버 지도 열기 실패 시트 뒤 ‘dim’. 레이어 채우기 값(P3 77:1072). */
   scrimDim: 'rgba(26,26,26,0.4)',
-  /** 외부 공유 시트 뒤 배경 흐림. 레이어 채우기 값(I9 89:1015). */
+  /** 외부 공유·카메라 권한·촬영 실패 시트 뒤 배경 흐림. 레이어 채우기 값(I9 89:1015, I6 88:1038, I7 89:940). */
   scrimShare: 'rgba(0,0,0,0.38)',
+  /** 카메라 화면 바탕(88:1002·131:1492·89:931). Figma 변수가 아니라 레이어 채우기 값이다. */
+  cameraBg: '#0F0F12',
+  /** 카메라 미리보기 자리·사진 자리(88:1008·131:1495·89:938). 레이어 채우기 값. */
+  cameraSurface: '#38383D',
+  /** 셔터 테두리(88:1018). 레이어 테두리 값. */
+  shutterRing: '#80808C',
+  /** 자료 상세 ••• 메뉴 그림자(89:986, 오프셋 0·6, 흐림 20) */
+  menuShadow: 'rgba(0,0,0,0.14)',
 };
 
 /** expo-font로 번들에 넣은 글꼴 이름(_layout.tsx의 useFonts 키와 같다). */
@@ -76,6 +84,7 @@ export const space = {
   s7: 7,
   s8: 8,
   s10: 10,
+  s11: 11,
   s12: 12,
   s14: 14,
   s16: 16,
@@ -106,6 +115,8 @@ export const radius = {
   panel: 16,
   /** 토글(48×28) */
   toggle: 14,
+  /** 작은 토글(44×26) */
+  toggleCompact: 13,
   /** 바텀 시트 위 모서리 */
   sheet: 20,
   /** 회색 바탕 바텀 시트 위 모서리(P3 77:1073) */
@@ -141,6 +152,7 @@ export const size = {
   icon14: 14,
   icon18: 18,
   icon22: 22,
+  icon26: 26,
   icon36: 36,
   icon40: 40,
   icon44: 44,
@@ -174,6 +186,28 @@ export const size = {
   toggleWidth: 48,
   toggleHeight: 28,
   toggleKnob: 22,
+  /** 공유 만들기의 작은 토글(S1 69:928, P6 78:951): 44×26, 손잡이 22 */
+  toggleCompactWidth: 44,
+  toggleCompactHeight: 26,
+  /** 공유 미리보기의 사진 높이(S2 69:958) */
+  sharePreviewImage: 110,
+  /** 보내지 못한 자료 줄의 썸네일(B3 120:1118, 모서리 radius.thumb) */
+  pendingThumb: 52,
+  /** 카메라 미리보기 높이(88:1008·131:1495·89:938) */
+  cameraFrame: 520,
+  /** 셔터 지름·테두리(88:1018) */
+  shutter: 72,
+  shutterBorder: 4,
+  /** 자료 상세 ••• 메뉴 너비(89:986) */
+  menuWidth: 220,
+  /** 메뉴 그림자 흐림(89:986) */
+  menuShadowBlur: 20,
+  menuShadowOffset: 6,
+  /** 텍스트 메모 입력 높이(88:955) */
+  textNoteHeight: 240,
+  /** 사진 가져오기 칸(88:977, 모서리 radius.thumb) */
+  photoTileWidth: 114,
+  photoTileHeight: 150,
   /** 빈 화면 위 여백(T4 66:986) */
   emptyTop: 140,
   /** 바텀 시트 손잡이 */
@@ -203,5 +237,7 @@ export const disabledOpacity = 0.4;
 export const offlineOpacity = 0.5;
 /** 저장할 수 없는 형식의 칸(I12 89:1108 opacity-45) */
 export const unsupportedOpacity = 0.45;
+/** 공개 보류 중인 자료 카드(S4 70:921 opacity-55) */
+export const heldOpacity = 0.55;
 
 export const screenTop = (insetTop: number) => insetTop + 56 - 47;
