@@ -8,11 +8,13 @@ import type {
   BundleCard,
   BundleChoices,
   BundleDetail,
+  Detail,
   ReviewList,
   SuggestionDetail,
   SuggestionList,
 } from './core/store';
 import type { Card } from './materials';
+import type { PickedPhoto } from './photos';
 
 /**
  * 디자인 확인 화면(app/design/[frame].tsx)이 넣는 고정 데이터(시안의 문구·데이터).
@@ -56,6 +58,21 @@ export type Fixture = {
   share?: Shared;
   /** 공유 받기 화면의 저장 결과(I10·I11·B8) */
   shareState?: 'saved' | 'failed';
+  /** 저장 입력 화면(G3)의 입력값·고른 사진·저장 실패(I1~I3, C, B6) */
+  saveInput?: { url?: string; text?: string; photos?: PickedPhoto[]; failure?: 'retry' | 'device_full' };
+  /** 앱 내 카메라: 찍은 사진(D11)과 경로 값(보완할 항목·이름), 권한(I6), 촬영 실패(I7), 저장 실패(B6) */
+  camera?: {
+    photo?: PickedPhoto;
+    supplementFor?: string;
+    label?: string;
+    granted?: boolean;
+    shotFailed?: boolean;
+    failure?: 'retry' | 'device_full';
+  };
+  /** 자료 상세·정리 정보 수정이 읽는 자료(G5). 있으면 store.detail을 읽지 않는다. */
+  detail?: Detail;
+  /** 자료 상세 ••• 메뉴를 연 상태와 사진첩 저장 결과 알림(I8 89:969) */
+  materialMenu?: { open: boolean; toast?: 'saved' | 'failed' };
 };
 
 const FixtureContext = createContext<Fixture | null>(null);

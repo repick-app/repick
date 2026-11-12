@@ -2,18 +2,21 @@ import { getStringAsync } from 'expo-clipboard';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
 import { SaveError } from '../core/store';
-import { DeviceFullSheet, type Failure, RetryBar, failureOf } from '../saving';
-import { colors } from '../ui';
+import { Band, Button } from '../design';
+import { useFixture } from '../fixture';
+import { Icon } from '../icons';
+import { DeviceFullSheet, type Failure, FailureBand, SaveButtons, SaveScreen, failureOf } from '../saving';
+import { colors, radius, size, space, type } from '../ui';
 
 export default function SaveLink() {
-  const [url, setUrl] = useState('');
+  const fixture = useFixture()?.saveInput;
+  const [url, setUrl] = useState(fixture?.url ?? '');
   const [memoOpen, setMemoOpen] = useState(false);
   const [memo, setMemo] = useState('');
   const [invalid, setInvalid] = useState(false);
-  const [failure, setFailure] = useState<Failure>(null);
+  const [failure, setFailure] = useState<Failure>(fixture?.failure ?? null);
   const [busy, setBusy] = useState(false);
   const cannotSave = busy || !url.trim();
 
@@ -33,90 +36,87 @@ export default function SaveLink() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={styles.body} behavior="padding">
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.link}>취소</Text>
-          </Pressable>
-          <Text style={styles.title}>링크</Text>
-          <Pressable
-            onPress={save}
-            disabled={cannotSave}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: cannotSave }}
-            hitSlop={8}
-          >
-            <Text style={[styles.link, cannotSave && styles.disabled]}>저장</Text>
-          </Pressable>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
+      <SaveScreen
+        title="링크 붙여넣기"
+        footer={<SaveButtons label={failure === 'retry' ? '다시 저장' : '저장'} onSave={save} disabled={cannotSave} />}
+      >
+        <View style={styles.box}>
+          <Text style={[type.caption, styles.muted]}>링크</Text>
+          <View style={styles.row}>
+            <TextInput
+              style={[type.body, styles.input]}
+              value={url}
+              onChangeText={setUrl}
+              placeholder="링크를 붙여넣어 주세요"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="url"
+              autoCapitalize="none"
+              autoCorrect={false}
+              accessibilityLabel="링크 주소"
+            />
+            {/* 클립보드는 이 버튼을 누를 때만 읽는다. */}
+            <Button kind="secondary" label="붙여넣기" onPress={async () => setUrl((await getStringAsync()).trim())} />
+          </View>
         </View>
-        <View style={styles.row}>
-          <TextInput
-            style={[styles.input, styles.grow]}
-            value={url}
-            onChangeText={setUrl}
-            placeholder="https://"
-            keyboardType="url"
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessibilityLabel="링크 주소"
-          />
-          {/* 클립보드는 이 버튼을 누를 때만 읽는다. */}
-          <Pressable
-            style={styles.paste}
-            onPress={async () => setUrl((await getStringAsync()).trim())}
-            accessibilityRole="button"
-          >
-            <Text style={styles.pasteText}>붙여넣기</Text>
-          </Pressable>
-        </View>
-        {invalid && <Text style={styles.error}>웹 주소(https://…)를 확인해 주세요.</Text>}
+        {invalid && <Text style={[type.caption, styles.error]}>웹 주소(https://…)를 확인해 주세요.</Text>}
+        <Text style={[type.caption, styles.muted]}>
+          복사해 둔 링크는 ‘붙여넣기’를 눌렀을 때만 가져와요. 앱이 클립보드를 먼저 읽지 않아요.
+        </Text>
         <Pressable
+          style={[styles.box, styles.memoRow]}
           onPress={() => setMemoOpen((open) => !open)}
           accessibilityRole="button"
           accessibilityState={{ expanded: memoOpen }}
         >
-          <Text style={styles.link}>{memoOpen ? '▾' : '▸'} 메모 덧붙이기(선택)</Text>
+          <Icon name="plus" color={colors.textSecondary} size={size.icon18} />
+          <Text style={[type.body, styles.memoLabel]}>메모 덧붙이기 (선택)</Text>
         </Pressable>
         {memoOpen && (
           <TextInput
-            style={[styles.input, styles.memo]}
+            style={[type.body, styles.box, styles.memo]}
             value={memo}
             onChangeText={setMemo}
             placeholder="왜 저장했는지 적어 두면 나중에 찾기 쉬워요"
+            placeholderTextColor={colors.textMuted}
             multiline
             textAlignVertical="top"
             accessibilityLabel="메모"
           />
         )}
-        {failure === 'retry' && <RetryBar onRetry={save} onCancel={() => router.back()} />}
-      </KeyboardAvoidingView>
+        {failure === 'retry' ? (
+          <FailureBand body="보관함에는 아직 추가되지 않았어요. 입력한 링크는 그대로 남아 있으니 다시 저장할 수 있어요." />
+        ) : (
+          <Band
+            row
+            tone="info"
+            icon="spark"
+            title="저장하면 바로 보관함에 남아요"
+            body="페이지 내용은 저장한 뒤 가져와요. 가져오지 못해도 링크는 그대로 남아요."
+          />
+        )}
+      </SaveScreen>
       <DeviceFullSheet visible={failure === 'device_full'} onClose={() => setFailure(null)} />
-    </SafeAreaView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bgGround },
-  body: { flex: 1, padding: 16, gap: 12 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  link: { fontSize: 16, fontWeight: '600', color: colors.actionPrimary },
-  disabled: { opacity: 0.4 },
-  row: { flexDirection: 'row', gap: 8 },
-  grow: { flex: 1 },
-  input: {
+  flex: { flex: 1 },
+  box: {
     backgroundColor: colors.bgPage,
     borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: colors.textPrimary,
+    borderWidth: size.border,
+    borderRadius: radius.card,
+    paddingHorizontal: space.s16,
+    paddingVertical: space.s14,
+    gap: space.s8,
   },
-  memo: { minHeight: 100 },
-  paste: { justifyContent: 'center', paddingHorizontal: 14, borderRadius: 12, backgroundColor: colors.statusInfoBg },
-  pasteText: { fontSize: 15, fontWeight: '600', color: colors.actionPrimary },
-  error: { color: colors.statusDangerText, fontSize: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  input: { flex: 1, padding: 0, color: colors.textPrimary },
+  muted: { color: colors.textMuted },
+  error: { color: colors.statusDangerText },
+  memoRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: space.s12 },
+  memoLabel: { flex: 1, color: colors.textSecondary },
+  memo: { minHeight: 100, color: colors.textPrimary },
 });

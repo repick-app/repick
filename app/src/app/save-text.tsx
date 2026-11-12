@@ -1,12 +1,15 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAvoidingView, StyleSheet, Text, TextInput } from 'react-native';
 import { store } from '../core/expo';
-import { colors } from '../ui';
+import { Band } from '../design';
+import { useFixture } from '../fixture';
+import { SaveButtons, SaveScreen } from '../saving';
+import { colors, radius, size, space, type } from '../ui';
 
 export default function SaveText() {
-  const [text, setText] = useState('');
+  const fixture = useFixture()?.saveInput;
+  const [text, setText] = useState(fixture?.text ?? '');
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const cannotSave = busy || !text.trim();
@@ -26,60 +29,45 @@ export default function SaveText() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <KeyboardAvoidingView style={styles.body} behavior="padding">
-        <View style={styles.header}>
-          <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.link}>취소</Text>
-          </Pressable>
-          <Text style={styles.title}>텍스트 메모</Text>
-          <Pressable
-            onPress={save}
-            disabled={cannotSave}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: cannotSave }}
-            hitSlop={8}
-          >
-            <Text style={[styles.link, cannotSave && styles.disabled]}>저장</Text>
-          </Pressable>
-        </View>
+    <KeyboardAvoidingView style={styles.flex} behavior="padding">
+      <SaveScreen title="텍스트 메모" footer={<SaveButtons label="저장" onSave={save} disabled={cannotSave} />}>
         <TextInput
-          style={styles.input}
+          style={[type.body, styles.input]}
           value={text}
           onChangeText={setText}
           placeholder="기억해 둘 내용을 적어 주세요"
+          placeholderTextColor={colors.textMuted}
           multiline
-          autoFocus
+          autoFocus={!fixture}
           textAlignVertical="top"
           accessibilityLabel="메모 내용"
         />
         {error && (
-          <Text style={styles.error} accessibilityLiveRegion="polite">
+          <Text style={[type.caption, styles.error]} accessibilityLiveRegion="polite">
             기기에 저장하지 못했어요. 다시 시도해 주세요.
           </Text>
         )}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        <Text style={[type.caption, styles.muted]}>
+          글 속 링크도 글의 일부로 남겨 두고, 정리할 때 단서로 써요. 링크 자료로 따로 바꾸지 않아요.
+        </Text>
+        <Band row tone="info" icon="spark" title="이름·분류는 넣지 않아도 돼요" body="저장한 뒤 AI가 설명형 제목과 키워드를 붙여요." />
+      </SaveScreen>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bgGround },
-  body: { flex: 1, padding: 16, gap: 12 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  link: { fontSize: 16, fontWeight: '600', color: colors.actionPrimary },
-  disabled: { opacity: 0.4 },
+  flex: { flex: 1 },
   input: {
-    flex: 1,
+    height: size.textNoteHeight,
     backgroundColor: colors.bgPage,
     borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-    fontSize: 16,
-    lineHeight: 24,
+    borderWidth: size.border,
+    borderRadius: radius.card,
+    paddingHorizontal: space.s16,
+    paddingVertical: space.s14,
     color: colors.textPrimary,
   },
-  error: { color: colors.statusDangerText, fontSize: 14 },
+  muted: { color: colors.textMuted },
+  error: { color: colors.statusDangerText },
 });

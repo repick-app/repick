@@ -1,12 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { store } from '../core/expo';
 import { SaveError } from '../core/store';
+import { Band, Toggle } from '../design';
+import { useFixture } from '../fixture';
 import { type PickedPhoto, lastPicked, toNewMaterial } from '../photos';
-import { DeviceFullSheet, type Failure, RetryBar, failureOf } from '../saving';
-import { colors } from '../ui';
+import { DeviceFullSheet, type Failure, FailureBand, SaveButtons, SaveScreen, failureOf } from '../saving';
+import { colors, radius, size, space, type } from '../ui';
 
 type Item = PickedPhoto & { key: string; useLocation: boolean; refused?: string };
 
@@ -20,10 +21,11 @@ const refusal = (e: unknown) =>
 /** supplementFor(항목 ID)가 있으면 단서 보완 사진이다: 장마다 별도 자료로 저장하고 원래 자료 상세로 돌아간다. */
 export default function SavePhotos() {
   const { supplementFor, label } = useLocalSearchParams<{ supplementFor?: string; label?: string }>();
+  const fixture = useFixture()?.saveInput;
   const [items, setItems] = useState<Item[]>(() =>
-    lastPicked().map((photo, i) => ({ ...photo, key: `${i}:${photo.uri}`, useLocation: false })),
+    (fixture?.photos ?? lastPicked()).map((photo, i) => ({ ...photo, key: `${i}:${photo.uri}`, useLocation: false })),
   );
-  const [failure, setFailure] = useState<Failure>(null);
+  const [failure, setFailure] = useState<Failure>(fixture?.failure ?? null);
   const [busy, setBusy] = useState(false);
   const savable = items.filter((item) => !item.refused);
 
@@ -52,91 +54,73 @@ export default function SavePhotos() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <FlatList
-        data={items}
-        keyExtractor={(item) => item.key}
-        contentContainerStyle={styles.content}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-              <Text style={styles.link}>취소</Text>
-            </Pressable>
-            <Text style={styles.title}>{supplementFor ? `‘${label}’ 보완 사진` : '사진 가져오기'}</Text>
-            <View style={styles.spacer} />
+    <SaveScreen
+      title={supplementFor ? `‘${label}’ 보완 사진` : `사진 ${items.length}장`}
+      footer={
+        <SaveButtons
+          label={
+            failure === 'retry'
+              ? '다시 저장'
+              : `${savable.length}장 ${supplementFor ? '저장하고 알아보기' : '저장'}`
+          }
+          onSave={save}
+          disabled={busy || savable.length === 0}
+        />
+      }
+    >
+      <Text style={[type.caption, styles.muted]}>휴대폰 사진 선택 화면에서 고른 사진이에요.</Text>
+      <ScrollView style={styles.list} contentContainerStyle={styles.tiles}>
+        {items.length === 0 && <Text style={[type.body, styles.muted]}>고른 사진이 없어요.</Text>}
+        {items.map((item) => (
+          <View key={item.key} style={styles.tileColumn}>
+            <Image source={{ uri: item.uri }} style={styles.tile} accessibilityIgnoresInvertColors />
+            {item.refused ? (
+              <Text style={[type.caption, styles.refused]}>{item.refused}</Text>
+            ) : item.location ? (
+              <View style={styles.location}>
+                <Text style={[type.caption, styles.locationText]}>이 사진의 촬영 위치를 단서로 쓰기</Text>
+                <Toggle
+                  subtle
+                  value={item.useLocation}
+                  disabled={busy}
+                  onValueChange={(value) =>
+                    setItems((current) => current.map((x) => (x.key === item.key ? { ...x, useLocation: value } : x)))
+                  }
+                  label="이 사진의 촬영 위치를 단서로 쓰기"
+                />
+              </View>
+            ) : null}
           </View>
-        }
-        ListEmptyComponent={<Text style={styles.muted}>고른 사진이 없어요.</Text>}
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <Image source={{ uri: item.uri }} style={styles.thumb} accessibilityIgnoresInvertColors />
-            <View style={styles.cardBody}>
-              {item.refused ? (
-                <Text style={styles.refused}>{item.refused}</Text>
-              ) : item.location ? (
-                <View style={styles.locationRow}>
-                  <Text style={styles.locationText}>이 사진의 촬영 위치를 단서로 쓰기</Text>
-                  <Switch
-                    value={item.useLocation}
-                    disabled={busy}
-                    onValueChange={(value) =>
-                      setItems((current) => current.map((x) => (x.key === item.key ? { ...x, useLocation: value } : x)))
-                    }
-                    accessibilityLabel="이 사진의 촬영 위치를 단서로 쓰기"
-                  />
-                </View>
-              ) : null}
-            </View>
-          </View>
-        )}
-        ListFooterComponent={
-          <View style={styles.footer}>
-            {failure === 'retry' && <RetryBar onRetry={save} onCancel={() => router.back()} />}
-            {failure !== 'retry' && savable.length > 0 && (
-              <Pressable
-                style={[styles.primary, busy && styles.disabled]}
-                disabled={busy}
-                onPress={save}
-                accessibilityRole="button"
-              >
-                <Text style={styles.primaryText}>
-                  {savable.length}장 {supplementFor ? '저장하고 알아보기' : '저장'}
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        }
-      />
+        ))}
+      </ScrollView>
+      {failure === 'retry' ? (
+        <FailureBand body="기기에 저장하지 못했어요." />
+      ) : (
+        <Band
+          row
+          tone="info"
+          icon="image-20"
+          title="사진마다 따로 저장해요"
+          body={`${savable.length}장이 자료 ${savable.length}개로 남아요. 같은 대상이 찍혀 있으면 정리하면서 함께 볼 수 있게 연결돼요.`}
+        />
+      )}
       <DeviceFullSheet visible={failure === 'device_full'} onClose={() => setFailure(null)} />
-    </SafeAreaView>
+    </SaveScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bgGround },
-  content: { padding: 16, gap: 10 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  spacer: { width: 30 },
-  link: { fontSize: 16, fontWeight: '600', color: colors.actionPrimary },
-  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  muted: { fontSize: 15, color: colors.textMuted, textAlign: 'center', marginTop: 60 },
-  card: {
-    flexDirection: 'row',
-    gap: 12,
-    backgroundColor: colors.bgPage,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 10,
-    alignItems: 'center',
+  muted: { color: colors.textMuted },
+  list: { flexGrow: 0 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
+  tileColumn: { width: size.photoTileWidth, gap: space.s4 },
+  tile: {
+    width: size.photoTileWidth,
+    height: size.photoTileHeight,
+    borderRadius: radius.thumb,
+    backgroundColor: colors.statusNeutralBg,
   },
-  thumb: { width: 72, height: 72, borderRadius: 8, backgroundColor: colors.borderSubtle },
-  cardBody: { flex: 1 },
-  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  locationText: { flex: 1, fontSize: 14, color: colors.textPrimary },
-  refused: { fontSize: 14, color: colors.statusDangerText },
-  footer: { marginTop: 8, gap: 10 },
-  primary: { backgroundColor: colors.actionPrimary, borderRadius: 12, paddingVertical: 15, alignItems: 'center' },
-  primaryText: { color: colors.textOnAction, fontSize: 16, fontWeight: '600' },
-  disabled: { opacity: 0.5 },
+  refused: { color: colors.statusDangerText },
+  location: { gap: space.s4, alignItems: 'flex-start' },
+  locationText: { color: colors.textPrimary },
 });
