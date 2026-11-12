@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.2",
+    "@expo-google-fonts/noto-sans-kr": "^0.4.4",
     "@expo/vector-icons": "^15.0.2",
     "@react-native-kakao/core": "~3.2.0",
     "@react-native-kakao/user": "~3.2.0",
@@ -32,7 +34,8 @@
     "react-native-nitro-google-signin": "~2.3.1",
     "react-native-nitro-modules": "~0.37.2",
     "react-native-safe-area-context": "~5.10.1",
-    "react-native-screens": "~4.30.1"
+    "react-native-screens": "~4.30.1",
+    "react-native-svg": "15.16.0"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
