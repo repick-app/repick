@@ -208,6 +208,8 @@ export function Band({
   loose,
   medium,
   row,
+  bodyLabel,
+  titleLabel,
   children,
 }: {
   tone: Tone;
@@ -218,6 +220,10 @@ export function Band({
   loose?: boolean;
   medium?: boolean;
   row?: boolean;
+  /** 설명을 읽어 줄 때 쓸 이름(보이는 글과 다를 때) */
+  bodyLabel?: string;
+  /** 제목을 읽어 줄 때 쓸 이름(보이는 글과 다를 때) */
+  titleLabel?: string;
   children?: ReactNode;
 }) {
   if (row) {
@@ -225,14 +231,24 @@ export function Band({
       <View style={[styles.bandRow, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
         {icon && <Icon name={icon} color={TONE[tone].text} size={size.iconSmall} />}
         <View style={styles.bandRowText}>
-          <Text style={[type.bodyStrong, { color: TONE[tone].text }]}>{title}</Text>
-          {body ? <Text style={[type.caption, { color: TONE[tone].text }]}>{body}</Text> : null}
+          <Text style={[type.bodyStrong, { color: TONE[tone].text }]} accessibilityLabel={titleLabel}>
+            {title}
+          </Text>
+          {body ? (
+            <Text style={[type.caption, { color: TONE[tone].text }]} accessibilityLabel={bodyLabel}>
+              {body}
+            </Text>
+          ) : null}
           {children}
         </View>
       </View>
     );
   }
-  const heading = <Text style={[type.bodyStrong, styles.bandTitle, { color: TONE[tone].text }]}>{title}</Text>;
+  const heading = (
+    <Text style={[type.bodyStrong, styles.bandTitle, { color: TONE[tone].text }]} accessibilityLabel={titleLabel}>
+      {title}
+    </Text>
+  );
   return (
     <View style={[styles.band, loose && styles.bandLoose, medium && styles.bandMedium, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
       {icon ? (
@@ -243,7 +259,14 @@ export function Band({
       ) : (
         heading
       )}
-      {body ? <Text style={[type.caption, { color: toneBody ? TONE[tone].text : colors.textSecondary }]}>{body}</Text> : null}
+      {body ? (
+        <Text
+          style={[type.caption, { color: toneBody ? TONE[tone].text : colors.textSecondary }]}
+          accessibilityLabel={bodyLabel}
+        >
+          {body}
+        </Text>
+      ) : null}
       {children}
     </View>
   );
@@ -386,6 +409,8 @@ export function BottomSheet({
   headerLink,
   subtitle,
   dense,
+  dismissOnScrim = true,
+  subtitleLabel,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -405,13 +430,18 @@ export function BottomSheet({
   subtitle?: string;
   /** 내용 사이 간격 8(108:956·109:1075) */
   dense?: boolean;
+  /** false면 배경 흐림을 눌러도 닫지 않는다(뒤로 가기는 onClose 그대로). */
+  dismissOnScrim?: boolean;
+  /** 설명을 읽어 줄 때 쓸 이름(보이는 글과 다를 때) */
+  subtitleLabel?: string;
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
         <Pressable
           style={[styles.scrim, { backgroundColor: scrim }]}
-          onPress={onClose}
+          onPress={dismissOnScrim ? onClose : undefined}
+          accessible={dismissOnScrim}
           accessibilityRole="button"
           accessibilityLabel="닫기"
         />
@@ -429,7 +459,11 @@ export function BottomSheet({
                   </Pressable>
                 )}
               </View>
-              {subtitle ? <Text style={[type.caption, { color: colors.textMuted }]}>{subtitle}</Text> : null}
+              {subtitle ? (
+                <Text style={[type.caption, { color: colors.textMuted }]} accessibilityLabel={subtitleLabel}>
+                  {subtitle}
+                </Text>
+              ) : null}
             </View>
           ) : null}
           {children}
