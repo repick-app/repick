@@ -1,5 +1,4 @@
-import { Redirect, useLocalSearchParams, useNavigation } from 'expo-router';
-import { useEffect } from 'react';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { FRAMES } from '../../designFrames';
 import { FixtureProvider } from '../../fixture';
@@ -11,15 +10,6 @@ import { colors, type } from '../../ui';
  */
 export default function DesignFrame() {
   const { frame } = useLocalSearchParams<{ frame: string }>();
-  const navigation = useNavigation();
-  // 링크마다 확인 화면이 새로 쌓인다. 아래 쌓인 화면(이전 프레임의 열린 시트 등)이 남지 않게 이 화면만 남긴다.
-  useEffect(() => {
-    const state = navigation.getState();
-    if (state && state.routes.length > 1) {
-      // 부분 상태로는 처리되지 않는다(‘RESET was not handled’). 지금 상태에서 이 화면만 남긴 완전한 상태로 바꾼다.
-      navigation.reset({ ...state, index: 0, routes: [state.routes[state.index]] } as never);
-    }
-  }, [navigation, frame]);
   if (!__DEV__) return <Redirect href="/" />;
   const entry = FRAMES[frame.replace('-', ':')];
   if (!entry) {
