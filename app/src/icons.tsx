@@ -172,6 +172,9 @@ const ICONS = {
     <Path d="M8.33333 11.6667C9.25381 11.6667 10 10.9205 10 10C10 9.07953 9.25381 8.33333 8.33333 8.33333C7.41286 8.33333 6.66667 9.07953 6.66667 10C6.66667 10.9205 7.41286 11.6667 8.33333 11.6667Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     <Path d="M15 16.6667C15.9205 16.6667 16.6667 15.9205 16.6667 15C16.6667 14.0795 15.9205 13.3333 15 13.3333C14.0795 13.3333 13.3333 14.0795 13.3333 15C13.3333 15.9205 14.0795 16.6667 15 16.6667Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
+  'spark-16': { size: 16, draw: (color: string) => (<>
+    <Path d="M8 2.66667V5.33333M8 10.6667V13.3333M2.66667 8H5.33333M10.6667 8H13.3333M4.66667 4.66667L6 6M10 10L11.3333 11.3333M11.3333 4.66667L10 6M6 10L4.66667 11.3333" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
   'spark': { size: 20, draw: (color: string) => (<>
     <Path d="M10 3.33333V6.66667M10 13.3333V16.6667M3.33333 10H6.66667M13.3333 10H16.6667M5.83333 5.83333L7.5 7.5M12.5 12.5L14.1667 14.1667M14.1667 5.83333L12.5 7.5M7.5 12.5L5.83333 14.1667" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
