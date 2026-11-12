@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Fixture } from '../fixture';
 import { g10 } from './g10';
+import { g4 } from './g4';
 import { g8 } from './g8';
 import { home } from './home';
 
@@ -10,6 +11,7 @@ export type Frame = { fixture: Fixture; render: () => ReactNode };
 // 묶음(G1~G11)마다 파일 하나를 두고 여기에 펼쳐 넣는다.
 export const FRAMES: Record<string, Frame> = {
   ...home,
+  ...g4,
   ...g8,
   ...g10,
 };
