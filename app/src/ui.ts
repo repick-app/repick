@@ -27,6 +27,8 @@ export const colors = {
   scrim: 'rgba(0,0,0,0.4)',
   /** 묶음 관리·묶음에 담기 시트 뒤 배경 흐림. 레이어 채우기 값(M3 52:668, M6 53:684). */
   scrimSheet: 'rgba(31,31,36,0.32)',
+  /** 네이버 지도 열기 실패 시트 뒤 ‘dim’. 레이어 채우기 값(P3 77:1072). */
+  scrimDim: 'rgba(26,26,26,0.4)',
 };
 
 /** expo-font로 번들에 넣은 글꼴 이름(_layout.tsx의 useFonts 키와 같다). */
@@ -76,6 +78,8 @@ export const space = {
   s14: 14,
   s16: 16,
   s18: 18,
+  s20: 20,
+  s24: 24,
   s28: 28,
   s32: 32,
 } as const;
@@ -96,10 +100,18 @@ export const radius = {
   card: 14,
   /** 대상 카드 */
   targetCard: 16,
+  /** 자료 상세 원본 미리보기·회색 패널(33:101, 57:723, 57:806) */
+  panel: 16,
+  /** 토글(48×28) */
+  toggle: 14,
   /** 바텀 시트 위 모서리 */
   sheet: 20,
+  /** 회색 바탕 바텀 시트 위 모서리(P3 77:1073) */
+  sheetCard: 24,
   /** 바텀 시트 손잡이 */
   handle: 2,
+  /** 보관함 빠른 검색어 칩(D1 130:1234) */
+  chip: 16,
   /** 칩·알약 */
   pill: 999,
 } as const;
@@ -108,6 +120,8 @@ export const radius = {
 export const size = {
   /** 버튼 높이 */
   button: 48,
+  /** 좁혀 찾기 적용 뒤 테두리 있는 검색 칸 높이(43:257, 43:313) */
+  searchCompact: 48,
   /** 검색 칸 높이 */
   search: 52,
   /** 좁혀 찾기 버튼 너비 */
@@ -122,6 +136,24 @@ export const size = {
   homeTarget: 132,
   icon: 24,
   iconSmall: 20,
+  icon14: 14,
+  icon18: 18,
+  icon22: 22,
+  icon36: 36,
+  /** 대표 정보 표의 이름 칸(K 34:274) */
+  labelColumn: 36,
+  /** 대표 정보·위치 카드의 이름 칸(P1 77:935, L 34:341) */
+  labelColumnWide: 44,
+  /** 자료 상세 대상 미확인 표의 이름 칸(G 33:245) */
+  labelColumnXL: 60,
+  /** 사진이 없을 때 원본 미리보기 높이(자료 상세 33:237·131:1474·121:1096) */
+  preview: 170,
+  /** 토글(33:256) */
+  toggleWidth: 48,
+  toggleHeight: 28,
+  toggleKnob: 22,
+  /** 빈 화면 위 여백(T4 66:986) */
+  emptyTop: 140,
   /** 바텀 시트 손잡이 */
   handleWidth: 36,
   handleHeight: 4,
@@ -130,6 +162,8 @@ export const size = {
   check: 22,
   /** 고르지 않은 체크 상자·라디오 테두리(M5 53:658, M6 53:695) */
   checkBorder: 1.5,
+  /** 내용 조건 고르기 체크 상자(43:266) */
+  checkSmall: 20,
 } as const;
 
 /**
@@ -138,5 +172,7 @@ export const size = {
  */
 /** 꺼진 버튼(M9 53:854 opacity-40) */
 export const disabledOpacity = 0.4;
+/** 오프라인이라 쓸 수 없는 버튼(B2 120:1078 opacity-50) */
+export const offlineOpacity = 0.5;
 
 export const screenTop = (insetTop: number) => insetTop + 56 - 47;
