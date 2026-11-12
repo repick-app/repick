@@ -12,6 +12,7 @@ import type {
   SharePage,
   SuggestionList,
   TargetDetail,
+  TargetList,
   TargetMap,
 } from './core/store';
 import type { EditFixture } from './app/edit/[id]';
@@ -49,6 +50,14 @@ export type Fixture = {
   pendingDelete?: string;
   /** 자료 삭제 시트를 연 상태(C1~C3·C5b·C6). preview가 없으면 실패 시트다. */
   deletion?: { ids: string[]; preview?: DeletePreview; failed?: 'sending' | 'error' };
+  /** 대상 탭 목록(store.targets) */
+  targets?: TargetList | 'unavailable';
+  /** 대상 탭 검색 칸에 들어 있는 말 */
+  targetQuery?: string;
+  /** 대상 탭 정렬 시트를 연 상태 */
+  sortSheet?: boolean;
+  /** 대상 탭 ‘연결된 자료가 없는 대상’ 구역을 펼친 상태 */
+  emptyOpen?: boolean;
   /** 대상 상세(store.target) */
   target?: TargetDetail;
   /** 대상 상세의 활성 공유(store.shareStatus). false는 공유 없음 */
@@ -57,6 +66,8 @@ export type Fixture = {
   targetMap?: TargetMap | null;
   /** 대상 삭제 시트를 연 상태(C4 124:1212) */
   targetDelete?: boolean;
+  /** 네이버 지도 앱을 열지 못한 상태(대체 수단 시트) */
+  mapOpenFailed?: boolean;
 };
 
 const FixtureContext = createContext<Fixture | null>(null);
