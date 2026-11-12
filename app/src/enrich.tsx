@@ -195,23 +195,18 @@ export function enrichBand(
     const kind = item.classifications.find((c) => c.key === 'kind')?.value;
     return {
       band: (
-        // 보이는 글은 시안 문구, 읽어 주는 이름은 기존 문구다(Band는 라벨을 받지 않는다).
-        <View
-          accessible
-          accessibilityLabel={`${byPhoto ? '새 사진으로도' : '더한 단서로도'} ‘${itemName(item)}’를 정하지 못했어요. 분석은 정상적으로 끝났어요. 더한 단서와 사진은 그대로 보관돼요.`}
-        >
-          <Band
-            tone="info"
-            medium
-            toneBody
-            title={`${byPhoto ? '새 사진으로도' : '더한 단서로도'} ${kind ? `어떤 ${kind}인지` : `‘${itemName(item)}’를`} 정하지 못했어요`}
-            body={
-              byPhoto
-                ? '분석은 정상적으로 끝났어요. 두 사진 모두 보관돼요.'
-                : '분석은 정상적으로 끝났어요. 더한 단서와 사진은 그대로 보관돼요.'
-            }
-          />
-        </View>
+        <Band
+          tone="info"
+          medium
+          toneBody
+          title={`${byPhoto ? '새 사진으로도' : '더한 단서로도'} ${kind ? `어떤 ${kind}인지` : `‘${itemName(item)}’를`} 정하지 못했어요`}
+          body={
+            byPhoto
+              ? '분석은 정상적으로 끝났어요. 두 사진 모두 보관돼요.'
+              : '분석은 정상적으로 끝났어요. 더한 단서와 사진은 그대로 보관돼요.'
+          }
+          bodyLabel="분석은 정상적으로 끝났어요. 더한 단서와 사진은 그대로 보관돼요."
+        />
       ),
       action: { label: '다른 단서 보완', onPress: () => onEnrich(item) },
     };
@@ -354,6 +349,7 @@ export function PhotoLocation({
         dense
         title="이 사진의 위치를 단서에서 뺄까요?"
         subtitle="앞으로의 분석에서 이 위치를 쓰지 않아요. 이미 정리된 내용과 연결은 그대로예요. 적용 전인 위치 기반 제안은 위치 없이 다시 확인해요."
+        subtitleLabel="앞으로의 분석에서 이 위치를 쓰지 않아요. 이미 정리된 내용과 연결은 그대로예요. 적용 전이던 위치 기반 제안은 거둬요."
       >
         <Option icon="off" title="위치만 빼기" body="지금 내용은 그대로 두고 앞으로만 빼요" onPress={() => void change(false, false)} />
         <Option
