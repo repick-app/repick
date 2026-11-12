@@ -184,14 +184,19 @@ export default function Target() {
               // L 34:335
               <View style={styles.emptyCard}>
                 <Text style={[type.bodyStrong, styles.neutral]}>연결된 자료가 없어요</Text>
-                <Text style={[type.caption, styles.neutral]}>
+                <Text
+                  style={[type.caption, styles.neutral]}
+                  accessibilityLabel="연결을 모두 정리했지만 직접 남긴 정보는 보관하고 있어요. 자료에서만 나온 정보는 되살리지 않아요."
+                >
                   연결을 모두 정리했지만 직접 남긴 정보는 보관하고 있어요. 자료에서만 나온 정보와 끝난 공유 링크는 되살리지 않아요.
                 </Text>
               </View>
             )}
             <View style={styles.card}>
               {/* 연결 자료가 없으면 남은 것은 직접 남긴 정보뿐이다(L 34:339). */}
-              <Text style={[type.label, styles.muted]}>{target.materials.length === 0 ? '직접 남긴 정보' : '대표 정보'}</Text>
+              <Text style={[type.label, styles.muted]} accessibilityLabel="대표 정보">
+                {target.materials.length === 0 ? '직접 남긴 정보' : '대표 정보'}
+              </Text>
               <Row label="이름" field={target.names} />
               {target.attributes.map((a) => (
                 <Row key={a.key} label={a.key} field={a} />
@@ -248,10 +253,13 @@ export default function Target() {
               </View>
             </View>
             <View style={styles.section}>
-              <Text style={[type.heading, styles.text]} accessibilityRole="header">
+              {/* 기존처럼 ‘연결된 자료 N’ 한 제목으로 읽는다. */}
+              <Text style={[type.heading, styles.text]} accessibilityRole="header" accessibilityLabel={`연결된 자료 ${target.materials.length}`}>
                 연결된 자료
               </Text>
-              <Text style={[type.label, styles.muted]}>{target.materials.length}</Text>
+              <Text style={[type.label, styles.muted]} accessible={false}>
+                {target.materials.length}
+              </Text>
             </View>
             <View style={styles.materials}>
               {target.materials.map((m) => (
