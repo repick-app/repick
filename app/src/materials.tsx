@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { isOnline, store } from './core/expo';
 import type { ImageRef, Kind, LocalMaterial, Processing, ReviewList, ServerMaterial } from './core/store';
 import { relativeDay } from './core/days';
-import { Chip, MaterialCardView, type Tone } from './design';
+import { Band, Chip, MaterialCardView, type Tone } from './design';
 import { Icon } from './icons';
 import { useFixture } from './fixture';
 import { colors, radius, size, space, type } from './ui';
@@ -111,11 +111,13 @@ export function useReview() {
 /** 홈·보관함 상단 오프라인 띠 */
 export function OfflineBanner() {
   if (useOnline()) return null;
+  // B1 120:1031 ‘띠 · 중립’
   return (
-    <View style={styles.banner} accessibilityLiveRegion="polite">
-      <Ionicons name="cloud-offline-outline" size={16} color={colors.textPrimary} />
-      <Text style={styles.bannerText}>오프라인이에요. 저장한 자료는 연결되면 보내요.</Text>
-    </View>
+    <Band
+      tone="neutral"
+      title="인터넷에 연결되어 있지 않아요"
+      body="최근 본 자료만 볼 수 있어요. 새로 저장한 자료는 이 기기에 두었다가 연결되면 보내요."
+    />
   );
 }
 
@@ -142,24 +144,21 @@ export function WaitingBudgetBand() {
   );
 }
 
-/** 검색 자리. 누르면 다시 찾기 화면으로 간다. 오프라인에서는 흐리게 두고 이유를 보여 준다. */
+/** 검색 자리. 누르면 다시 찾기 화면으로 간다. 오프라인에서는 흐리게 두고 칸 안에 이유를 보여 준다(B1 120:1032). */
 export function SearchBar() {
   const online = useOnline();
   return (
-    <View style={!online && styles.dimmed}>
-      <Pressable
-        style={styles.search}
-        disabled={!online}
-        onPress={() => router.push('/search')}
-        accessibilityRole="button"
-        accessibilityLabel="기억나는 단어로 찾기"
-        accessibilityState={{ disabled: !online }}
-      >
-        <Icon name="search" color={colors.textMuted} size={size.iconSmall} />
-        <Text style={[type.body, styles.searchText]}>기억나는 단어로 찾기</Text>
-      </Pressable>
-      {!online && <Text style={styles.searchHint}>연결되면 쓸 수 있어요</Text>}
-    </View>
+    <Pressable
+      style={online ? styles.search : styles.searchOffline}
+      disabled={!online}
+      onPress={() => router.push('/search')}
+      accessibilityRole="button"
+      accessibilityLabel="기억나는 단어로 찾기"
+      accessibilityState={{ disabled: !online }}
+    >
+      <Icon name={online ? 'search' : 'search-alt'} color={colors.textMuted} size={size.iconSmall} />
+      <Text style={[type.body, styles.searchText]}>{online ? '기억나는 단어로 찾기' : '검색은 연결되면 쓸 수 있어요'}</Text>
+    </Pressable>
   );
 }
 
@@ -271,22 +270,10 @@ export function MaterialCard({
 }
 
 const styles = StyleSheet.create({
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.statusWarnBg,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginTop: 12,
-  },
-  bannerText: { fontSize: 13, color: colors.textPrimary, flex: 1 },
   bannerSpacing: { marginTop: 12 },
   waiting: { backgroundColor: colors.borderSubtle, borderRadius: 12, padding: 14, gap: 4 },
   waitingTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
   waitingBody: { fontSize: 13, color: colors.textPrimary, lineHeight: 19 },
-  dimmed: { opacity: 0.45 },
   search: {
     height: size.search,
     flexDirection: 'row',
@@ -298,8 +285,17 @@ const styles = StyleSheet.create({
     borderRadius: radius.control,
     paddingHorizontal: space.s14 - size.border,
   },
+  // B1 120:1032: 오프라인 검색 칸은 테두리 없이 흐리게
+  searchOffline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s10,
+    backgroundColor: colors.bgPage,
+    borderRadius: radius.card,
+    padding: space.s14,
+    opacity: 0.6,
+  },
   searchText: { flex: 1, color: colors.textMuted },
-  searchHint: { fontSize: 13, color: colors.textMuted, marginTop: 6 },
   selectable: { flex: 1 },
   selectRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   check: {
