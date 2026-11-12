@@ -7,6 +7,10 @@ const ICONS = {
     <Path d="M12 12C14.2091 12 16 10.2091 16 8C16 5.79086 14.2091 4 12 4C9.79086 4 8 5.79086 8 8C8 10.2091 9.79086 12 12 12Z" stroke={color} strokeWidth="2" fill="none" />
     <Path d="M4 20C5.5 16 8.5 14 12 14C15.5 14 18.5 16 20 20" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
   </>) },
+  'alert-tri': { size: 18, draw: (color: string) => (<>
+    <Path d="M9 3L15.75 15H2.25L9 3Z" stroke={color} strokeWidth="2" strokeLinejoin="round" fill="none" />
+    <Path d="M9 7.5V10.5M9 12.75V13.125" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
+  </>) },
   'alert': { size: 20, draw: (color: string) => (<>
     <Path d="M10 17.5C14.1421 17.5 17.5 14.1421 17.5 10C17.5 5.85786 14.1421 2.5 10 2.5C5.85786 2.5 2.5 5.85786 2.5 10C2.5 14.1421 5.85786 17.5 10 17.5Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     <Path d="M10 5.83333V10.8333M10 13.75V14.1667" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -107,6 +111,10 @@ const ICONS = {
   'lock': { size: 14, draw: (color: string) => (<>
     <Path d="M9.91667 6.41667H4.08333C3.439 6.41667 2.91667 6.939 2.91667 7.58333V10.5C2.91667 11.1443 3.439 11.6667 4.08333 11.6667H9.91667C10.561 11.6667 11.0833 11.1443 11.0833 10.5V7.58333C11.0833 6.939 10.561 6.41667 9.91667 6.41667Z" stroke={color} strokeWidth="2" fill="none" />
     <Path d="M4.66667 6.41667V4.66667C4.66667 4.04783 4.9125 3.45434 5.35008 3.01675C5.78767 2.57917 6.38116 2.33333 7 2.33333C7.61884 2.33333 8.21233 2.57917 8.64992 3.01675C9.0875 3.45434 9.33333 4.04783 9.33333 4.66667V6.41667" stroke={color} strokeWidth="2" fill="none" />
+  </>) },
+  'map-pin': { size: 16, draw: (color: string) => (<>
+    <Path d="M8 14C8 14 4 10.3333 4 7.33333C4 6.27247 4.42143 5.25505 5.17157 4.50491C5.92172 3.75476 6.93913 3.33333 8 3.33333C9.06087 3.33333 10.0783 3.75476 10.8284 4.50491C11.5786 5.25505 12 6.27247 12 7.33333C12 10.3333 8 14 8 14Z" stroke={color} strokeWidth="1.33333" fill="none" />
+    <Path d="M8 8.66667C8.73638 8.66667 9.33333 8.06971 9.33333 7.33333C9.33333 6.59695 8.73638 6 8 6C7.26362 6 6.66667 6.59695 6.66667 7.33333C6.66667 8.06971 7.26362 8.66667 8 8.66667Z" stroke={color} strokeWidth="1.33333" fill="none" />
   </>) },
   'more': { size: 24, draw: (color: string) => (<>
     <Path d="M5 13C5.55228 13 6 12.5523 6 12C6 11.4477 5.55228 11 5 11C4.44772 11 4 11.4477 4 12C4 12.5523 4.44772 13 5 13Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
