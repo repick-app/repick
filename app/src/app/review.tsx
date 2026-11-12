@@ -35,6 +35,12 @@ const describe = (t: Task) => {
   }
 };
 
+/** 보이는 글은 시안 문구지만 읽어 주는 이름은 기존 문구를 유지한다. */
+const SPOKEN: Partial<Record<Task['kind'], (t: Task) => string>> = {
+  link_needs_confirmation: (t) => `${scope(t)} · 지금 연결과 다른 근거가 나왔어요`,
+  map_conflict: () => '지금 위치와 새 자료의 위치가 달라요 · 확인 전까지 지금 위치를 써요',
+};
+
 const LINK_TASKS: Task['kind'][] = ['link_candidates', 'link_held', 'link_needs_confirmation'];
 
 /** 카드 칩: 연결 할 일이 있으면 ‘연결 확인 필요’, 위치 충돌뿐이면 ‘위치 정보 충돌’, 아니면 ‘변경 확인 필요’ */
@@ -85,7 +91,11 @@ function Section({
           {e.tasks
             .filter((t) => t.category === category)
             .map((t, i) => (
-              <Text key={`${t.kind}:${t.itemId ?? ''}:${i}`} style={[type.caption, styles.muted]}>
+              <Text
+                key={`${t.kind}:${t.itemId ?? ''}:${i}`}
+                style={[type.caption, styles.muted]}
+                accessibilityLabel={`${(SPOKEN[t.kind] ?? describe)(t)}${t.deferred ? ' · 나중에 확인' : ''}`}
+              >
                 {describe(t)}
                 {t.deferred ? ' · 나중에 확인' : ''}
               </Text>
