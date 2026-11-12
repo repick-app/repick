@@ -29,6 +29,8 @@ export const colors = {
   scrimSheet: 'rgba(31,31,36,0.32)',
   /** 네이버 지도 열기 실패 시트 뒤 ‘dim’. 레이어 채우기 값(P3 77:1072). */
   scrimDim: 'rgba(26,26,26,0.4)',
+  /** 외부 공유 시트 뒤 배경 흐림. 레이어 채우기 값(I9 89:1015). */
+  scrimShare: 'rgba(0,0,0,0.38)',
 };
 
 /** expo-font로 번들에 넣은 글꼴 이름(_layout.tsx의 useFonts 키와 같다). */
@@ -140,6 +142,8 @@ export const size = {
   icon18: 18,
   icon22: 22,
   icon36: 36,
+  icon40: 40,
+  icon44: 44,
   /** 대표 정보 표의 이름 칸(K 34:274) */
   labelColumn: 36,
   /** 대표 정보·위치 카드의 이름 칸(P1 77:935, L 34:341) */
@@ -174,6 +178,11 @@ export const size = {
   emptyTop: 140,
   /** 바텀 시트 손잡이 */
   handleWidth: 36,
+  /** 외부 공유 시트 손잡이(I9 89:1017) */
+  handleWidthWide: 40,
+  /** 외부 공유 사진 칸(89:1024, 모서리 radius.thumb) */
+  shareTileWidth: 96,
+  shareTileHeight: 124,
   handleHeight: 4,
   border: 1,
   /** 체크 상자·라디오(M5 53:636, M6 53:689). 체크 상자 모서리는 radius.badge */
@@ -192,5 +201,7 @@ export const size = {
 export const disabledOpacity = 0.4;
 /** 오프라인이라 쓸 수 없는 버튼(B2 120:1078 opacity-50) */
 export const offlineOpacity = 0.5;
+/** 저장할 수 없는 형식의 칸(I12 89:1108 opacity-45) */
+export const unsupportedOpacity = 0.45;
 
 export const screenTop = (insetTop: number) => insetTop + 56 - 47;

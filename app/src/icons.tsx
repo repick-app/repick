@@ -40,6 +40,10 @@ const ICONS = {
   'check-alt': { size: 20, draw: (color: string) => (<>
     <Path d="M4.16667 10L8.33333 14.1667L15.8333 5.83333" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
+  'check-circle-44': { size: 44, draw: (color: string) => (<>
+    <Path d="M22 40.3333C32.1252 40.3333 40.3333 32.1252 40.3333 22C40.3333 11.8748 32.1252 3.66667 22 3.66667C11.8748 3.66667 3.66667 11.8748 3.66667 22C3.66667 32.1252 11.8748 40.3333 22 40.3333Z" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M15.5833 22L20.1667 26.5833L28.4167 17.4167" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
   'check': { size: 18, draw: (color: string) => (<>
     <Path d="M3.75 9.375L7.125 12.75L14.25 5.625" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
@@ -114,6 +118,10 @@ const ICONS = {
   </>) },
   'link-18': { size: 18, draw: (color: string) => (<>
     <Path d="M7.5 10.5C8.06079 11.0497 8.81474 11.3576 9.6 11.3576C10.3853 11.3576 11.1392 11.0497 11.7 10.5L13.95 8.25C14.3833 7.67228 14.5936 6.95766 14.5425 6.23733C14.4913 5.517 14.182 4.83931 13.6713 4.32868C13.1607 3.81805 12.483 3.50874 11.7627 3.45755C11.0423 3.40636 10.3277 3.61671 9.75 4.05L9 4.8M10.5 7.5C9.93921 6.95032 9.18526 6.64243 8.4 6.64243C7.61474 6.64243 6.86079 6.95032 6.3 7.5L4.05 9.75C3.61671 10.3277 3.40636 11.0423 3.45755 11.7627C3.50874 12.483 3.81805 13.1607 4.32868 13.6713C4.83931 14.182 5.517 14.4913 6.23733 14.5425C6.95766 14.5936 7.67228 14.3833 8.25 13.95L9 13.2" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
+  </>) },
+  'link-20': { size: 20, draw: (color: string) => (<>
+    <Path d="M8.33333 11.6667C8.64614 12.0214 9.03084 12.3054 9.46187 12.5C9.89291 12.6946 10.3604 12.7952 10.8333 12.7952C11.3063 12.7952 11.7738 12.6946 12.2048 12.5C12.6358 12.3054 13.0205 12.0214 13.3333 11.6667L15.8333 9.16667C16.4964 8.50362 16.8689 7.60435 16.8689 6.66667C16.8689 5.72898 16.4964 4.82971 15.8333 4.16667C15.1703 3.50363 14.271 3.13113 13.3333 3.13113C12.3957 3.13113 11.4964 3.50363 10.8333 4.16667L10 5" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M11.6667 8.33333C11.3539 7.97864 10.9692 7.69458 10.5381 7.5C10.1071 7.30542 9.63958 7.20479 9.16667 7.20479C8.69375 7.20479 8.22624 7.30542 7.79521 7.5C7.36417 7.69458 6.97947 7.97864 6.66667 8.33333L4.16667 10.8333C3.50363 11.4964 3.13113 12.3957 3.13113 13.3333C3.13113 14.271 3.50363 15.1703 4.16667 15.8333C4.82971 16.4964 5.72898 16.8689 6.66667 16.8689C7.60435 16.8689 8.50362 16.4964 9.16667 15.8333L10 15" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
   'link': { size: 22, draw: (color: string) => (<>
     <Path d="M9.16667 12.8333C9.51075 13.2235 9.93392 13.536 10.4081 13.75C10.8822 13.964 11.3965 14.0747 11.9167 14.0747C12.4369 14.0747 12.9511 13.964 13.4253 13.75C13.8994 13.536 14.3226 13.2235 14.6667 12.8333L17.4167 10.0833C18.146 9.35399 18.5558 8.36478 18.5558 7.33333C18.5558 6.30188 18.146 5.31268 17.4167 4.58333C16.6873 3.85399 15.6981 3.44425 14.6667 3.44425C13.6352 3.44425 12.646 3.85399 11.9167 4.58333L11 5.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -220,6 +228,10 @@ const ICONS = {
   </>) },
   'x-18': { size: 18, draw: (color: string) => (<>
     <Path d="M5.25 5.25L12.75 12.75M12.75 5.25L5.25 12.75" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
+  </>) },
+  'x-22': { size: 22, draw: (color: string) => (<>
+    <Path d="M16.5 5.5L5.5 16.5" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    <Path d="M5.5 5.5L16.5 16.5" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
   'x': { size: 14, draw: (color: string) => (<>
     <Path d="M4.08333 4.08333L9.91667 9.91667M9.91667 4.08333L4.08333 9.91667" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
