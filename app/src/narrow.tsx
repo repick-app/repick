@@ -1,7 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ConditionCandidates, NarrowCondition, NarrowQuery } from './core/store';
-import { colors } from './ui';
+import { Chip as DesignChip } from './design';
+import { Icon } from './icons';
+import { colors, radius, size, space, type } from './ui';
 
 export type Kind = 'image' | 'link' | 'text';
 export type Period = 'all' | '7d' | '30d' | '365d';
@@ -21,20 +22,37 @@ export const AXIS: Record<string, string> = { kind: '종류', topic: '주제', r
 const sameCondition = (a: NarrowCondition, b: NarrowCondition) =>
   a.type === b.type && (a.type === 'class' ? a.id === b.id : a.name === b.name && a.value === b.value);
 
-/** 좁혀 찾기 진입·접기 버튼(보관함·다시 찾기 화면) */
-export function NarrowButton({ onPress, expanded }: { onPress: () => void; expanded?: boolean }) {
+/**
+ * 좁혀 찾기 진입·접기 버튼(보관함·다시 찾기 화면). 검색 칸 오른쪽의 아이콘 버튼(D1 130:1227)이고,
+ * applied(적용 중인 조건 수)가 있으면 ‘좁혀 찾기 n’ 정보 버튼(안1-3 43:318)이다.
+ */
+export function NarrowButton({ onPress, expanded, applied }: { onPress: () => void; expanded?: boolean; applied?: number }) {
   return (
     <Pressable
-      style={styles.narrowButton}
+      style={applied ? styles.narrowApplied : styles.narrowButton}
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel="좁혀 찾기"
       accessibilityState={expanded === undefined ? undefined : { expanded }}
     >
-      <Ionicons name="options-outline" size={16} color={colors.actionPrimary} />
-      <Text style={styles.narrowText}>좁혀 찾기</Text>
+      {applied ? (
+        <Text style={[type.label, styles.infoText]}>좁혀 찾기 {applied}</Text>
+      ) : (
+        <Icon name="sliders-2" color={colors.textPrimary} size={size.iconSmall} />
+      )}
     </Pressable>
   );
 }
+
+/** 적용 중인 좁혀 찾기 조건 수(형식·시기·내용 조건 하나하나) */
+export const filterCount = (f: Filters) => f.kinds.length + (f.period === 'all' ? 0 : 1) + f.conditions.length;
+
+/** 선택한 조건의 화면 이름(형식 · 시기 · 내용 조건 순) */
+export const filterLabels = (f: Filters) => [
+  ...f.kinds.map((k) => KIND[k]),
+  ...(f.period === 'all' ? [] : [PERIOD[f.period]]),
+  ...f.conditions.map((c) => c.label),
+];
 
 export const hasFilters = (f: Filters) => f.kinds.length > 0 || f.period !== 'all' || f.conditions.length > 0;
 
@@ -48,39 +66,57 @@ export function toQuery(query: string, f: Filters, now = new Date()): NarrowQuer
   };
 }
 
-/** 선택한 조건 칩. 패널을 접어도 결과 위에 보이고, 한 번에 해제한다. */
-export function SelectedFilters({ filters, onChange }: { filters: Filters; onChange: (f: Filters) => void }) {
+/**
+ * 선택한 조건 칩. 패널을 접어도 결과 위에 보이고, 한 번에 해제한다.
+ * 검색어와 함께면 ‘좁혀 찾기 · … ✕’ 칩 하나(D2 130:1312), 조건만이면 정보 칩 + ‘모두 해제’(안1-3 43:320)다.
+ */
+export function SelectedFilters({
+  filters,
+  onChange,
+  withQuery,
+}: {
+  filters: Filters;
+  onChange: (f: Filters) => void;
+  withQuery?: boolean;
+}) {
   if (!hasFilters(filters)) return null;
-  const labels = [
-    ...filters.kinds.map((k) => KIND[k]),
-    ...(filters.period === 'all' ? [] : [PERIOD[filters.period]]),
-    ...filters.conditions.map((c) => c.label),
-  ];
+  const labels = filterLabels(filters);
+  const clear = () => onChange(NO_FILTERS);
+  if (withQuery) {
+    return (
+      <View style={styles.chips}>
+        <DesignChip
+          variant="quickSelected"
+          label={`좁혀 찾기 · ${labels.join(' · ')} ✕`}
+          onPress={clear}
+          accessibilityLabel="좁혀 찾기 조건 모두 해제"
+        />
+      </View>
+    );
+  }
+  // 내용 조건이 둘 이상이면 한 항목이 모두 만족해야 한다(같은 항목).
+  const label = `${labels.join(' · ')}${filters.conditions.length > 1 ? ' (같은 항목)' : ''}`;
   return (
     <View style={styles.selected}>
-      <Text style={styles.selectedText}>{labels.join(' · ')}</Text>
-      <Pressable
-        onPress={() => onChange(NO_FILTERS)}
-        accessibilityRole="button"
-        accessibilityLabel="좁혀 찾기 조건 모두 해제"
-        hitSlop={8}
-      >
-        <Text style={styles.link}>모두 해제</Text>
+      <View style={styles.selectedChips}>
+        <DesignChip variant="info" removable label={label} onPress={clear} accessibilityLabel={`${label} 해제`} />
+      </View>
+      <Pressable onPress={clear} accessibilityRole="button" accessibilityLabel="좁혀 찾기 조건 모두 해제" hitSlop={8}>
+        <Text style={[type.label, styles.link]}>모두 해제</Text>
       </Pressable>
     </View>
   );
 }
 
+/** 조건 칩(안1-1 43:218·43:228): 고르지 않으면 흰 바탕·테두리, 고르면 정보 칩 */
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
-    <Pressable
-      style={[styles.chip, on && styles.chipOn]}
+    <DesignChip
+      variant={on ? 'info' : 'page'}
+      label={label}
       onPress={onPress}
-      accessibilityRole="button"
       accessibilityState={{ selected: on }}
-    >
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-    </Pressable>
+    />
   );
 }
 
@@ -114,98 +150,126 @@ export function NarrowPanel({
 
   return (
     <View style={styles.panel}>
-      <Text style={styles.group}>자료 형식</Text>
-      <View style={styles.chips}>
-        {(Object.keys(KIND) as Kind[]).map((k) => (
-          <Chip key={k} label={KIND[k]} on={filters.kinds.includes(k)} onPress={() => toggleKind(k)} />
-        ))}
+      <View style={styles.header}>
+        <Text style={[type.heading, styles.title]} accessibilityRole="header">
+          좁혀 찾기
+        </Text>
+        <Pressable onPress={() => onChange(NO_FILTERS)} accessibilityRole="button" hitSlop={8}>
+          <Text style={[type.label, styles.link]}>모두 지우기</Text>
+        </Pressable>
       </View>
-      <Text style={styles.group}>저장 시기</Text>
-      <View style={styles.chips}>
-        {(Object.keys(PERIOD) as Period[]).map((p) => (
-          <Chip key={p} label={PERIOD[p]} on={filters.period === p} onPress={() => onChange({ ...filters, period: p })} />
-        ))}
+      <View style={styles.group}>
+        <Text style={[type.label, styles.muted]}>저장 정보</Text>
+        <Text style={[type.bodyStrong, styles.text]}>자료 형식</Text>
+        <View style={styles.chips}>
+          {(Object.keys(KIND) as Kind[]).map((k) => (
+            <Chip key={k} label={KIND[k]} on={filters.kinds.includes(k)} onPress={() => toggleKind(k)} />
+          ))}
+        </View>
+        <Text style={[type.bodyStrong, styles.text]}>저장 시기</Text>
+        <View style={styles.chips}>
+          {(Object.keys(PERIOD) as Period[]).map((p) => (
+            <Chip key={p} label={PERIOD[p]} on={filters.period === p} onPress={() => onChange({ ...filters, period: p })} />
+          ))}
+        </View>
       </View>
-      {candidates === undefined ? (
-        <Text style={styles.hint}>내용 조건을 불러오는 중…</Text>
-      ) : candidates === null ? (
-        <Text style={styles.hint}>내용 조건을 불러오지 못했어요.</Text>
-      ) : (
-        <>
-          {(['kind', 'topic', 'region'] as const).map((axis) => {
-            const values = candidates.classes.filter((c) => c.axis === axis);
-            if (!values.length) return null;
-            return (
-              <View key={axis} style={styles.section}>
-                <Text style={styles.group}>{AXIS[axis]}</Text>
+      <View style={styles.group}>
+        <Text style={[type.label, styles.muted]}>내용 조건</Text>
+        <Text style={[type.caption, styles.secondary]}>내 보관함에 실제로 있는 값에서 골라요.</Text>
+        {candidates === undefined ? (
+          <Text style={[type.caption, styles.muted]}>내용 조건을 불러오는 중…</Text>
+        ) : candidates === null ? (
+          <Text style={[type.caption, styles.muted]}>내용 조건을 불러오지 못했어요.</Text>
+        ) : (
+          <>
+            {(['kind', 'topic', 'region'] as const).map((axis) => {
+              const values = candidates.classes.filter((c) => c.axis === axis);
+              if (!values.length) return null;
+              return (
+                <View key={axis} style={styles.group}>
+                  <Text style={[type.bodyStrong, styles.text]}>{AXIS[axis]}</Text>
+                  <View style={styles.chips}>
+                    {values.map((c) => {
+                      const label = className(c);
+                      return (
+                        <Chip
+                          key={c.id}
+                          label={`${label} · ${c.materials}`}
+                          on={isOn({ type: 'class', id: c.id })}
+                          onPress={() => toggle({ type: 'class', id: c.id, label })}
+                        />
+                      );
+                    })}
+                  </View>
+                </View>
+              );
+            })}
+            {attributeNames.map((name) => (
+              <View key={name} style={styles.group}>
+                <Text style={[type.bodyStrong, styles.text]}>속성 · {name}</Text>
                 <View style={styles.chips}>
-                  {values.map((c) => {
-                    const label = className(c);
-                    return (
+                  {candidates.attributes
+                    .filter((a) => a.name === name)
+                    .map((a) => (
                       <Chip
-                        key={c.id}
-                        label={`${label} · ${c.materials}`}
-                        on={isOn({ type: 'class', id: c.id })}
-                        onPress={() => toggle({ type: 'class', id: c.id, label })}
+                        key={a.value}
+                        label={`${a.value} · ${a.materials}`}
+                        on={isOn({ type: 'attribute', name, value: a.value })}
+                        onPress={() => toggle({ type: 'attribute', name, value: a.value, label: `${name}: ${a.value}` })}
                       />
-                    );
-                  })}
+                    ))}
                 </View>
               </View>
-            );
-          })}
-          {attributeNames.map((name) => (
-            <View key={name} style={styles.section}>
-              <Text style={styles.group}>속성 · {name}</Text>
-              <View style={styles.chips}>
-                {candidates.attributes
-                  .filter((a) => a.name === name)
-                  .map((a) => (
-                    <Chip
-                      key={a.value}
-                      label={`${a.value} · ${a.materials}`}
-                      on={isOn({ type: 'attribute', name, value: a.value })}
-                      onPress={() => toggle({ type: 'attribute', name, value: a.value, label: `${name}: ${a.value}` })}
-                    />
-                  ))}
-              </View>
+            ))}
+            {/* 안1-1 43:248 ‘같은 항목 안내’ */}
+            <View style={styles.sameItem}>
+              <Text style={[type.caption, styles.secondary]}>
+                내용 조건을 함께 고르면 한 대상 항목이 모두 맞아야 해요. 제주 카페와 서울 서점이 따로 담긴 자료는 넣지 않아요.
+              </Text>
             </View>
-          ))}
-          <Text style={styles.hint}>내용 조건은 한 항목이 모두 만족해야 맞아요.</Text>
-        </>
-      )}
+          </>
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // 안1-1 43:209 조건 시트를 다시 찾기 화면 안에 펼친다(시트 대신 패널, 옵션 A).
   panel: {
-    gap: 8,
+    gap: space.s18,
     backgroundColor: colors.bgPage,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: radius.sheet,
+    paddingHorizontal: space.s16,
+    paddingTop: space.s18,
+    paddingBottom: space.s28,
   },
-  section: { gap: 8 },
-  group: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginTop: 4 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderColor: colors.borderSubtle, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  chipOn: { backgroundColor: colors.statusInfoBg, borderColor: colors.actionPrimary },
-  chipText: { fontSize: 14, color: colors.textPrimary },
-  chipTextOn: { color: colors.actionPrimary, fontWeight: '600' },
-  hint: { fontSize: 12, color: colors.textMuted },
-  selected: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  title: { flex: 1, color: colors.textPrimary },
+  group: { gap: space.s10 },
+  text: { color: colors.textPrimary },
+  muted: { color: colors.textMuted },
+  secondary: { color: colors.textSecondary },
+  link: { color: colors.actionPrimary },
+  infoText: { color: colors.statusInfoText },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
+  sameItem: {
     backgroundColor: colors.statusInfoBg,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    borderRadius: radius.control,
+    paddingHorizontal: space.s12,
+    paddingVertical: space.s10,
+    gap: space.s4,
   },
-  selectedText: { flex: 1, fontSize: 13, color: colors.textPrimary },
-  link: { fontSize: 13, fontWeight: '600', color: colors.actionPrimary },
-  narrowButton: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4 },
-  narrowText: { fontSize: 14, fontWeight: '600', color: colors.actionPrimary },
+  selected: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  selectedChips: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', rowGap: space.s8 },
+  // D1 130:1227: 테두리 없는 흰 사각 버튼
+  narrowButton: { backgroundColor: colors.bgPage, borderRadius: radius.card, padding: space.s14 },
+  // 안1-3 43:318: 적용 중
+  narrowApplied: {
+    height: size.searchCompact,
+    justifyContent: 'center',
+    paddingHorizontal: space.s14,
+    backgroundColor: colors.statusInfoBg,
+    borderRadius: radius.control,
+  },
 });
