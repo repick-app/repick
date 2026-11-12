@@ -26,8 +26,14 @@ const ICONS = {
     <Path d="M3.66667 7.33333H6.41667L8.25 4.58333H13.75L15.5833 7.33333H18.3333V17.4167H3.66667V7.33333Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     <Path d="M11 15.125C12.7719 15.125 14.2083 13.6886 14.2083 11.9167C14.2083 10.1448 12.7719 8.70833 11 8.70833C9.22809 8.70833 7.79167 10.1448 7.79167 11.9167C7.79167 13.6886 9.22809 15.125 11 15.125Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
+  'check-alt': { size: 20, draw: (color: string) => (<>
+    <Path d="M4.16667 10L8.33333 14.1667L15.8333 5.83333" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
   'check': { size: 18, draw: (color: string) => (<>
     <Path d="M3.75 9.375L7.125 12.75L14.25 5.625" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'chev-alt': { size: 20, draw: (color: string) => (<>
+    <Path d="M7.5 5L12.5 10L7.5 15" stroke={color} strokeWidth="1.66667" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
   'chev': { size: 20, draw: (color: string) => (<>
     <Path d="M7.5 5L12.5 10L7.5 15" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -43,6 +49,9 @@ const ICONS = {
   'done': { size: 40, draw: (color: string) => (<>
     <Path d="M20 38.3333C30.1252 38.3333 38.3333 30.1252 38.3333 20C38.3333 9.87478 30.1252 1.66667 20 1.66667C9.87478 1.66667 1.66667 9.87478 1.66667 20C1.66667 30.1252 9.87478 38.3333 20 38.3333Z" fill={color} />
     <Path d="M11.6667 20.8333L17 26.1667L28.3333 15" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'down-alt': { size: 20, draw: (color: string) => (<>
+    <Path d="M5 7.5L10 12.5L15 7.5" stroke={color} strokeWidth="1.66667" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
   'down': { size: 14, draw: (color: string) => (<>
     <Path d="M3.5 5.25L7 8.75L10.5 5.25" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />

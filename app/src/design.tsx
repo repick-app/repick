@@ -217,6 +217,7 @@ export function BottomSheet({
   children,
   scrim = colors.scrim,
   handle = true,
+  variant = 'page',
 }: {
   visible: boolean;
   onClose: () => void;
@@ -226,6 +227,8 @@ export function BottomSheet({
   scrim?: string;
   /** 손잡이. M6처럼 손잡이가 없는 시트는 false */
   handle?: boolean;
+  /** page: 흰 바탕 모서리 20(D6). card: 회색 바탕 모서리 24·위 10·간격 12(P3 77:1073) */
+  variant?: 'page' | 'card';
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -236,7 +239,7 @@ export function BottomSheet({
           accessibilityRole="button"
           accessibilityLabel="닫기"
         />
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, variant === 'card' && styles.sheetCard]}>
           {handle && <View style={styles.handle} />}
           {title ? (
             <Text style={[type.heading, styles.sheetTitle]} accessibilityRole="header">
@@ -326,6 +329,13 @@ const styles = StyleSheet.create({
     paddingBottom: space.s32,
     paddingHorizontal: space.s16,
     gap: space.s10,
+  },
+  sheetCard: {
+    backgroundColor: colors.bgCard,
+    borderTopLeftRadius: radius.sheetCard,
+    borderTopRightRadius: radius.sheetCard,
+    paddingTop: space.s10,
+    gap: space.s12,
   },
   handle: {
     alignSelf: 'center',
