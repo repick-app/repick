@@ -6,12 +6,11 @@ import { Stack, router } from 'expo-router';
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 import { StatusBar } from 'expo-status-bar';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { AppState, Platform, StyleSheet, Text } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { isOnline, session, store } from '../core/expo';
 import type { SessionState } from '../core/session';
 import { useFixture } from '../fixture';
-import { colors } from '../ui';
+import { colors, radius, size, space, type } from '../ui';
 
 const NOTICE_MS = 3000;
 
@@ -138,26 +137,34 @@ function App() {
         {/* 디자인 확인 화면(개발 빌드 전용, 인증 상태와 상관없이 연다) */}
         <Stack.Screen name="design/[frame]" />
       </Stack>
-      {notice && (
-        <SafeAreaView style={styles.notice} edges={['top']} pointerEvents="none">
-          <Text style={styles.noticeText} accessibilityLiveRegion="polite">
-            {notice}
-          </Text>
-        </SafeAreaView>
-      )}
+      {notice && <NoticeToast text={notice} />}
     </AuthState.Provider>
   );
 }
 
+/** 짧은 알림(B9 121:1155 ‘알림’). 하단 탭 위 18에 뜬다. */
+export function NoticeToast({ text }: { text: string }) {
+  return (
+    <View style={styles.notice} pointerEvents="none">
+      <Text style={[type.label, styles.noticeText]} accessibilityLiveRegion="polite">
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  notice: { position: 'absolute', top: 0, left: 16, right: 16 },
-  noticeText: {
+  notice: {
+    position: 'absolute',
+    left: space.s16,
+    right: space.s16,
+    bottom: size.tabBar + space.s18,
+    minHeight: size.button,
+    justifyContent: 'center',
+    paddingHorizontal: space.s16,
+    paddingVertical: space.s14,
     backgroundColor: colors.textPrimary,
-    color: colors.textOnAction,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 14,
-    overflow: 'hidden',
+    borderRadius: radius.card,
   },
+  noticeText: { color: colors.bgPage },
 });
