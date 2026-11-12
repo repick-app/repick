@@ -61,13 +61,13 @@ export default function Collections() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { paddingHorizontal: 16, paddingBottom: 160, gap: 10 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, marginBottom: 6 },
-  title: { fontSize: 22, fontWeight: '700', color: colors.text },
-  action: { fontSize: 13, fontWeight: '500', color: colors.primary },
-  suggestions: { backgroundColor: colors.primarySoft, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
-  suggestionsTitle: { fontSize: 13, fontWeight: '500', color: colors.primary },
-  suggestionsBody: { fontSize: 13, color: colors.text, lineHeight: 19 },
-  empty: { fontSize: 15, color: colors.muted, textAlign: 'center', lineHeight: 22, marginTop: 80 },
+  title: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
+  action: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
+  suggestions: { backgroundColor: colors.statusInfoBg, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
+  suggestionsTitle: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
+  suggestionsBody: { fontSize: 13, color: colors.textPrimary, lineHeight: 19 },
+  empty: { fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 22, marginTop: 80 },
 });

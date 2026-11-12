@@ -32,7 +32,7 @@ export default function Suggestions() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}>
-            <Ionicons name="chevron-back" size={24} color={colors.text} />
+            <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           </Pressable>
           <Text style={styles.heading}>묶음 제안</Text>
         </View>
@@ -114,27 +114,27 @@ function SuggestionCard({ title, body, badge, onPress }: { title: string; body: 
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { paddingHorizontal: 16, paddingBottom: 40, gap: 14 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 16 },
-  heading: { fontSize: 17, fontWeight: '700', color: colors.text },
-  section: { fontSize: 17, fontWeight: '700', color: colors.text },
-  card: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, gap: 8 },
-  cardTitle: { fontSize: 15, fontWeight: '500', color: colors.text },
-  cardBody: { fontSize: 12, color: colors.muted },
+  heading: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  section: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  card: { backgroundColor: colors.bgPage, borderRadius: 14, padding: 14, gap: 8 },
+  cardTitle: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
+  cardBody: { fontSize: 12, color: colors.textMuted },
   badge: {
     alignSelf: 'flex-start',
     fontSize: 13,
     fontWeight: '500',
-    color: colors.danger,
-    backgroundColor: colors.dangerSoft,
+    color: colors.statusDangerText,
+    backgroundColor: colors.statusDangerBg,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 3,
     overflow: 'hidden',
   },
-  neutral: { backgroundColor: colors.neutral, borderRadius: 14, padding: 14, gap: 4 },
+  neutral: { backgroundColor: colors.statusNeutralBg, borderRadius: 14, padding: 14, gap: 4 },
   neutralTitle: { fontSize: 15, fontWeight: '500', color: colors.textSecondary },
   neutralBody: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
-  empty: { fontSize: 15, color: colors.muted, textAlign: 'center', lineHeight: 22, marginTop: 60 },
+  empty: { fontSize: 15, color: colors.textMuted, textAlign: 'center', lineHeight: 22, marginTop: 60 },
 });

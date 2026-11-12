@@ -28,7 +28,7 @@ export default function Settings() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable style={styles.header} onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
+          <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           <Text style={styles.title}>설정</Text>
         </Pressable>
 
@@ -100,10 +100,10 @@ export default function Settings() {
 }
 
 const TONES = {
-  info: { backgroundColor: colors.primarySoft, color: colors.primary },
-  warn: { backgroundColor: colors.notice, color: colors.warnText },
-  neutral: { backgroundColor: colors.neutral, color: colors.neutralText },
-  danger: { backgroundColor: colors.dangerSoft, color: colors.danger },
+  info: { backgroundColor: colors.statusInfoBg, color: colors.actionPrimary },
+  warn: { backgroundColor: colors.statusWarnBg, color: colors.statusWarnText },
+  neutral: { backgroundColor: colors.statusNeutralBg, color: colors.statusNeutralText },
+  danger: { backgroundColor: colors.statusDangerBg, color: colors.statusDangerText },
 };
 
 function Row({
@@ -130,7 +130,7 @@ function Row({
         <Text style={styles.rowTitle}>{title}</Text>
         {hint && <Text style={styles.hint}>{hint}</Text>}
       </View>
-      {right ?? (onPress && <Ionicons name="chevron-forward" size={20} color={colors.muted} />)}
+      {right ?? (onPress && <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />)}
     </>
   );
   return onPress ? (
@@ -143,15 +143,15 @@ function Row({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { padding: 16, gap: 14 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 20 },
-  title: { fontSize: 17, fontWeight: '700', color: colors.text },
-  card: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, gap: 8 },
-  cardLabel: { fontSize: 13, fontWeight: '500', color: colors.muted },
+  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  card: { backgroundColor: colors.bgPage, borderRadius: 14, padding: 14, gap: 8 },
+  cardLabel: { fontSize: 13, fontWeight: '500', color: colors.textMuted },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   icon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   rowText: { flex: 1, gap: 2 },
-  rowTitle: { fontSize: 15, fontWeight: '500', color: colors.text },
-  hint: { fontSize: 12, color: colors.muted, lineHeight: 17 },
+  rowTitle: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
+  hint: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
 });

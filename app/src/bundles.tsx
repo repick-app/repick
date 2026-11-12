@@ -6,13 +6,16 @@ import { store } from './core/expo';
 import { relativeDay } from './core/days';
 import type { BundleCard, BundleChoices, SuggestionList } from './core/store';
 import { type Card, MaterialCard } from './materials';
+import { type Fixture, useFixture } from './fixture';
 import { colors } from './ui';
 
 /** 서버 읽기 하나를 화면에 올 때와 자료·묶음이 바뀔 때마다 다시 읽는다(늦게 온 이전 응답은 버린다). */
-function useLive<T>(read: () => Promise<T>) {
-  const [value, setValue] = useState<T | null>(null);
+function useLive<K extends 'bundles' | 'suggestions'>(key: K, read: () => Promise<NonNullable<Fixture[K]>>) {
+  const fixture = useFixture();
+  const [value, setValue] = useState<Fixture[K] | null>(null);
   useFocusEffect(
     useCallback(() => {
+      if (fixture) return;
       let current = true;
       let latest = 0;
       const load = () => {
@@ -25,19 +28,19 @@ function useLive<T>(read: () => Promise<T>) {
         current = false;
         unsubscribe();
       };
-    }, [read]),
+    }, [read, fixture]),
   );
-  return value;
+  return fixture ? (fixture[key] ?? null) : value;
 }
 
 const readBundles = () => store.bundles();
 const readSuggestions = () => store.suggestions();
 
 /** 묶음 탭·홈이 같은 목록을 쓴다. */
-export const useBundles = () => useLive(readBundles);
+export const useBundles = () => useLive('bundles', readBundles);
 
 /** 제안 모음·묶음 탭·홈 한 줄이 같은 목록을 쓴다. */
-export const useSuggestions = () => useLive(readSuggestions);
+export const useSuggestions = () => useLive('suggestions', readSuggestions);
 
 /** 공통 단서 이름: ‘제주시 · 서점’ */
 export const clueText = (clues: { name: string }[]) => clues.map((c) => c.name).join(' · ');
@@ -114,12 +117,12 @@ export function toggled(set: Set<string> | null, id: string) {
 
 /** 묶음 화면의 아래 시트·버튼(묶음에 담기, 묶음 관리 메뉴) */
 export const sheetStyles = StyleSheet.create({
-  primary: { backgroundColor: colors.primary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#fff', fontSize: 15, fontWeight: '500' },
+  primary: { backgroundColor: colors.actionPrimary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '500' },
   disabled: { opacity: 0.4 },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(31,31,36,0.32)' },
   sheet: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bgPage,
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 32,
@@ -127,7 +130,7 @@ export const sheetStyles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
   },
-  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border },
+  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderSubtle },
 });
 
 /** 묶음 목록 한 줄(Figma M1): 최근 담은 자료 썸네일 셋, 이름, 자료 수 · 최근 추가 */
@@ -285,7 +288,7 @@ export function useAddToBundle(onDone: (bundleId: string) => void) {
       <View style={sheetStyles.backdrop}>
         <View style={sheetStyles.sheet}>
           <View style={sheetStyles.handle} />
-          {sheet?.step === 'loading' && <ActivityIndicator color={colors.muted} style={styles.loading} />}
+          {sheet?.step === 'loading' && <ActivityIndicator color={colors.textMuted} style={styles.loading} />}
           {sheet?.step === 'unavailable' && (
             <>
               <Text style={[styles.title, styles.failedTitle]}>묶음을 불러오지 못했어요</Text>
@@ -414,48 +417,48 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     padding: 12,
-    backgroundColor: colors.card,
-    borderColor: colors.border,
+    backgroundColor: colors.bgCard,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 14,
   },
   thumbs: { flexDirection: 'row', gap: 4 },
-  thumb: { width: 28, height: 36, borderRadius: 6, backgroundColor: colors.neutral },
+  thumb: { width: 28, height: 36, borderRadius: 6, backgroundColor: colors.statusNeutralBg },
   emptyThumb: {
     width: 92,
     height: 36,
     borderRadius: 6,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: colors.border,
-    backgroundColor: colors.background,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgGround,
   },
   rowBody: { flex: 1, gap: 2 },
-  rowName: { fontSize: 15, fontWeight: '500', color: colors.text },
-  meta: { fontSize: 12, color: colors.muted },
+  rowName: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
+  meta: { fontSize: 12, color: colors.textMuted },
   form: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
     gap: 8,
   },
-  formLabel: { fontSize: 13, fontWeight: '500', color: colors.muted },
+  formLabel: { fontSize: 13, fontWeight: '500', color: colors.textMuted },
   input: {
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 10,
     padding: 12,
     fontSize: 15,
-    color: colors.text,
-    backgroundColor: colors.surface,
+    color: colors.textPrimary,
+    backgroundColor: colors.bgPage,
   },
-  failedText: { fontSize: 12, color: colors.danger },
+  failedText: { fontSize: 12, color: colors.statusDangerText },
   formActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   primarySmall: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.actionPrimary,
     borderRadius: 12,
     height: 48,
     paddingHorizontal: 18,
@@ -463,25 +466,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   textButton: { height: 48, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
-  textButtonText: { color: colors.primary, fontSize: 15, fontWeight: '500' },
+  textButtonText: { color: colors.actionPrimary, fontSize: 15, fontWeight: '500' },
   loading: { marginVertical: 40 },
-  title: { fontSize: 17, fontWeight: '700', color: colors.text },
-  failedTitle: { color: colors.danger },
+  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  failedTitle: { color: colors.statusDangerText },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   radio: {
     width: 22,
     height: 22,
     borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  radioDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' },
-  newBundle: { borderColor: colors.border, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, padding: 12, gap: 8 },
-  newBundleOn: { borderColor: colors.primary },
-  newBundleTitle: { fontSize: 13, fontWeight: '500', color: colors.primary },
+  radioOn: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
+  radioDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.textOnAction },
+  newBundle: { borderColor: colors.borderSubtle, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, padding: 12, gap: 8 },
+  newBundleOn: { borderColor: colors.actionPrimary },
+  newBundleTitle: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
   note: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   checkBody: { flex: 1 },
@@ -490,15 +493,15 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgPage,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checked: { backgroundColor: colors.primary, borderColor: colors.primary },
-  failure: { backgroundColor: colors.dangerSoft, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
+  checked: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
+  failure: { backgroundColor: colors.statusDangerBg, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
   failureHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  failureTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.danger },
+  failureTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.statusDangerText },
   failureBody: { fontSize: 12, color: colors.textSecondary },
-  retry: { fontSize: 13, fontWeight: '500', color: colors.primary },
+  retry: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
 });

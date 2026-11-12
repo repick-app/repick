@@ -1,3 +1,6 @@
+import { Inter_800ExtraBold } from '@expo-google-fonts/inter';
+import { NotoSansKR_400Regular, NotoSansKR_500Medium, NotoSansKR_700Bold } from '@expo-google-fonts/noto-sans-kr';
+import { useFonts } from 'expo-font';
 import { addNetworkStateListener } from 'expo-network';
 import { Stack, router } from 'expo-router';
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
@@ -7,13 +10,17 @@ import { AppState, Platform, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { isOnline, session, store } from '../core/expo';
 import type { SessionState } from '../core/session';
+import { useFixture } from '../fixture';
 import { colors } from '../ui';
 
 const NOTICE_MS = 3000;
 
 const AuthState = createContext<SessionState>('signed_out');
 /** 지금 인증 상태. 재인증 필요 상태에서도 앱 본체(저장 포함)를 쓴다. */
-export const useAuthState = () => useContext(AuthState);
+export function useAuthState() {
+  const state = useContext(AuthState);
+  return useFixture()?.auth ?? state;
+}
 
 export default function RootLayout() {
   return (
@@ -27,6 +34,13 @@ export default function RootLayout() {
 function App() {
   const [state, setState] = useState<SessionState | 'loading'>('loading');
   const { hasShareIntent } = useShareIntentContext();
+  // 글꼴은 번들에 들어 있다. 불러오기 전에는 그리지 않고, 실패하면 시스템 글꼴로라도 연다.
+  const [fontsLoaded, fontError] = useFonts({
+    NotoSansKR_400Regular,
+    NotoSansKR_500Medium,
+    NotoSansKR_700Bold,
+    Inter_800ExtraBold,
+  });
 
   // Android는 공유가 딥링크 없이 들어오므로 받은 것이 있으면 수신 화면으로 보낸다(iOS는 +native-intent가 보낸다).
   // 로그아웃 상태에서는 로그인 화면이 ‘저장하지 않았어요’ 시트를 띄운다(iOS의 /share도 가드가 로그인 화면으로 보낸다).
@@ -87,7 +101,7 @@ function App() {
     };
   }, [state]);
 
-  if (state === 'loading') return null;
+  if (state === 'loading' || (!fontsLoaded && !fontError)) return null;
 
   return (
     <AuthState.Provider value={state}>
@@ -121,6 +135,9 @@ function App() {
         <Stack.Protected guard={state !== 'signed_in'}>
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
+        {/* 디자인 확인 화면(개발 빌드 전용, 인증 상태와 상관없이 연다) */}
+        {/* 같은 id라 새 링크는 화면을 쌓지 않고 이 화면의 프레임만 바꾼다(이전 프레임의 열린 시트가 남지 않게). */}
+        <Stack.Screen name="design/[frame]" dangerouslySingular={() => 'design'} />
       </Stack>
       {notice && (
         <SafeAreaView style={styles.notice} edges={['top']} pointerEvents="none">
@@ -136,8 +153,8 @@ function App() {
 const styles = StyleSheet.create({
   notice: { position: 'absolute', top: 0, left: 16, right: 16 },
   noticeText: {
-    backgroundColor: colors.text,
-    color: '#fff',
+    backgroundColor: colors.textPrimary,
+    color: colors.textOnAction,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,

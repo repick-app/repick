@@ -118,11 +118,11 @@ export function LocationCard({
   const fallbacks = (
     <View style={styles.fallbacks}>
       <Pressable style={styles.fallback} onPress={openWeb} accessibilityRole="button">
-        <Ionicons name="globe-outline" size={14} color={colors.primary} />
+        <Ionicons name="globe-outline" size={14} color={colors.actionPrimary} />
         <Text style={styles.action}>웹 지도</Text>
       </Pressable>
       <Pressable style={styles.fallback} onPress={copy} accessibilityRole="button">
-        <Ionicons name="copy-outline" size={14} color={colors.primary} />
+        <Ionicons name="copy-outline" size={14} color={colors.actionPrimary} />
         <Text style={styles.action}>{copied ? '복사했어요' : '이름·주소 복사'}</Text>
       </Pressable>
       {current && current.kind !== 'search_clue' && (
@@ -158,7 +158,7 @@ export function LocationCard({
       )}
       <View style={styles.card}>
         <View style={styles.header}>
-          <Ionicons name="location-outline" size={18} color={colors.text} />
+          <Ionicons name="location-outline" size={18} color={colors.textPrimary} />
           <Text style={styles.label}>{map.conflicts.length > 0 ? '지금 위치' : '위치'}</Text>
           {current && current.origin === 'user' && map.conflicts.length > 0 ? (
             <Text style={[styles.badge, styles.info]}>내가 넣음</Text>
@@ -263,7 +263,7 @@ function SheetRow({
 }) {
   return (
     <Pressable style={styles.sheetRow} onPress={onPress} accessibilityRole="button">
-      <Ionicons name={icon} size={20} color={colors.primary} />
+      <Ionicons name={icon} size={20} color={colors.actionPrimary} />
       <View style={styles.sheetText}>
         <Text style={styles.sheetRowTitle}>{title}</Text>
         <Text style={styles.caption}>{body}</Text>
@@ -272,38 +272,38 @@ function SheetRow({
   );
 }
 
-const WARN_TEXT = '#7A4B00';
+const WARN_TEXT = colors.statusWarnText;
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
+  card: { backgroundColor: colors.bgPage, borderColor: colors.borderSubtle, borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  label: { flex: 1, fontSize: 13, fontWeight: '500', color: colors.muted },
+  label: { flex: 1, fontSize: 13, fontWeight: '500', color: colors.textMuted },
   badge: { fontSize: 13, fontWeight: '500', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
-  info: { color: colors.primary, backgroundColor: colors.primarySoft },
-  neutral: { color: '#4A4A46', backgroundColor: '#ECEAE4' },
-  warn: { color: WARN_TEXT, backgroundColor: colors.notice },
-  place: { fontSize: 15, color: colors.text },
-  caption: { fontSize: 12, color: colors.muted, lineHeight: 17 },
+  info: { color: colors.actionPrimary, backgroundColor: colors.statusInfoBg },
+  neutral: { color: colors.statusNeutralText, backgroundColor: colors.statusNeutralBg },
+  warn: { color: WARN_TEXT, backgroundColor: colors.statusWarnBg },
+  place: { fontSize: 15, color: colors.textPrimary },
+  caption: { fontSize: 12, color: colors.textMuted, lineHeight: 17 },
   button: { height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
-  primary: { backgroundColor: colors.primary },
-  secondary: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
-  primaryText: { fontSize: 15, fontWeight: '500', color: '#FFFFFF' },
-  secondaryText: { fontSize: 15, fontWeight: '500', color: colors.text },
+  primary: { backgroundColor: colors.actionPrimary },
+  secondary: { backgroundColor: colors.bgPage, borderColor: colors.borderSubtle, borderWidth: 1 },
+  primaryText: { fontSize: 15, fontWeight: '500', color: colors.textOnAction },
+  secondaryText: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
   half: { flex: 1, paddingHorizontal: 8 },
   buttons: { flexDirection: 'row', gap: 8 },
-  action: { fontSize: 13, fontWeight: '500', color: colors.primary },
+  action: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
   fallbacks: { flexDirection: 'row', gap: 14, flexWrap: 'wrap' },
   fallback: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  failed: { fontSize: 12, color: colors.danger },
-  notice: { backgroundColor: colors.notice, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
+  failed: { fontSize: 12, color: colors.statusDangerText },
+  notice: { backgroundColor: colors.statusWarnBg, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
   noticeTitle: { fontSize: 15, fontWeight: '700', color: WARN_TEXT },
   noticeBody: { fontSize: 12, color: WARN_TEXT },
-  conflict: { backgroundColor: colors.background, borderRadius: 12, padding: 14, gap: 8 },
-  conflictTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
+  conflict: { backgroundColor: colors.bgGround, borderRadius: 12, padding: 14, gap: 8 },
+  conflictTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: { backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 12 },
-  sheetTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
+  sheet: { backgroundColor: colors.bgPage, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 12 },
+  sheetTitle: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 },
   sheetText: { flex: 1, gap: 2 },
-  sheetRowTitle: { fontSize: 15, fontWeight: '500', color: colors.text },
+  sheetRowTitle: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
 });

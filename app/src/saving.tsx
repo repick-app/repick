@@ -40,23 +40,23 @@ export function DeviceFullSheet({ visible, onClose }: { visible: boolean; onClos
 }
 
 const styles = StyleSheet.create({
-  retry: { backgroundColor: colors.notice, borderRadius: 12, padding: 14, gap: 10 },
-  retryText: { fontSize: 14, color: colors.text },
+  retry: { backgroundColor: colors.statusWarnBg, borderRadius: 12, padding: 14, gap: 10 },
+  retryText: { fontSize: 14, color: colors.textPrimary },
   row: { flexDirection: 'row', gap: 10 },
-  primary: { flex: 1, backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
-  primaryText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  primary: { flex: 1, backgroundColor: colors.actionPrimary, borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
+  primaryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '600' },
   secondary: {
     flex: 1,
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     paddingVertical: 13,
     alignItems: 'center',
   },
-  secondaryText: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  secondaryText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.35)' },
-  sheet: { backgroundColor: colors.background, padding: 20, gap: 12, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  title: { fontSize: 18, fontWeight: '700', color: colors.text },
-  body: { fontSize: 15, color: colors.muted, lineHeight: 22 },
+  sheet: { backgroundColor: colors.bgGround, padding: 20, gap: 12, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  title: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
+  body: { fontSize: 15, color: colors.textMuted, lineHeight: 22 },
 });

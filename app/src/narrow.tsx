@@ -30,7 +30,7 @@ export function NarrowButton({ onPress, expanded }: { onPress: () => void; expan
       accessibilityRole="button"
       accessibilityState={expanded === undefined ? undefined : { expanded }}
     >
-      <Ionicons name="options-outline" size={16} color={colors.primary} />
+      <Ionicons name="options-outline" size={16} color={colors.actionPrimary} />
       <Text style={styles.narrowText}>좁혀 찾기</Text>
     </Pressable>
   );
@@ -181,31 +181,31 @@ export function NarrowPanel({
 const styles = StyleSheet.create({
   panel: {
     gap: 8,
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     padding: 14,
   },
   section: { gap: 8 },
-  group: { fontSize: 13, fontWeight: '600', color: colors.muted, marginTop: 4 },
+  group: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginTop: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderColor: colors.border, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
-  chipOn: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-  chipText: { fontSize: 14, color: colors.text },
-  chipTextOn: { color: colors.primary, fontWeight: '600' },
-  hint: { fontSize: 12, color: colors.muted },
+  chip: { borderColor: colors.borderSubtle, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 },
+  chipOn: { backgroundColor: colors.statusInfoBg, borderColor: colors.actionPrimary },
+  chipText: { fontSize: 14, color: colors.textPrimary },
+  chipTextOn: { color: colors.actionPrimary, fontWeight: '600' },
+  hint: { fontSize: 12, color: colors.textMuted },
   selected: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.statusInfoBg,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  selectedText: { flex: 1, fontSize: 13, color: colors.text },
-  link: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  selectedText: { flex: 1, fontSize: 13, color: colors.textPrimary },
+  link: { fontSize: 13, fontWeight: '600', color: colors.actionPrimary },
   narrowButton: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingVertical: 4 },
-  narrowText: { fontSize: 14, fontWeight: '600', color: colors.primary },
+  narrowText: { fontSize: 14, fontWeight: '600', color: colors.actionPrimary },
 });

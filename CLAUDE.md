@@ -64,3 +64,16 @@ Runner는 위임받은 병합 범위 안에서만 병합하고, 병합 전에 �
 
 - 병합 후에도 사람 확인이나 외부 조건이 남으면 티켓을 열어 두고 담당자와 재개 근거를 기록한다.
 - 모든 완료 조건을 확인한 뒤 Runner가 티켓을 닫고, 실제로 닫혔는지 확인한다.
+
+## 디자인 구현 규칙
+
+앱(`app/`)과 공유 웹(`server/src/main/resources/templates/share/`) 화면은 Figma 파일 `QrCMwDaMt0TSoDjQaSBnRd`(repick)의 프레임과 **같은 모습**으로 만든다(#112).
+
+- Figma 프레임이 정답이다. 색·글꼴·글자 크기·굵기·줄 높이·자간·간격·크기·모서리·테두리·그림자·아이콘·문구·요소 순서를 시안과 같게 한다.
+- 값은 Figma MCP(`get_design_context`, `get_variable_defs`, `get_metadata`)에서 숫자로 받는다. 스크린샷은 확인용이다. "비슷하게"·"더 보기 좋게"·플랫폼 관례로 바꾸지 않는다.
+- 시안과 달라도 되는 것: OS가 그리는 것(상태 표시줄·키보드·공유 시트·권한 팝업·카메라 미리보기), 실제 데이터로 달라지는 글 길이·개수(레이아웃 규칙은 같게), 앱에 없는 기능·데이터가 필요한 요소(다른 것으로 대체하지 않고 비워 두고 PR에 ‘기능 없음’으로 적는다). 각각 PR에 이유를 적는다.
+- 하지 않는다: 스크린샷만 보고 값 추정, 시스템 기본값(`Ionicons`·기본 폰트·기본 탭 바)으로 대체, 시안에 없는 요소 추가·있는 요소 생략·순서 변경, `(비채택)` 프레임·`비교 메모` 기준 사용, 페이지 전체 노드로 MCP 호출(프레임 ID로 호출), 화면 표현을 맞추려고 기능 로직·API·DB·테스트 기대값 변경.
+- 화면 파일에 색(`#…`)·글자 크기·`fontWeight`를 적지 않는다. `app/src/ui.ts`(Figma 변수 이름을 camelCase로 쓴 색, `type.*` 글자 스타일, `space`·`radius`·`size`)와 `app/src/design.tsx` 공통 컴포넌트, `app/src/icons.tsx`(Figma `icon/*`, `app/scripts/gen-icons.py`로 생성)를 쓴다. 토큰에 없는 값이 필요하면 Figma 값으로 토큰을 더한다.
+- **디자인 확인 화면**: 개발 빌드에서 `repick://design/<프레임 ID, ‘:’ 대신 ‘-’>`(예: `repick://design/50-438`)를 열면 그 프레임 상태를 고정 데이터로 실제 화면 컴포넌트가 그린다. 프레임은 `app/src/designFrames/<묶음>.tsx`에 등록하고 `index.ts`에 펼친다. 화면 훅이 읽는 값은 `app/src/fixture.tsx`의 `Fixture`로 넣는다(값이 있으면 훅은 저장소를 읽지 않는다).
+- **비교 스크립트**: Figma MCP `download_assets(nodeId=<프레임 ID>, defaultFormat png, defaultScale 3)`의 export PNG를 받아 `app/scripts/figma-compare.sh <프레임 ID> <Figma PNG> [출력 폴더]`를 돌린다. iPhone 17e 시뮬레이터(390×844 @3x)에서 확인 화면을 찍어 Figma | 앱 나란히 붙인 이미지와 픽셀 차이 이미지를 만든다(상태 표시줄 제외). 다른 기종으로 비교하지 않는다. 시뮬레이터는 하나라 비교는 한 번에 하나만 한다(`../repick-wt/.simulator.lock`).
+- PR에는 프레임마다 프레임 링크, 비교 이미지(Figma | 앱), 남은 차이와 이유를 남긴다.

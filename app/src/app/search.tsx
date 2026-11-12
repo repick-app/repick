@@ -110,7 +110,7 @@ export default function Search() {
     <SafeAreaView style={styles.screen}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}>
-          <Ionicons name="chevron-back" size={24} color={colors.text} />
+          <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
         </Pressable>
         <TextInput
           style={styles.input}
@@ -118,7 +118,7 @@ export default function Search() {
           onChangeText={setInput}
           onSubmitEditing={() => submit(input)}
           placeholder="기억나는 단어로 찾기"
-          placeholderTextColor={colors.muted}
+          placeholderTextColor={colors.textMuted}
           returnKeyType="search"
           autoFocus={!params.q && params.narrow !== '1'}
           editable={online}
@@ -195,14 +195,14 @@ export default function Search() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8 },
   input: {
     flex: 1,
     fontSize: 16,
-    color: colors.text,
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    color: colors.textPrimary,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 14,
@@ -211,21 +211,21 @@ const styles = StyleSheet.create({
   content: { padding: 16, gap: 10 },
   top: { gap: 10 },
   excluded: { paddingVertical: 12 },
-  excludedText: { fontSize: 14, color: colors.primary, textAlign: 'center' },
+  excludedText: { fontSize: 14, color: colors.actionPrimary, textAlign: 'center' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  hint: { fontSize: 13, color: colors.muted, paddingHorizontal: 16 },
+  hint: { fontSize: 13, color: colors.textMuted, paddingHorizontal: 16 },
   empty: { gap: 12 },
-  emptyTitle: { fontSize: 16, fontWeight: '600', color: colors.text, paddingHorizontal: 16 },
+  emptyTitle: { fontSize: 16, fontWeight: '600', color: colors.textPrimary, paddingHorizontal: 16 },
   alt: {
     alignSelf: 'flex-start',
     marginHorizontal: 16,
-    borderColor: colors.primary,
+    borderColor: colors.actionPrimary,
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
-  altText: { fontSize: 14, fontWeight: '600', color: colors.primary },
-  section: { fontSize: 14, fontWeight: '600', color: colors.text, paddingHorizontal: 16 },
+  altText: { fontSize: 14, fontWeight: '600', color: colors.actionPrimary },
+  section: { fontSize: 14, fontWeight: '600', color: colors.textPrimary, paddingHorizontal: 16 },
   indent: { paddingHorizontal: 16 },
 });

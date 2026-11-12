@@ -263,7 +263,7 @@ export default function TargetShare() {
       return (
         <View key={w.materialId} style={styles.warn}>
           <View style={styles.row}>
-            <Ionicons name="warning-outline" size={18} color={colors.warnText} />
+            <Ionicons name="warning-outline" size={18} color={colors.statusWarnText} />
             <Text style={styles.warnTitle}>
               {name ? titleOf(name) : '고른 자료'}에 {others}도 함께 보여요
             </Text>
@@ -288,7 +288,7 @@ export default function TargetShare() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable onPress={back} accessibilityRole="button" style={styles.header} hitSlop={8}>
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
+          <Ionicons name="chevron-back" size={22} color={colors.textPrimary} />
           <Text style={styles.heading}>{title}</Text>
         </Pressable>
         {failure && <FailureBanner failure={failure} busy={busy} />}
@@ -451,7 +451,7 @@ function Manage({ page, options, refresh }: { page: SharePage; options: ShareOpt
       {page.mapHidden && (
         <View style={styles.warn}>
           <View style={styles.row}>
-            <Ionicons name="eye-off-outline" size={18} color={colors.warnText} />
+            <Ionicons name="eye-off-outline" size={18} color={colors.statusWarnText} />
             <Text style={styles.warnTitle}>잘못된 지도 정보를 숨겼어요</Text>
           </View>
           <Text style={styles.warnBody}>
@@ -464,7 +464,7 @@ function Manage({ page, options, refresh }: { page: SharePage; options: ShareOpt
       {held.length > 0 && (
         <View style={styles.warn}>
           <View style={styles.row}>
-            <Ionicons name="eye-off-outline" size={18} color={colors.warnText} />
+            <Ionicons name="eye-off-outline" size={18} color={colors.statusWarnText} />
             <Text style={styles.warnTitle}>자료 {held.length}개를 공개 보류 중이에요</Text>
           </View>
           <Text style={styles.warnBody}>
@@ -486,7 +486,7 @@ function Manage({ page, options, refresh }: { page: SharePage; options: ShareOpt
       {page.changes.length > 0 && (
         <View style={styles.info}>
           <View style={styles.row}>
-            <Ionicons name="information-circle-outline" size={18} color={colors.primary} />
+            <Ionicons name="information-circle-outline" size={18} color={colors.actionPrimary} />
             <Text style={styles.infoTitle}>공유한 뒤 바뀐 내용 {page.changes.length}</Text>
           </View>
           <Text style={styles.infoBody}>{summary.join(' · ')}. 갱신하기 전까지 공유 페이지는 그대로예요.</Text>
@@ -581,7 +581,7 @@ function Refresh(props: {
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked }}
               >
-                <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? colors.primary : colors.muted} />
+                <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? colors.actionPrimary : colors.textMuted} />
                 <View style={styles.grow}>
                   <Text style={styles.body}>{titleOf(o)}</Text>
                   <Text style={styles.caption}>
@@ -622,7 +622,7 @@ function FailureBanner({ failure, busy }: { failure: Failure; busy: boolean }) {
   return (
     <View style={styles.failure} accessibilityLiveRegion="polite">
       <View style={styles.row}>
-        <Ionicons name="warning-outline" size={18} color={colors.danger} />
+        <Ionicons name="warning-outline" size={18} color={colors.statusDangerText} />
         <Text style={styles.failureTitle}>{failure.title}</Text>
       </View>
       <Text style={styles.failureBody}>{failure.body}</Text>
@@ -668,7 +668,7 @@ function Select(props: {
             <Ionicons
               name={checked ? 'checkbox' : 'square-outline'}
               size={24}
-              color={checked ? colors.primary : colors.muted}
+              color={checked ? colors.actionPrimary : colors.textMuted}
             />
             {o.material.thumbnail ? (
               <Image source={o.material.thumbnail} style={styles.thumb} />
@@ -747,7 +747,7 @@ function LinkRow({ url, send }: { url: string; send?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
     <View style={styles.linkRow}>
-      <Ionicons name="link" size={18} color={colors.text} />
+      <Ionicons name="link" size={18} color={colors.textPrimary} />
       <Text style={[styles.body, styles.grow]} numberOfLines={1} ellipsizeMode="middle">
         {url}
       </Text>
@@ -774,7 +774,7 @@ function Done({ page, manage }: { page: SharePage; manage: () => void }) {
   return (
     <>
       <View style={[styles.box, styles.center]}>
-        <Ionicons name="checkmark-circle-outline" size={36} color={colors.primary} />
+        <Ionicons name="checkmark-circle-outline" size={36} color={colors.actionPrimary} />
         <Text style={styles.heading}>공유 페이지를 만들었어요</Text>
         <Text style={styles.body}>미리보기와 같은 자료 {page.content.entries.length}개가 공개돼요.</Text>
       </View>
@@ -844,7 +844,7 @@ function MapView({ map }: { map: SharedMap }) {
   return (
     <View style={styles.entry}>
       <View style={styles.row}>
-        <Ionicons name="location-outline" size={16} color={colors.muted} />
+        <Ionicons name="location-outline" size={16} color={colors.textMuted} />
         <Text style={[styles.label, styles.grow]}>위치 · {MAP_BASIS[map.kind]}</Text>
       </View>
       {line !== '' && <Text style={styles.body}>{line}</Text>}
@@ -911,28 +911,28 @@ function EntryView({ entry: e }: { entry: ShareEntry }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface },
+  screen: { flex: 1, backgroundColor: colors.bgPage },
   content: { padding: 16, gap: 12, paddingBottom: 40 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  heading: { fontSize: 17, fontWeight: '700', color: colors.text },
+  heading: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
   step: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
-  muted: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 40 },
-  mutedInline: { color: colors.muted, fontSize: 12 },
+  muted: { fontSize: 15, color: colors.textMuted, textAlign: 'center', marginTop: 40 },
+  mutedInline: { color: colors.textMuted, fontSize: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   grow: { flex: 1, gap: 3 },
   center: { alignItems: 'center' },
-  body: { fontSize: 15, lineHeight: 22, color: colors.text },
-  strong: { fontSize: 15, fontWeight: '500', color: colors.text },
-  label: { fontSize: 13, fontWeight: '500', color: colors.muted },
+  body: { fontSize: 15, lineHeight: 22, color: colors.textPrimary },
+  strong: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
+  label: { fontSize: 13, fontWeight: '500', color: colors.textMuted },
   caption: { fontSize: 12, lineHeight: 17, color: colors.textSecondary },
-  action: { fontSize: 15, fontWeight: '500', color: colors.primary },
-  link: { color: colors.primary },
+  action: { fontSize: 15, fontWeight: '500', color: colors.actionPrimary },
+  link: { color: colors.actionPrimary },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: colors.card,
-    borderColor: colors.border,
+    backgroundColor: colors.bgCard,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 14,
     paddingHorizontal: 12,
@@ -940,11 +940,11 @@ const styles = StyleSheet.create({
   },
   dimmed: { opacity: 0.5 },
   thumb: { width: 48, height: 48, borderRadius: 10 },
-  thumbEmpty: { backgroundColor: colors.wallpaper, alignItems: 'center', justifyContent: 'center' },
+  thumbEmpty: { backgroundColor: colors.bgWallpaper, alignItems: 'center', justifyContent: 'center' },
   warnBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: colors.notice,
-    color: colors.warnText,
+    backgroundColor: colors.statusWarnBg,
+    color: colors.statusWarnText,
     fontSize: 13,
     fontWeight: '500',
     borderRadius: 6,
@@ -953,49 +953,49 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   box: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
+    backgroundColor: colors.bgCard,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 14,
     gap: 10,
   },
-  neutralBadge: { backgroundColor: colors.neutral, color: colors.textSecondary },
-  info: { backgroundColor: colors.primarySoft, borderRadius: 14, padding: 14, gap: 6 },
-  infoTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.primary },
-  infoBody: { fontSize: 12, color: colors.primary },
-  inline: { alignSelf: 'flex-start', backgroundColor: colors.surface, paddingHorizontal: 18 },
-  labelAction: { fontSize: 13, fontWeight: '500', color: colors.primary },
-  notes: { backgroundColor: colors.neutral, borderRadius: 14, padding: 14, gap: 6 },
-  notice: { backgroundColor: colors.notice, color: colors.warnText, fontSize: 13, borderRadius: 12, padding: 12 },
-  warn: { backgroundColor: colors.notice, borderRadius: 14, padding: 14, gap: 6 },
-  warnTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.warnText },
-  warnBody: { fontSize: 12, color: colors.warnText },
-  failure: { backgroundColor: colors.dangerSoft, borderRadius: 14, padding: 14, gap: 6 },
-  failureTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.danger },
-  failureBody: { fontSize: 12, color: colors.danger },
+  neutralBadge: { backgroundColor: colors.statusNeutralBg, color: colors.textSecondary },
+  info: { backgroundColor: colors.statusInfoBg, borderRadius: 14, padding: 14, gap: 6 },
+  infoTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.actionPrimary },
+  infoBody: { fontSize: 12, color: colors.actionPrimary },
+  inline: { alignSelf: 'flex-start', backgroundColor: colors.bgPage, paddingHorizontal: 18 },
+  labelAction: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
+  notes: { backgroundColor: colors.statusNeutralBg, borderRadius: 14, padding: 14, gap: 6 },
+  notice: { backgroundColor: colors.statusWarnBg, color: colors.statusWarnText, fontSize: 13, borderRadius: 12, padding: 12 },
+  warn: { backgroundColor: colors.statusWarnBg, borderRadius: 14, padding: 14, gap: 6 },
+  warnTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.statusWarnText },
+  warnBody: { fontSize: 12, color: colors.statusWarnText },
+  failure: { backgroundColor: colors.statusDangerBg, borderRadius: 14, padding: 14, gap: 6 },
+  failureTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.statusDangerText },
+  failureBody: { fontSize: 12, color: colors.statusDangerText },
   retry: { alignSelf: 'flex-start' },
-  frame: { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 14 },
+  frame: { backgroundColor: colors.bgCard, borderColor: colors.borderSubtle, borderWidth: 1, borderRadius: 16, padding: 14 },
   page: { gap: 10 },
-  neutral: { backgroundColor: colors.neutral, borderRadius: 12, padding: 12, gap: 6 },
+  neutral: { backgroundColor: colors.statusNeutralBg, borderRadius: 12, padding: 12, gap: 6 },
   entry: { gap: 6 },
-  framed: { borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 12 },
-  image: { width: '100%', height: 200, borderRadius: 10, backgroundColor: colors.wallpaper },
+  framed: { borderColor: colors.borderSubtle, borderWidth: 1, borderRadius: 12, padding: 12 },
+  image: { width: '100%', height: 200, borderRadius: 10, backgroundColor: colors.bgWallpaper },
   linkRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: colors.card,
-    borderColor: colors.border,
+    backgroundColor: colors.bgCard,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
   badge: {
-    backgroundColor: colors.primarySoft,
-    color: colors.primary,
+    backgroundColor: colors.statusInfoBg,
+    color: colors.actionPrimary,
     fontSize: 13,
     fontWeight: '500',
     borderRadius: 6,
@@ -1004,25 +1004,25 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   footer: { padding: 16, paddingTop: 8 },
-  primary: { backgroundColor: colors.primary, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
-  primaryText: { fontSize: 15, fontWeight: '500', color: colors.surface },
+  primary: { backgroundColor: colors.actionPrimary, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
+  primaryText: { fontSize: 15, fontWeight: '500', color: colors.bgPage },
   secondary: {
     height: 48,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  secondaryText: { fontSize: 15, fontWeight: '500', color: colors.text },
+  secondaryText: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
   disabled: { opacity: 0.5 },
   textButton: { height: 48, alignItems: 'center', justifyContent: 'center' },
   endButton: { alignItems: 'center', paddingVertical: 16, marginTop: 12 },
-  danger: { fontSize: 15, fontWeight: '500', color: colors.danger },
-  dangerButton: { backgroundColor: colors.danger, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  danger: { fontSize: 15, fontWeight: '500', color: colors.statusDangerText },
+  dangerButton: { backgroundColor: colors.statusDangerText, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   backdrop: { flex: 1, backgroundColor: 'rgba(26,26,26,0.4)' },
   sheet: {
-    backgroundColor: colors.card,
+    backgroundColor: colors.bgCard,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 16,

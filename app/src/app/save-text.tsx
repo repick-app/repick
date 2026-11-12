@@ -64,22 +64,22 @@ export default function SaveText() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   body: { flex: 1, padding: 16, gap: 12 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  title: { fontSize: 17, fontWeight: '700', color: colors.text },
-  link: { fontSize: 16, fontWeight: '600', color: colors.primary },
+  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  link: { fontSize: 16, fontWeight: '600', color: colors.actionPrimary },
   disabled: { opacity: 0.4 },
   input: {
     flex: 1,
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     padding: 16,
     fontSize: 16,
     lineHeight: 24,
-    color: colors.text,
+    color: colors.textPrimary,
   },
-  error: { color: colors.danger, fontSize: 14 },
+  error: { color: colors.statusDangerText, fontSize: 14 },
 });

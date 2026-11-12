@@ -99,19 +99,19 @@ export default function SignIn() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   body: { flex: 1, paddingHorizontal: 16, paddingBottom: 16 },
   intro: { flexGrow: 1, justifyContent: 'center', gap: 12 },
-  logo: { fontSize: 22, fontWeight: '800', color: colors.text },
-  title: { fontSize: 24, fontWeight: '700', color: colors.text, lineHeight: 34 },
-  subtitle: { fontSize: 15, color: colors.muted, lineHeight: 22 },
+  logo: { fontSize: 22, fontWeight: '800', color: colors.textPrimary },
+  title: { fontSize: 24, fontWeight: '700', color: colors.textPrimary, lineHeight: 34 },
+  subtitle: { fontSize: 15, color: colors.textMuted, lineHeight: 22 },
   form: { gap: 10 },
-  message: { color: colors.danger, fontSize: 14 },
+  message: { color: colors.statusDangerText, fontSize: 14 },
   disabled: { opacity: 0.5 },
   // Figma A1 ‘Google로 계속하기’·‘카카오로 계속하기’(Secondary 버튼)
   secondary: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
     height: 48,
@@ -119,6 +119,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  secondaryText: { color: colors.text, fontSize: 15, fontWeight: '500' },
-  link: { color: colors.primary, fontSize: 15, fontWeight: '500' },
+  secondaryText: { color: colors.textPrimary, fontSize: 15, fontWeight: '500' },
+  link: { color: colors.actionPrimary, fontSize: 15, fontWeight: '500' },
 });

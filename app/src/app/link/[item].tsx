@@ -8,7 +8,7 @@ import type { LinkCompared, LinkComparison, LinkDecision, TargetCard } from '../
 import { LinkFailedBanner } from '../../organization';
 import { colors } from '../../ui';
 
-const WARN = '#7A4B00';
+const WARN = colors.statusWarnText;
 
 /** 후보·현재 연결·직접 고른 대상 카드: 맞는 점·다른 점·내 보관함의 이 대상 자료 수 */
 function TargetChoice({
@@ -141,7 +141,7 @@ export default function LinkScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}>
-            <Ionicons name="chevron-back" size={24} color={colors.text} />
+            <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           </Pressable>
           <Text style={styles.heading}>{name} 연결 확인</Text>
         </View>
@@ -156,7 +156,7 @@ export default function LinkScreen() {
           />
         )}
         <View style={styles.scope}>
-          <Ionicons name="checkbox-outline" size={18} color={colors.primary} />
+          <Ionicons name="checkbox-outline" size={18} color={colors.actionPrimary} />
           <Text style={styles.scopeText}>
             이 자료의 {name} 연결만 바뀌어요. {others.length > 0 ? `같은 자료의 ${others.join('·')} 연결·` : ''}원본·메모·분류는
             그대로예요.
@@ -255,37 +255,37 @@ function TextButton({ label, onPress, disabled }: { label: string; onPress: () =
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { padding: 16, gap: 12, paddingBottom: 24 },
-  muted: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 40 },
+  muted: { fontSize: 15, color: colors.textMuted, textAlign: 'center', marginTop: 40 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  heading: { fontSize: 17, fontWeight: '700', color: colors.text },
-  scope: { flexDirection: 'row', gap: 8, backgroundColor: colors.primarySoft, borderRadius: 12, padding: 12 },
-  scopeText: { flex: 1, fontSize: 12, lineHeight: 17, color: colors.primary },
-  label: { fontSize: 13, fontWeight: '500', color: colors.muted },
-  clues: { fontSize: 15, lineHeight: 22, color: colors.text, marginTop: 4 },
+  heading: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+  scope: { flexDirection: 'row', gap: 8, backgroundColor: colors.statusInfoBg, borderRadius: 12, padding: 12 },
+  scopeText: { flex: 1, fontSize: 12, lineHeight: 17, color: colors.actionPrimary },
+  label: { fontSize: 13, fontWeight: '500', color: colors.textMuted },
+  clues: { fontSize: 15, lineHeight: 22, color: colors.textPrimary, marginTop: 4 },
   confirm: { fontSize: 12, color: WARN },
-  choice: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 14, gap: 6 },
-  choiceSelected: { borderColor: colors.primary, borderWidth: 2 },
+  choice: { backgroundColor: colors.bgPage, borderColor: colors.borderSubtle, borderWidth: 1, borderRadius: 14, padding: 14, gap: 6 },
+  choiceSelected: { borderColor: colors.actionPrimary, borderWidth: 2 },
   choiceHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  radioOn: { borderColor: colors.primary, backgroundColor: colors.primary },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },
-  choiceName: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.text },
-  badge: { fontSize: 12, fontWeight: '600', color: WARN, backgroundColor: colors.notice, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden' },
-  matches: { fontSize: 12, color: '#3C3C40' },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.borderSubtle, alignItems: 'center', justifyContent: 'center' },
+  radioOn: { borderColor: colors.actionPrimary, backgroundColor: colors.actionPrimary },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.textOnAction },
+  choiceName: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.textPrimary },
+  badge: { fontSize: 12, fontWeight: '600', color: WARN, backgroundColor: colors.statusWarnBg, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden' },
+  matches: { fontSize: 12, color: colors.textSecondary },
   differences: { fontSize: 12, color: WARN },
-  meta: { fontSize: 12, color: colors.muted },
+  meta: { fontSize: 12, color: colors.textMuted },
   search: { gap: 8 },
-  input: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 12, padding: 12, fontSize: 15, color: colors.text },
-  result: { backgroundColor: colors.surface, borderRadius: 12, padding: 12, gap: 2 },
+  input: { backgroundColor: colors.bgPage, borderColor: colors.borderSubtle, borderWidth: 1, borderRadius: 12, padding: 12, fontSize: 15, color: colors.textPrimary },
+  result: { backgroundColor: colors.bgPage, borderRadius: 12, padding: 12, gap: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   textButton: { height: 48, paddingHorizontal: 12, justifyContent: 'center' },
-  textButtonText: { fontSize: 15, fontWeight: '500', color: colors.primary },
-  disabledText: { color: colors.muted },
+  textButtonText: { fontSize: 15, fontWeight: '500', color: colors.actionPrimary },
+  disabledText: { color: colors.textMuted },
   footer: { padding: 16, gap: 8 },
-  applying: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.primary, backgroundColor: colors.primarySoft, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
-  primary: { height: 48, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  applying: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.actionPrimary, backgroundColor: colors.statusInfoBg, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
+  primary: { height: 48, borderRadius: 12, backgroundColor: colors.actionPrimary, alignItems: 'center', justifyContent: 'center' },
   primaryDisabled: { opacity: 0.4 },
-  primaryText: { fontSize: 15, fontWeight: '500', color: '#fff' },
+  primaryText: { fontSize: 15, fontWeight: '500', color: colors.textOnAction },
 });
