@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { AccountView } from './account';
 import type { SessionState } from './core/session';
+import type { SearchFixture } from './app/search';
 import type { BundleCard, ReviewList, SuggestionList } from './core/store';
 import type { Card } from './materials';
 
@@ -20,6 +21,10 @@ export type Fixture = {
   account?: AccountView;
   /** 루트 레이아웃의 짧은 알림(B9 121:1155). inTabs가 그린다. */
   notice?: string;
+  /** 보관함 선택 모드로 열고 이 자료를 고른 상태(C5 124:1248) */
+  selected?: string[];
+  /** 다시 찾기 화면의 검색어·조건·결과(D2·안1). 있으면 서버에 묻지 않는다. */
+  search?: SearchFixture;
 };
 
 const FixtureContext = createContext<Fixture | null>(null);
