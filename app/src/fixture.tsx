@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { AccountView } from './account';
 import type { SessionState } from './core/session';
 import type { BundleCard, ReviewList, SuggestionList } from './core/store';
 import type { Card } from './materials';
@@ -16,6 +17,9 @@ export type Fixture = {
   quickTerms?: string[];
   online?: boolean;
   auth?: SessionState;
+  account?: AccountView;
+  /** 루트 레이아웃의 짧은 알림(B9 121:1155). inTabs가 그린다. */
+  notice?: string;
 };
 
 const FixtureContext = createContext<Fixture | null>(null);
