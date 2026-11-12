@@ -6,10 +6,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { BundleRef, Detail, Organization } from '../../core/store';
 import { useDeleteMaterials } from '../../deletion';
+import { Button } from '../../design';
 import { EnrichSheet, PhotoLocation, SupplementCards, enrichBand } from '../../enrich';
 import { WaitingBudgetBand } from '../../materials';
 import { LinkFailedBanner, OrganizationView, reviewSummaries } from '../../organization';
-import { colors } from '../../ui';
+import { useFixture } from '../../fixture';
+import { colors, space } from '../../ui';
 
 async function saveToPhotos(id: string) {
   try {
@@ -129,11 +131,14 @@ const LINK_ERROR: Record<string, string> = {
 
 export default function MaterialDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const fixture = useFixture();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [reload, setReload] = useState(0);
   const [retryFailed, setRetryFailed] = useState(false);
   // 단서 더하기 시트를 연 항목
   const [enriching, setEnriching] = useState<Organization['items'][number] | null>(null);
+  // 항목별 연결 결정의 반영 중·반영 실패. 디자인 확인 화면은 고정 데이터를 쓴다.
+  const linkState = (itemId: string) => fixture?.linkWork?.[itemId] ?? store.linkState(itemId);
   // 처리 중인 제안 응답의 범위와 실패 여부
   const [decision, setDecision] = useState<{ itemId: string | null; failed: boolean } | null>(null);
 
@@ -185,6 +190,12 @@ export default function MaterialDetail() {
   }, [detail]);
 
   useEffect(() => {
+    if (fixture?.detail) {
+      const d = fixture.detail;
+      setDetail(d);
+      if (d.source !== 'unavailable') setEnriching(d.snapshot.organization?.items.find((i) => i.id === fixture.enrichItem) ?? null);
+      return;
+    }
     let current = true;
     store.detail(id).then(
       (value) => current && setDetail(value),
@@ -193,7 +204,7 @@ export default function MaterialDetail() {
     return () => {
       current = false;
     };
-  }, [id, reload]);
+  }, [id, reload, fixture]);
 
   async function retry() {
     setRetryFailed(false);
@@ -243,10 +254,11 @@ export default function MaterialDetail() {
   const openLink = (item: string, target?: string) =>
     router.push({ pathname: '/link/[item]', params: { item, ...(target ? { target } : {}) } });
   const saveMemo = (memo: string) => store.saveMaterialMemo(id, memo).then(() => setReload((n) => n + 1));
-  const band =
+  const enrich =
     detail?.source === 'server'
       ? enrichBand(detail, { onRetry: () => void retry(), onEnrich: setEnriching, retryFailed })
       : null;
+  const band = enrich?.band;
   const review = detail && detail.source !== 'unavailable' && detail.snapshot.organization
     ? reviewSummaries(detail.snapshot.organization)
     : [];
@@ -326,14 +338,14 @@ export default function MaterialDetail() {
             )}
             {editable &&
               detail.snapshot.organization?.items
-                .filter((i) => store.linkState(i.id)?.state === 'failed')
+                .filter((i) => linkState(i.id)?.state === 'failed')
                 .map((i) => (
                   <LinkFailedBanner
                     key={`link-failed:${i.id}`}
                     name={i.name?.value || '이 대상'}
                     // 다시 보냈는데 한 번 더 확인이 필요하면 차이를 보여 주는 연결 비교로 간다.
                     onRetry={() => {
-                      const target = store.linkState(i.id)?.decision.targetId ?? undefined;
+                      const target = linkState(i.id)?.decision.targetId ?? undefined;
                       void store.retryLink(i.id).then((r) => r === 'conflict' && openLink(i.id, target), () => {});
                     }}
                     onCancel={() => store.cancelLink(i.id)}
@@ -358,7 +370,12 @@ export default function MaterialDetail() {
             )}
             {detail.processing === 'waiting_budget' && <WaitingBudgetBand />}
             {editable && detail.snapshot.kind === 'image' && detail.hasLocation && (
-              <PhotoLocation id={id} enabled={!!detail.locationEnabled} onChanged={() => setReload((n) => n + 1)} />
+              <PhotoLocation
+                id={id}
+                enabled={!!detail.locationEnabled}
+                organization={detail.snapshot.organization}
+                onChanged={() => setReload((n) => n + 1)}
+              />
             )}
             {detail.snapshot.organization && (
               <OrganizationView
@@ -372,7 +389,7 @@ export default function MaterialDetail() {
                 onDecide={editable ? decide : undefined}
                 onLink={editable ? openLink : undefined}
                 onEnrich={editable ? setEnriching : undefined}
-                linkWork={editable ? store.linkState : undefined}
+                linkWork={editable ? linkState : undefined}
               />
             )}
             {editable && !detail.snapshot.organization && detail.processing !== 'done' && (
@@ -427,6 +444,13 @@ export default function MaterialDetail() {
           </>
         )}
       </ScrollView>
+      {enrich?.action && (
+        // 단서 보완 실패·보완 후에도 정하지 못함의 아래 버튼 줄(S5 109:979·S6 109:1019). 왼쪽 절반(나중에)은 기능이 없어 비워 둔다.
+        <View style={styles.enrichFooter}>
+          <View style={styles.enrichHalf} />
+          <Button label={enrich.action.label} onPress={enrich.action.onPress} style={styles.enrichHalf} />
+        </View>
+      )}
       {deletion.element}
       <EnrichSheet materialId={id} item={enriching} onClose={() => setEnriching(null)} onAdded={() => setReload((n) => n + 1)} />
     </SafeAreaView>
@@ -436,6 +460,8 @@ export default function MaterialDetail() {
 const card = { backgroundColor: colors.bgPage, borderRadius: 12, padding: 14, gap: 6 };
 
 const styles = StyleSheet.create({
+  enrichFooter: { flexDirection: 'row', gap: space.s10, paddingHorizontal: space.s16, paddingBottom: space.s24 },
+  enrichHalf: { flex: 1 },
   kept: { backgroundColor: colors.statusNeutralBg, borderRadius: 14, padding: 14, gap: 10 },
   keptTitle: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
   keptBody: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
