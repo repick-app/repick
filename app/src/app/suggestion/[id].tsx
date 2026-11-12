@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionBar, BackHeader, CheckRow, FailureBand, RangeRow, clueText, toggled } from '../../bundles';
 import { store } from '../../core/expo';
-import { objectParticle } from '../../core/particle';
+import { objectParticle } from '../../core/korean';
 import type { SuggestionDetail } from '../../core/store';
 import { Button } from '../../design';
 import { useFixture, useScreenParams } from '../../fixture';

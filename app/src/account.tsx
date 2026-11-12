@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useShareIntentContext } from 'expo-share-intent';
 import { useCallback, useMemo, useState } from 'react';
-import { BackHandler, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import { session, store } from './core/expo';
 import type { AccountInfo, Provider } from './core/session';
 import { planShare } from './core/share';
@@ -190,12 +190,7 @@ export function SignedOutShareSheet() {
 }
 
 const styles = StyleSheet.create({
-  warn: { backgroundColor: colors.statusWarnBg, borderRadius: 14, padding: 14, gap: 4 },
-  warnTitle: { fontSize: 15, fontWeight: '500', color: colors.statusWarnText },
-  warnBody: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
   hiddenCard: { backgroundColor: colors.bgPage, borderRadius: radius.card, padding: space.s14 },
-  primary: { backgroundColor: colors.actionPrimary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '500' },
   // A5 115:1142·115:1143
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
   sheet: {

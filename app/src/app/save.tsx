@@ -1,54 +1,63 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Button } from '../design';
+import type { IconName } from '../icons';
 import { pickPhotos } from '../photos';
-import { colors } from '../ui';
+import { OptionRow } from '../saving';
+import { colors, radius, size, space, type } from '../ui';
 
-type Option = { label: string; icon: ComponentProps<typeof Ionicons>['name']; onPress: () => void };
+type Option = { title: string; name: string; body: string; icon: IconName; onPress: () => void };
 
 const options: Option[] = [
   {
-    label: '사진 가져오기',
-    icon: 'images-outline',
+    title: '사진 가져오기',
+    name: '사진 가져오기',
+    body: '캡처·사진첩의 이미지',
+    icon: 'image',
     onPress: async () => {
       if (await pickPhotos()) router.replace('/save-photos');
     },
   },
-  { label: '촬영', icon: 'camera-outline', onPress: () => router.replace('/camera') },
-  { label: '링크', icon: 'link-outline', onPress: () => router.replace('/save-link') },
-  { label: '텍스트', icon: 'document-text-outline', onPress: () => router.replace('/save-text') },
+  { title: '촬영하기', name: '촬영', body: '지금 보고 있는 것을 찍어 저장', icon: 'camera', onPress: () => router.replace('/camera') },
+  { title: '링크 붙여넣기', name: '링크', body: '웹 페이지·영상 주소', icon: 'link', onPress: () => router.replace('/save-link') },
+  { title: '텍스트 메모', name: '텍스트', body: '직접 적거나 붙여넣은 글', icon: 'text', onPress: () => router.replace('/save-text') },
 ];
 
+/** 저장 입력 선택(B 32:129). 시트 모양·배경 흐림은 네이티브 formSheet가 그린다. */
 export default function SaveSheet() {
   return (
     <View style={styles.sheet}>
-      <Text style={styles.title}>무엇을 저장할까요?</Text>
-      <View style={styles.grid}>
-        {options.map(({ label, icon, onPress }) => (
-          <Pressable key={label} style={styles.option} onPress={onPress} accessibilityRole="button">
-            <Ionicons name={icon} size={26} color={colors.actionPrimary} />
-            <Text style={styles.label}>{label}</Text>
-          </Pressable>
-        ))}
+      <View style={styles.handle} />
+      <View style={styles.header}>
+        <Text style={[type.heading, styles.title]} accessibilityRole="header">
+          무엇을 저장할까요?
+        </Text>
+        <Text style={[type.caption, styles.muted]}>저장하면 바로 보관함에 남고, 정리는 이어서 진행돼요.</Text>
       </View>
+      {options.map((option) => (
+        <OptionRow key={option.title} {...option} />
+      ))}
+      <Button kind="secondary" label="취소" onPress={() => router.back()} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  sheet: { padding: 20, gap: 16, backgroundColor: colors.bgGround },
-  title: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  option: {
-    width: '48%',
+  sheet: {
     backgroundColor: colors.bgPage,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingVertical: 18,
-    alignItems: 'center',
-    gap: 6,
+    paddingTop: space.s12,
+    paddingBottom: space.s32,
+    paddingHorizontal: space.s16,
+    gap: space.s6,
   },
-  label: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+  handle: {
+    alignSelf: 'center',
+    width: size.handleWidthWide,
+    height: size.handleHeight,
+    borderRadius: radius.handle,
+    backgroundColor: colors.borderSubtle,
+  },
+  header: { paddingVertical: space.s8, gap: space.s4 },
+  title: { color: colors.textPrimary },
+  muted: { color: colors.textMuted },
 });

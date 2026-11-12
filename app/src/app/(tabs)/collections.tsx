@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BundleRow, NameForm, freshSuggestions, useBundles, useSuggestions } from '../../bundles';
 import { store } from '../../core/expo';
-import { objectParticle } from '../../core/particle';
+import { objectParticle } from '../../core/korean';
 import type { SuggestionList } from '../../core/store';
 import { colors, radius, screenTop, space, type } from '../../ui';
 

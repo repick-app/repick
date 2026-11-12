@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useNetworkState } from 'expo-network';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';

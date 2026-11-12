@@ -87,8 +87,6 @@ export type Fixture = {
   enrichItem?: string;
   /** 사진 위치 사용을 끄려고 고르는 시트를 연 상태 */
   locationAsk?: boolean;
-  /** 카메라에서 방금 찍은 사진(촬영 후 확인 화면)과 경로 값(보완할 항목·이름) */
-  camera?: { photo: PickedPhoto; supplementFor?: string; label?: string };
   /**
    * 공유 화면(target-share/[id]). options는 store.shareOptions, 활성 공유는 share를 쓴다.
    * step: 공유가 없으면 'preview', 있으면 'refresh'(갱신 미리보기)·'done'(완료)로 연다. failure·ending은 실패 띠·종료 시트 상태다.
@@ -129,6 +127,19 @@ export type Fixture = {
   shareIntent?: Shared;
   /** 공유 받기 화면의 저장 결과(I10·I11·B8) */
   shareState?: 'saved' | 'failed';
+  /** 저장 입력 화면(G3)의 입력값·고른 사진·저장 실패(I1~I3, C, B6) */
+  saveInput?: { url?: string; text?: string; photos?: PickedPhoto[]; failure?: 'retry' | 'device_full' };
+  /** 앱 내 카메라: 찍은 사진(D11)과 경로 값(보완할 항목·이름), 권한(I6), 촬영 실패(I7), 저장 실패(B6) */
+  camera?: {
+    photo?: PickedPhoto;
+    supplementFor?: string;
+    label?: string;
+    granted?: boolean;
+    shotFailed?: boolean;
+    failure?: 'retry' | 'device_full';
+  };
+  /** 자료 상세 ••• 메뉴를 연 상태와 사진첩 저장 결과 알림(I8 89:969) */
+  materialMenu?: { open: boolean; toast?: 'saved' | 'failed' };
 };
 
 const FixtureContext = createContext<Fixture | null>(null);

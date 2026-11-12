@@ -224,8 +224,6 @@ const styles = StyleSheet.create({
   // 선택 모드(C5·M5): 위 여백은 content의 screenTop이 준다. 요소 사이 14, 마지막 요소와 첫 카드 사이 14(목록 gap 10 + 4)
   selectHead: { gap: space.s14, marginBottom: space.s4 },
   selectHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s8 },
-  selectTitle: { flex: 1, color: colors.textPrimary },
-  link: { color: colors.actionPrimary },
   secondary: { color: colors.textSecondary },
   action: { color: colors.actionPrimary },
   search: {
@@ -243,7 +241,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s14,
     paddingVertical: space.s12,
   },
-  empty: { fontSize: 15, color: colors.textMuted, textAlign: 'center', marginTop: 120 },
+  empty: { color: colors.textMuted, textAlign: 'center', marginTop: 120 },
   barRow: { flexDirection: 'row', gap: space.s10 },
   bundle: { flex: 3 },
   delete: { flex: 1, backgroundColor: colors.statusDangerText },
