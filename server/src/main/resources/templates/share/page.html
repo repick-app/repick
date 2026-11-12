@@ -18,15 +18,15 @@
 
   <section class="mapblock" th:if="${map != null}">
     <p class="label muted">
-      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <svg class="icon-secondary" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 14C8 14 3.33333 9.86667 3.33333 6.33333C3.33333 5.09566 3.825 3.90867 4.70017 3.0335C5.57534 2.15833 6.76232 1.66667 8 1.66667C9.23768 1.66667 10.4247 2.15833 11.2998 3.0335C12.175 3.90867 12.6667 5.09566 12.6667 6.33333C12.6667 9.86667 8 14 8 14Z"/><path d="M9.66667 6.33333C9.66667 7.25381 8.92047 8 8 8C7.07953 8 6.33333 7.25381 6.33333 6.33333C6.33333 5.41286 7.07953 4.66667 8 4.66667C8.92047 4.66667 9.66667 5.41286 9.66667 6.33333Z"/></svg>
       <span th:text="'위치 · ' + ${map.basis()}">위치 · 공유한 사람이 확인한 지도 링크</span>
     </p>
     <p class="body" th:if="${!map.line().isEmpty()}" th:text="${map.line()}">오름결 카페 · 제주 제주시 애월읍</p>
     <a class="button" th:href="${map.app()}" rel="noopener noreferrer" th:text="${map.action()}">네이버 지도에서 보기</a>
     <p class="actions">
-      <a class="label link" th:href="${map.web()}" rel="noopener noreferrer" target="_blank">웹 지도</a>
-      <button type="button" class="label link" th:attr="data-copy=${map.line()}"
-              onclick="var b=this,t=b.dataset.copy;navigator.clipboard?navigator.clipboard.writeText(t).then(function(){b.textContent='복사했어요'},function(){window.prompt('이름·주소',t)}):window.prompt('이름·주소',t)">이름·주소 복사</button>
+      <a class="label link with-icon" th:href="${map.web()}" rel="noopener noreferrer" target="_blank"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.25 7C12.25 9.8995 9.8995 12.25 7 12.25C4.1005 12.25 1.75 9.8995 1.75 7C1.75 4.1005 4.1005 1.75 7 1.75C9.8995 1.75 12.25 4.1005 12.25 7Z"/><path d="M1.75 7H5.6875M5.6875 7H8.3125M5.6875 7C5.6875 4.88542 6.125 2.77083 7 1.75C7.875 2.77083 8.3125 4.88542 8.3125 7M5.6875 7C5.6875 9.11458 6.125 11.2292 7 12.25C7.875 11.2292 8.3125 9.11458 8.3125 7M8.3125 7H12.25"/></svg><span>웹 지도</span></a>
+      <button type="button" class="label link with-icon" th:attr="data-copy=${map.line()}"
+              onclick="var b=this.lastChild,t=this.dataset.copy;navigator.clipboard?navigator.clipboard.writeText(t).then(function(){b.textContent='복사했어요'},function(){window.prompt('이름·주소',t)}):window.prompt('이름·주소',t)"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5.83333 4.66667H10.5C11.1443 4.66667 11.6667 5.189 11.6667 5.83333V10.5C11.6667 11.1443 11.1443 11.6667 10.5 11.6667H5.83333C5.189 11.6667 4.66667 11.1443 4.66667 10.5V5.83333C4.66667 5.189 5.189 4.66667 5.83333 4.66667Z"/><path d="M9.33333 4.66667V2.91667C9.33333 2.76196 9.27187 2.61358 9.16248 2.50419C9.05308 2.39479 8.90471 2.33333 8.75 2.33333H2.91667C2.76196 2.33333 2.61358 2.39479 2.50419 2.50419C2.39479 2.61358 2.33333 2.76196 2.33333 2.91667V8.75C2.33333 8.90471 2.39479 9.05308 2.50419 9.16248C2.61358 9.27187 2.76196 9.33333 2.91667 9.33333H4.66667"/></svg><span>이름·주소 복사</span></button>
     </p>
   </section>
 
@@ -41,9 +41,11 @@
          alt="공유한 사진">
     <p class="strong" th:if="${e.linkTitle() != null}" th:text="${e.linkTitle()}">페이지 제목</p>
     <p class="body pre" th:if="${e.text() != null}" th:text="${e.text()}">저장한 글</p>
-    <a class="label link" th:if="${e.url() != null}" th:href="${e.url()}" rel="noopener noreferrer" target="_blank"
-       th:text="${e.kind() == 'link' ? e.url() : '원본 링크 열기'}">원본 링크 열기</a>
-    <p class="notice" th:if="${e.linkFailed()}">원문 사이트가 지금 열리지 않아요. 저장된 내용만 보여드려요.</p>
+    <a class="label link" th:if="${e.url() != null and e.kind() == 'link'}" th:href="${e.url()}" rel="noopener noreferrer"
+       target="_blank" th:text="${e.url()}">https://…</a>
+    <a class="label link with-icon" th:if="${e.url() != null and e.kind() != 'link'}" th:href="${e.url()}"
+       rel="noopener noreferrer" target="_blank"><span>원본 링크 열기</span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.0833 5.83333V2.91667H8.16667M11.0833 2.91667L6.41667 7.58333M10.5 8.16667V10.5C10.5 10.6547 10.4385 10.8031 10.3291 10.9125C10.2198 11.0219 10.0714 11.0833 9.91667 11.0833H3.5C3.34529 11.0833 3.19692 11.0219 3.08752 10.9125C2.97813 10.8031 2.91667 10.6547 2.91667 10.5V4.08333C2.91667 3.92862 2.97813 3.78025 3.08752 3.67085C3.19692 3.56146 3.34529 3.5 3.5 3.5H5.83333"/></svg></a>
+    <div class="notice" th:if="${e.linkFailed()}"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 2.33333L12.25 11.6667H1.75L7 2.33333Z" stroke-linejoin="round"/><path d="M7 5.83333V8.16667M7 9.91667V10.2083" stroke-linecap="round"/></svg><p class="caption">원문 사이트가 지금 열리지 않아요. 저장된 내용만 보여드려요.</p></div>
     <p class="caption" th:if="${e.source() != null}">
       <span th:text="'출처 · ' + ${e.source().value()} + ' · ' + ${basis[e.source().basis()]}">출처</span>
       <a th:each="l : ${e.source().evidence()}" th:href="${l.url()}" rel="noopener noreferrer" target="_blank"
@@ -52,7 +54,7 @@
     <p class="caption" th:if="${e.source() == null and e.url() == null}"
        th:text="${e.camera() ? '출처 정보 없음 · 공유한 사람이 직접 촬영' : '출처 정보 없음'}">출처 정보 없음</p>
     <section class="box neutral" th:if="${e.ai() != null and !e.ai().isEmpty()}">
-      <p class="label">AI가 정리한 설명 · 추정 포함</p>
+      <p class="label"><svg class="icon-secondary" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 2V4.66667M8 11.3333V14M2 8H4.66667M11.3333 8H14M4 4L5.66667 5.66667M10.3333 10.3333L12 12M4 12L5.66667 10.3333M10.3333 5.66667L12 4"/></svg>AI가 정리한 설명 · 추정 포함</p>
       <p class="body" th:each="l : ${e.ai()}">
         <span class="muted" th:text="${l.label()}">요약</span>
         <span th:text="${l.value()}">값</span>
