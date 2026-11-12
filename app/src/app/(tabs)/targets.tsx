@@ -277,8 +277,8 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     borderWidth: size.border,
     borderRadius: radius.card,
-    paddingHorizontal: space.s14 - size.border,
-    paddingVertical: space.s12 - size.border,
+    paddingHorizontal: space.s14,
+    paddingVertical: space.s12,
   },
   // iOS TextInput은 lineHeight로 높이를 잡지 않아 줄 높이만큼 높이를 준다.
   searchInput: { flex: 1, color: colors.textPrimary, padding: 0, height: type.body.lineHeight },
@@ -300,8 +300,8 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     borderWidth: size.border,
     borderRadius: radius.card,
-    paddingHorizontal: space.s16 - size.border,
-    paddingVertical: space.s14 - size.border,
+    paddingHorizontal: space.s16,
+    paddingVertical: space.s14,
   },
   libraryBody: { flex: 1, gap: space.s2 },
   emptyBox: {
@@ -325,8 +325,8 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     borderWidth: size.border,
     borderRadius: radius.targetCard,
-    paddingHorizontal: space.s20 - size.border,
-    paddingVertical: space.s24 - size.border,
+    paddingHorizontal: space.s20,
+    paddingVertical: space.s24,
   },
   sheetRow: { flexDirection: 'row', alignItems: 'center', gap: space.s10, paddingVertical: space.s12 },
 });
