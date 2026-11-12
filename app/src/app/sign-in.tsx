@@ -76,6 +76,7 @@ export default function SignIn() {
         {offers('google') && (
           <Button
             kind="secondary"
+            icon="logo-google"
             label="Google로 계속하기"
             disabled={busy}
             onPress={() => continueWithProvider('google', obtainGoogleIdToken)}
@@ -84,6 +85,7 @@ export default function SignIn() {
         {offers('kakao') && (
           <Button
             kind="secondary"
+            icon="logo-kakao"
             label="카카오로 계속하기"
             disabled={busy}
             onPress={() => continueWithProvider('kakao', obtainKakaoIdToken)}

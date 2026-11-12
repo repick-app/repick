@@ -52,17 +52,19 @@ export function StatusBadge({ tone = 'info', label }: { tone?: Tone; label: stri
 }
 
 type ButtonKind = 'primary' | 'secondary' | 'text' | 'danger';
-/** repick/Button (Primary·Secondary·Text, 위험 124:1305). pill은 홈 ‘＋ 저장’처럼 모서리를 999로 둥글린 경우다. */
+/** repick/Button (Primary·Secondary·Text, 위험 124:1305). icon은 글 앞 18 아이콘(간격 8, Figma ‘아이콘 보이기’). pill은 홈 ‘＋ 저장’처럼 모서리를 999로 둥글린 경우다. */
 export function Button({
   kind = 'primary',
   label,
   pill,
+  icon,
   style,
   ...props
 }: Omit<PressableProps, 'style' | 'children'> & {
   kind?: ButtonKind;
   label: string;
   pill?: boolean;
+  icon?: IconName;
   style?: StyleProp<ViewStyle>;
 }) {
   return (
@@ -71,6 +73,7 @@ export function Button({
       {...props}
       style={[styles.button, BUTTON[kind], pill && styles.pill, props.disabled && styles.disabled, style]}
     >
+      {icon && <Icon name={icon} color={BUTTON_TEXT[kind]} size={size.icon18} />}
       <Text style={[type.bodyStrong, { color: BUTTON_TEXT[kind] }]} numberOfLines={1}>
         {label}
       </Text>
@@ -484,6 +487,8 @@ const styles = StyleSheet.create({
   },
   button: {
     height: size.button,
+    flexDirection: 'row',
+    gap: space.s8,
     paddingHorizontal: space.s18,
     borderRadius: radius.control,
     alignItems: 'center',

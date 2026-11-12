@@ -11,7 +11,8 @@ for f in sorted(src.glob('*.svg')):
     vb=t.get('viewBox'); shapes=[]
     # 첫 색이 아이콘 색(color)이다. 두 번째 색이 있는 아이콘(체크된 상자의 흰 체크 등)은 그 색을 그대로 둔다.
     paints=[v for el in t.iter() for k,v in el.attrib.items() if k in ('stroke','fill') and v!='none']
-    main=paints[0] if paints else None
+    # logo-*는 공급자 로고라 색을 바꾸지 않는다(모든 색을 그대로 둔다).
+    main=None if f.stem.startswith('logo-') else (paints[0] if paints else None)
     # 클립 경로 같은 정의(defs·clipPath·mask) 안의 모양은 그리지 않는다(icon/globe의 흰 rect).
     def drawn(node):
         for child in node:
@@ -42,7 +43,8 @@ for name,vb,shapes in entries:
     for tag,p in shapes: lines.append(f"    <{tag} {p} />")
     lines.append("  </>) },")
 lines+=["};","","export type IconName = keyof typeof ICONS;","",
-"export function Icon({ name, color, size }: { name: IconName; color: string; size?: number }) {",
+"/** color는 단색 아이콘의 색이다. logo-* 로고는 제 색을 그대로 쓴다. */",
+"export function Icon({ name, color = 'currentColor', size }: { name: IconName; color?: string; size?: number }) {",
 "  const icon = ICONS[name];",
 "  const s = size ?? icon.size;",
 "  return (",
