@@ -1,14 +1,26 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
 import type { ConditionCandidates, NarrowHit, SearchField, SearchHit, ServerMaterial } from '../core/store';
 import type { components } from '../api/schema';
-import { MaterialCard, QuickTerms, serverCard, useOnline } from '../materials';
-import { AXIS, type Filters, NO_FILTERS, NarrowButton, NarrowPanel, SelectedFilters, hasFilters, toQuery } from '../narrow';
-import { colors } from '../ui';
+import { useFixture } from '../fixture';
+import { Icon } from '../icons';
+import { type Evidence, MaterialCard, QuickTerms, serverCard, useOnline } from '../materials';
+import {
+  AXIS,
+  type Filters,
+  NO_FILTERS,
+  NarrowButton,
+  NarrowPanel,
+  SelectedFilters,
+  filterCount,
+  filterLabels,
+  hasFilters,
+  toQuery,
+} from '../narrow';
+import { colors, radius, screenTop, size, space, type } from '../ui';
 
 const FIELD: Record<SearchField, string> = {
   target_name: '이름',
@@ -28,7 +40,16 @@ const FIELD: Record<SearchField, string> = {
 
 type TermMatch = components['schemas']['TermMatch'];
 
-/** 카드 아래 ‘단어 일치’ 근거: 항목 · 필드(속성 이름) · 맞은 값 */
+/** 서버 기본 찾기 범위 전체를 찾았으면 시안(D2 130:1316) 문장으로, 아니면 찾은 범위를 나열한다. */
+function scopeText(scope?: SearchField[]) {
+  if (!scope?.length) return undefined;
+  if (scope.length === Object.keys(FIELD).length) return '정리된 이름·요약·메모와 원문에서 찾아봤어요.';
+  return `찾은 범위: ${scope.map((f) => FIELD[f]).join(' · ')}`;
+}
+
+const itemName = (item?: string) => (item ? `항목 ‘${item}’` : undefined);
+
+/** ‘단어 일치’ 근거 내용: 항목 · 필드(속성 이름): 맞은 값 */
 function termEvidence(match: TermMatch) {
   const field =
     match.field === 'attribute' && match.key
@@ -36,35 +57,50 @@ function termEvidence(match: TermMatch) {
       : match.field === 'classification' && match.key
         ? `분류(${AXIS[match.key] ?? match.key})`
         : FIELD[match.field];
-  return ['단어 일치', match.item, `${field}: ${match.value}`].filter(Boolean).join(' · ');
+  return [itemName(match.item), `${field}: ${match.value}`].filter(Boolean).join(' · ');
 }
 
-/** 카드 아래 근거 띠: 조건 일치(항목 · 맞는 값)와 단어 일치 */
-function evidence(hit: Hit) {
-  const lines = [];
+/** 카드 아래 근거 띠(안1-3 43:337): 조건 일치(항목 · 맞는 값)와 단어 일치 */
+function evidence(hit: Hit): Evidence[] | undefined {
+  const lines: Evidence[] = [];
   if (hit.conditionMatch) {
-    lines.push(['조건 일치', hit.conditionMatch.item, hit.conditionMatch.values.join(', ')].filter(Boolean).join(' · '));
+    lines.push({
+      label: '조건 일치',
+      text: [itemName(hit.conditionMatch.item), ...hit.conditionMatch.values].filter(Boolean).join(' · '),
+    });
   }
-  if (hit.match) lines.push(termEvidence(hit.match));
-  return lines.join('\n') || undefined;
+  if (hit.match) lines.push({ label: '단어 일치', text: termEvidence(hit.match) });
+  return lines.length ? lines : undefined;
 }
 
 type Hit = ServerMaterial & Partial<Pick<NarrowHit, 'conditionMatch'>> & Partial<Pick<SearchHit, 'match'>>;
-type Results = { hits: Hit[]; excluded: ServerMaterial[]; scope?: SearchField[] } | 'unavailable';
+export type Results = { hits: Hit[]; excluded: ServerMaterial[]; scope?: SearchField[] } | 'unavailable';
+/** 디자인 확인 화면의 다시 찾기 상태 */
+export type SearchFixture = {
+  q?: string;
+  filters?: Filters;
+  panelOpen?: boolean;
+  result?: Results;
+  candidates?: ConditionCandidates | null;
+};
 
 /** 다시 찾기: 기억나는 단어(일반 검색어)와 좁혀 찾기 조건으로 자료를 찾는다. */
 export default function Search() {
   const params = useLocalSearchParams<{ q?: string; narrow?: string }>();
+  // 디자인 확인 화면은 시안 상태를 넣고 서버에 묻지 않는다.
+  const fixture = useFixture()?.search;
+  const insets = useSafeAreaInsets();
   const online = useOnline();
-  const [input, setInput] = useState(params.q ?? '');
-  const [query, setQuery] = useState(params.q ?? '');
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [panelOpen, setPanelOpen] = useState(params.narrow === '1');
+  const [input, setInput] = useState(fixture?.q ?? params.q ?? '');
+  const [query, setQuery] = useState(fixture?.q ?? params.q ?? '');
+  const [filters, setFilters] = useState<Filters>(fixture?.filters ?? NO_FILTERS);
+  const [panelOpen, setPanelOpen] = useState(fixture?.panelOpen ?? params.narrow === '1');
   const [showExcluded, setShowExcluded] = useState(false);
-  const [result, setResult] = useState<Results | null>(null);
+  const [result, setResult] = useState<Results | null>(fixture?.result ?? null);
   // 내용 조건 후보는 패널을 처음 열 때 한 번 받는다(undefined: 받는 중, null: 실패).
-  const [candidates, setCandidates] = useState<ConditionCandidates | null | undefined>(undefined);
+  const [candidates, setCandidates] = useState<ConditionCandidates | null | undefined>(fixture?.candidates);
   useEffect(() => {
+    if (fixture) return;
     if (panelOpen && online && candidates === undefined) void store.conditions().then(setCandidates);
   }, [panelOpen, online, candidates]);
   const togglePanel = () => {
@@ -76,8 +112,11 @@ export default function Search() {
   const [attempt, setAttempt] = useState(0);
   const narrowing = hasFilters(filters);
   const active = narrowing || query.trim() !== '';
+  // 검색어 없이 조건만 적용하면 안1-3(43:309) 모양, 아니면 D1·D2 모양이다.
+  const applied = narrowing && query.trim() === '';
 
   useEffect(() => {
+    if (fixture) return;
     if (!active) return setResult(null);
     let alive = true;
     setResult(null);
@@ -105,27 +144,43 @@ export default function Search() {
 
   const loaded = result && result !== 'unavailable' ? result : null;
   const excludedCount = loaded?.excluded.length ?? 0;
+  const gap = applied ? styles.gapApplied : styles.gap;
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}>
-          <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
-        </Pressable>
-        <TextInput
-          style={styles.input}
-          value={input}
-          onChangeText={setInput}
-          onSubmitEditing={() => submit(input)}
-          placeholder="기억나는 단어로 찾기"
-          placeholderTextColor={colors.textMuted}
-          returnKeyType="search"
-          autoFocus={!params.q && params.narrow !== '1'}
-          editable={online}
-          accessibilityLabel="검색어"
-        />
+    <View style={[styles.screen, gap, { paddingTop: screenTop(insets.top) }]}>
+      <View style={[styles.top, gap]}>
+        <View style={styles.titleRow}>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}>
+            <Icon name="back" color={colors.textPrimary} size={size.icon} />
+          </Pressable>
+          <Text style={[applied ? type.heading : type.title, styles.text]} accessibilityRole="header">
+            보관함
+          </Text>
+        </View>
+        <View style={styles.searchRow}>
+          <View style={applied ? styles.fieldCompact : styles.field}>
+            <Icon
+              name={applied ? 'search' : 'search-alt'}
+              color={applied ? colors.textMuted : colors.textSecondary}
+              size={size.iconSmall}
+            />
+            <TextInput
+              style={[type.body, styles.input]}
+              value={input}
+              onChangeText={setInput}
+              onSubmitEditing={() => submit(input)}
+              placeholder="기억나는 단어로 찾기"
+              placeholderTextColor={colors.textMuted}
+              returnKeyType="search"
+              autoFocus={!fixture && !params.q && params.narrow !== '1'}
+              editable={online}
+              accessibilityLabel="검색어"
+            />
+          </View>
+          <NarrowButton onPress={togglePanel} expanded={panelOpen} applied={applied ? filterCount(filters) : undefined} />
+        </View>
+        {!online && <Text style={[type.caption, styles.muted]}>연결되면 쓸 수 있어요</Text>}
       </View>
-      {!online && <Text style={styles.hint}>연결되면 쓸 수 있어요</Text>}
       <FlatList
         data={loaded ? [...loaded.hits, ...(showExcluded ? loaded.excluded : [])] : []}
         keyExtractor={(m) => m.id}
@@ -135,97 +190,144 @@ export default function Search() {
             evidence={loaded && index >= loaded.hits.length ? '조건이 서로 다른 항목에 나뉘어 있어요' : evidence(item)}
           />
         )}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, applied ? styles.resultsApplied : gap]}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
-          <View style={styles.top}>
-            <NarrowButton onPress={togglePanel} expanded={panelOpen} />
+          // 안1-3은 결과끼리 12, 결과 앞뒤는 16이다.
+          <View style={[gap, applied && styles.headApplied]}>
             {panelOpen && online && <NarrowPanel filters={filters} onChange={setFilters} candidates={candidates} />}
-            <SelectedFilters filters={filters} onChange={setFilters} />
-            {!active && <QuickTerms onPick={submit} />}
+            <SelectedFilters filters={filters} onChange={setFilters} withQuery={!applied} />
+            {!active && <QuickTerms onPick={submit} title="내 보관함에서 자주 나온 말" variant="library" />}
+            {loaded && loaded.hits.length > 0 && (
+              <Text style={[type.label, styles.secondary]}>자료 {loaded.hits.length}개</Text>
+            )}
           </View>
         }
         ListFooterComponent={
           loaded && excludedCount > 0 && loaded.hits.length > 0 ? (
-            <Pressable onPress={() => setShowExcluded((v) => !v)} accessibilityRole="button" style={styles.excluded}>
-              <Text style={styles.excludedText}>
-                {showExcluded
-                  ? '넣지 않은 자료 접기'
-                  : `조건이 서로 다른 항목에만 맞는 자료 ${excludedCount}개는 넣지 않았어요 · 보기`}
+            // 안1-3 43:364 제외 안내
+            <View style={[styles.excluded, applied && styles.footApplied]}>
+              <Text style={[type.caption, styles.excludedText]}>
+                조건이 서로 다른 항목에만 있는 자료 {excludedCount}개는 넣지 않았어요.
               </Text>
-            </Pressable>
+              <Pressable
+                onPress={() => setShowExcluded((v) => !v)}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  showExcluded
+                    ? '넣지 않은 자료 접기'
+                    : `조건이 서로 다른 항목에만 맞는 자료 ${excludedCount}개는 넣지 않았어요 · 보기`
+                }
+                hitSlop={8}
+              >
+                <Text style={[type.label, styles.link]}>{showExcluded ? '접기' : '보기'}</Text>
+              </Pressable>
+            </View>
           ) : undefined
         }
         ListEmptyComponent={
           !active ? undefined : !result ? (
-            <Text style={styles.hint}>찾는 중…</Text>
+            <Text style={[type.caption, styles.muted]}>찾는 중…</Text>
           ) : result === 'unavailable' ? (
-            <Text style={styles.hint}>찾지 못했어요. 연결을 확인하고 다시 시도해 주세요.</Text>
-          ) : narrowing ? (
-            <View style={styles.empty} accessibilityLiveRegion="polite">
-              <Text style={styles.emptyTitle}>조건에 맞는 자료가 없어요</Text>
-              <View style={styles.actions}>
-                <Pressable style={styles.alt} onPress={clearConditions} accessibilityRole="button">
-                  <Text style={styles.altText}>조건 빼고 다시 찾기</Text>
-                </Pressable>
-                {excludedCount > 0 && (
-                  <Pressable style={styles.alt} onPress={() => setShowExcluded(true)} accessibilityRole="button">
-                    <Text style={styles.altText}>넣지 않은 자료 보기 · {excludedCount}</Text>
-                  </Pressable>
+            <Text style={[type.caption, styles.muted]}>찾지 못했어요. 연결을 확인하고 다시 시도해 주세요.</Text>
+          ) : (
+            // D2 130:1297 결과 없음 + 이렇게 찾아볼 수 있어요
+            <View style={gap} accessibilityLiveRegion="polite">
+              <View style={styles.emptyHead}>
+                <Text
+                  style={[type.heading, styles.text, styles.center]}
+                  accessibilityLabel={query.trim() ? `‘${query}’와 맞는 자료가 없어요` : undefined}
+                >
+                  {query.trim() ? `‘${query}’에 맞는 자료가 없어요` : '조건에 맞는 자료가 없어요'}
+                </Text>
+                {scopeText(result.scope) && (
+                  <Text
+                    style={[type.caption, styles.muted, styles.center]}
+                    accessibilityLabel={`찾은 범위: ${(result.scope ?? []).map((f) => FIELD[f]).join(' · ')}`}
+                  >
+                    {scopeText(result.scope)}
+                  </Text>
                 )}
               </View>
-            </View>
-          ) : (
-            <View style={styles.empty} accessibilityLiveRegion="polite">
-              <Text style={styles.emptyTitle}>‘{query}’와 맞는 자료가 없어요</Text>
-              <Text style={styles.hint}>찾은 범위: {(result.scope ?? []).map((f) => FIELD[f]).join(' · ')}</Text>
-              <Pressable style={styles.alt} onPress={() => router.push('/targets')} accessibilityRole="button">
-                <Text style={styles.altText}>대상 탭에서 찾기</Text>
-              </Pressable>
-              <Text style={styles.section}>자주 나온 말</Text>
-              <View style={styles.indent}>
-                <QuickTerms onPick={submit} />
+              <View style={styles.tips}>
+                <Text style={[type.label, styles.muted]}>이렇게 찾아볼 수 있어요</Text>
+                {narrowing && (
+                  <Tip onPress={clearConditions} label="조건 빼고 다시 찾기">· 좁혀 찾기 조건 ‘{filterLabels(filters).join(' · ')}’를 빼고 다시 찾기</Tip>
+                )}
+                {query.trim() !== '' && <Tip onPress={() => router.push('/targets')} label="대상 탭에서 찾기">· 같은 단어로 대상 탭에서 찾기</Tip>}
+                {excludedCount > 0 && (
+                  <Tip onPress={() => setShowExcluded(true)} label={`넣지 않은 자료 보기 · ${excludedCount}`}>· 다른 항목에만 맞아 넣지 않은 자료 {excludedCount}개 보기</Tip>
+                )}
               </View>
+              <QuickTerms onPick={submit} title="내 보관함에서 자주 나온 말" variant="library" />
             </View>
           )
         }
       />
-    </SafeAreaView>
+    </View>
+  );
+}
+
+/** 결과 없음 대안. 보이는 글은 시안(D2) 문구, 접근성 이름은 예전 단추 이름(label)이다. */
+function Tip({ onPress, label, children }: { onPress: () => void; label: string; children: ReactNode }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
+      <Text style={[type.body, styles.text]}>{children}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgGround },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8 },
-  input: {
+  // D2는 요소 사이 14, 안1-3은 16이다.
+  gap: { gap: space.s14 },
+  gapApplied: { gap: space.s16 },
+  resultsApplied: { gap: space.s12 },
+  headApplied: { paddingBottom: space.s4 },
+  footApplied: { marginTop: space.s4 },
+  top: { paddingHorizontal: space.s16 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  // D1·D2 130:1300: 테두리 없는 칸
+  field: {
     flex: 1,
-    fontSize: 16,
-    color: colors.textPrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s10,
     backgroundColor: colors.bgPage,
+    borderRadius: radius.card,
+    padding: space.s14,
+  },
+  // 안1-3 43:313: 테두리 칸
+  fieldCompact: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s8,
+    height: size.searchCompact,
+    backgroundColor: colors.bgPage,
+    borderWidth: size.border,
     borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    borderRadius: radius.control,
+    paddingHorizontal: space.s14,
   },
-  content: { padding: 16, gap: 10 },
-  top: { gap: 10 },
-  excluded: { paddingVertical: 12 },
-  excludedText: { fontSize: 14, color: colors.actionPrimary, textAlign: 'center' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  hint: { fontSize: 13, color: colors.textMuted, paddingHorizontal: 16 },
-  empty: { gap: 12 },
-  emptyTitle: { fontSize: 16, fontWeight: '600', color: colors.textPrimary, paddingHorizontal: 16 },
-  alt: {
-    alignSelf: 'flex-start',
-    marginHorizontal: 16,
-    borderColor: colors.actionPrimary,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+  input: { flex: 1, padding: 0, color: colors.textPrimary },
+  content: { paddingHorizontal: space.s16, paddingBottom: space.s32 },
+  text: { color: colors.textPrimary },
+  muted: { color: colors.textMuted },
+  secondary: { color: colors.textSecondary },
+  link: { color: colors.actionPrimary },
+  center: { textAlign: 'center' },
+  emptyHead: { paddingVertical: space.s24, gap: space.s6 },
+  tips: { backgroundColor: colors.bgPage, borderRadius: radius.card, padding: space.s14, gap: space.s8 },
+  excluded: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s8,
+    backgroundColor: colors.statusNeutralBg,
+    borderRadius: radius.control,
+    paddingHorizontal: space.s12,
+    paddingVertical: space.s10,
   },
-  altText: { fontSize: 14, fontWeight: '600', color: colors.actionPrimary },
-  section: { fontSize: 14, fontWeight: '600', color: colors.textPrimary, paddingHorizontal: 16 },
-  indent: { paddingHorizontal: 16 },
+  excludedText: { flex: 1, color: colors.textSecondary },
 });

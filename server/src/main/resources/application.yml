@@ -10,6 +10,8 @@ spring:
       # 파일 하나는 원본 크기 상한까지. 요청 전체는 원본 + HEIC 미리보기 + 필드를 담을 만큼.
       max-file-size: ${repick.storage.max-original-size}
       max-request-size: 64MB
+  # 정적 파일은 공유 웹 글꼴(static/fonts)뿐이다. 받는 사람이 다시 내려받지 않게 오래 캐시한다.
+  web.resources.cache.cachecontrol: { max-age: 365d, cache-public: true }
 
 logging:
   structured:

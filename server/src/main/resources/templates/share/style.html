@@ -1,31 +1,58 @@
-<!-- 공유 웹 공통 스타일. Figma 구현 기준 v1(공유 S8·S10)의 값 -->
+<!-- 공유 웹 공통 스타일. Figma 공유 S8~S10·P8(72:897, 72:933, 72:943, 78:998)의 값. 색은 Figma 변수 이름의 CSS 변수만 쓴다. -->
 <style th:fragment="style">
+  /* 받는 사람 IP가 바깥에 나가지 않게 글꼴을 이 서버에서 준다(static/fonts, SIL OFL). */
+  @font-face { font-family: "Noto Sans KR"; font-weight: 400; font-display: swap; src: url("/fonts/NotoSansKR_400Regular.woff2") format("woff2"); }
+  @font-face { font-family: "Noto Sans KR"; font-weight: 500; font-display: swap; src: url("/fonts/NotoSansKR_500Medium.woff2") format("woff2"); }
+  @font-face { font-family: "Noto Sans KR"; font-weight: 700; font-display: swap; src: url("/fonts/NotoSansKR_700Bold.woff2") format("woff2"); }
+  :root {
+    --bg-page: #ffffff;
+    --bg-card: #f2f2f4;
+    --bg-wallpaper: #e6e2da;
+    --border-subtle: #e3dfd6;
+    --text-primary: #141416;
+    --text-secondary: #3c3c40;
+    --text-muted: #6b6b67;
+    --text-on-action: #ffffff;
+    --action-primary: #1335c8;
+    --status-warn-bg: #fff1d2;
+    --status-warn-text: #7a4b00;
+    --status-neutral-bg: #eceae4;
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #f2f2f4; color: #141416; letter-spacing: -0.01em;
-         font-family: "Noto Sans KR", -apple-system, "Apple SD Gothic Neo", sans-serif; }
-  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 12px; }
+  /* 자간은 Figma 글자 스타일의 -1%다. */
+  body { margin: 0; background: var(--bg-card); color: var(--text-primary); letter-spacing: -0.01em;
+         font-family: "Noto Sans KR", -apple-system, "Apple SD Gothic Neo", sans-serif; -webkit-text-size-adjust: 100%; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 12px; }
   p { margin: 0; }
+  svg { display: block; flex: none; }
+  /* repick/Title·Heading·Body·Body Strong·Label·Caption */
   h1 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.4; }
   .heading { font-size: 17px; font-weight: 700; line-height: 1.4; }
-  .body { font-size: 15px; line-height: 1.5; }
+  .body { font-size: 15px; font-weight: 400; line-height: 1.5; }
   .strong { font-size: 15px; font-weight: 500; line-height: 1.5; }
-  .label { font-size: 13px; font-weight: 500; line-height: 1.4; color: #3c3c40; }
-  .caption { font-size: 12px; line-height: 1.4; color: #3c3c40; }
-  .muted { color: #6b6b67; }
+  .label { font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--text-secondary); }
+  .caption { font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--text-secondary); }
+  .muted { color: var(--text-muted); }
   .pre { white-space: pre-wrap; word-break: break-word; }
-  .link { color: #1335c8; text-decoration: none; word-break: break-all; }
+  .link { color: var(--action-primary); text-decoration: none; word-break: break-all; }
+  .with-icon { display: flex; align-items: center; gap: 4px; }
   .box { border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
-  .neutral { background: #eceae4; }
+  .box .label { display: flex; align-items: center; gap: 6px; }
+  .neutral { background: var(--status-neutral-bg); }
   .entry { display: flex; flex-direction: column; gap: 6px; }
-  .entry.framed { border: 1px solid #e3dfd6; border-radius: 12px; padding: 12px; }
-  .entry img { width: 100%; border-radius: 10px; background: #e6e2da; display: block; }
-  .notice { background: #fff1d2; color: #7a4b00; border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.4; }
-  .tag { font-size: 12px; color: #6b6b67; background: #f2f2f4; border-radius: 6px; padding: 1px 6px; }
-  .mapblock { border: 1px solid #e3dfd6; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .entry.framed { border: 1px solid var(--border-subtle); border-radius: 12px; padding: 12px; }
+  .entry img { width: 100%; border-radius: 10px; background: var(--bg-wallpaper); display: block; }
+  .notice { display: flex; align-items: center; gap: 6px; background: var(--status-warn-bg); color: var(--status-warn-text);
+            border-radius: 8px; padding: 8px 10px; }
+  .notice .caption { color: var(--status-warn-text); }
+  .tag { font-size: 12px; color: var(--text-muted); background: var(--bg-card); border-radius: 6px; padding: 1px 6px; }
+  .mapblock { border: 1px solid var(--border-subtle); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
   .mapblock .label { display: flex; align-items: center; gap: 6px; }
-  .button { display: flex; align-items: center; justify-content: center; height: 48px; border-radius: 12px; background: #1335c8;
-            color: #fff; font-size: 15px; font-weight: 500; text-decoration: none; }
-  .actions { display: flex; gap: 14px; }
-  .actions button { background: none; border: 0; padding: 0; font-family: inherit; cursor: pointer; }
+  .icon-secondary { color: var(--text-secondary); }
+  .button { display: flex; align-items: center; justify-content: center; height: 48px; padding: 0 18px; border-radius: 12px;
+            background: var(--action-primary); color: var(--text-on-action); font-size: 15px; font-weight: 500; line-height: 1.5;
+            text-decoration: none; }
+  .actions { display: flex; align-items: center; gap: 14px; }
+  .actions button { background: none; border: 0; padding: 0; font-family: inherit; letter-spacing: inherit; cursor: pointer; }
   .closed { min-height: 100vh; justify-content: center; text-align: center; }
 </style>
