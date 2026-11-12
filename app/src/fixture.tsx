@@ -1,6 +1,23 @@
 import { createContext, useContext } from 'react';
+import type { AccountView } from './account';
 import type { SessionState } from './core/session';
-import type { BundleCard, Detail, LinkComparison, LinkWork, ReviewList, SharePage, SuggestionList, TargetDetail, TargetList, TargetMap } from './core/store';
+import type { SearchFixture } from './app/search';
+import type {
+  BundleCard,
+  BundleRef,
+  DeletePreview,
+  Detail,
+  LinkComparison,
+  LinkWork,
+  LocalMaterial,
+  ReviewList,
+  SharePage,
+  SuggestionList,
+  TargetDetail,
+  TargetList,
+  TargetMap,
+} from './core/store';
+import type { EditFixture } from './app/edit/[id]';
 import type { Card } from './materials';
 import type { PickedPhoto } from './photos';
 
@@ -17,6 +34,25 @@ export type Fixture = {
   quickTerms?: string[];
   online?: boolean;
   auth?: SessionState;
+  account?: AccountView;
+  /** 루트 레이아웃의 짧은 알림(B9 121:1155). inTabs가 그린다. */
+  notice?: string;
+  /** 보관함 선택 모드로 열고 이 자료를 고른 상태(C5 124:1248) */
+  selected?: string[];
+  /** 다시 찾기 화면의 검색어·조건·결과(D2·안1). 있으면 서버에 묻지 않는다. */
+  search?: SearchFixture;
+  /** 자료 상세·정리 정보 수정이 읽는 자료(G5). 있으면 store.detail을 읽지 않는다. */
+  detail?: Detail;
+  /** 정리 정보를 고친 뒤 이 자료가 든 묶음 안내(N3 58:748) */
+  bundleNotice?: BundleRef[];
+  /** 정리 정보 수정 화면의 열린 탭·입력·저장 실패(N5 58:791) */
+  edit?: EditFixture;
+  /** 보내지 못한 자료(store.pending, B3·B5) */
+  pending?: LocalMaterial[];
+  /** 보내지 못한 자료 지우기 시트를 연 자료(B4 120:1155) */
+  pendingDelete?: string;
+  /** 자료 삭제 시트를 연 상태(C1~C3·C5b·C6). preview가 없으면 실패 시트다. */
+  deletion?: { ids: string[]; preview?: DeletePreview; failed?: 'sending' | 'error' };
   /** 대상 탭 목록(store.targets) */
   targets?: TargetList | 'unavailable';
   /** 대상 탭 검색 칸에 들어 있는 말 */
@@ -31,10 +67,10 @@ export type Fixture = {
   share?: SharePage | false;
   /** 대상 상세 위치 카드(store.targetMap). null은 카드 없음 */
   targetMap?: TargetMap | null;
+  /** 대상 삭제 시트를 연 상태(C4 124:1212) */
+  targetDelete?: boolean;
   /** 네이버 지도 앱을 열지 못한 상태(대체 수단 시트) */
   mapOpenFailed?: boolean;
-  /** 자료 상세가 읽는 자료(store.detail). 있으면 저장소·서버를 읽지 않는다. */
-  detail?: Detail;
   /** 항목별 연결 결정의 반영 중·반영 실패(store.linkState) */
   linkWork?: Record<string, LinkWork>;
   /** 항목 연결 비교(store.itemLink)와 고른 후보 */
