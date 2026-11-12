@@ -249,18 +249,24 @@ export function Band({
   );
 }
 
-/** 토글(33:256). 꺼짐은 status/neutral-bg, 켜짐은 action/primary. */
+/**
+ * 토글(33:256). 꺼짐은 status/neutral-bg, 켜짐은 action/primary, 손잡이 bg/page.
+ * compact(S1 69:928·P6 78:951): 44×26, 꺼짐 border/subtle, 손잡이 bg/card.
+ */
 export function Toggle({
   value,
   onValueChange,
   label,
   disabled,
+  compact,
 }: {
   value: boolean;
   onValueChange: (v: boolean) => void;
   label: string;
   disabled?: boolean;
+  compact?: boolean;
 }) {
+  const off = compact ? colors.borderSubtle : colors.statusNeutralBg;
   return (
     <Pressable
       onPress={() => onValueChange(!value)}
@@ -268,9 +274,9 @@ export function Toggle({
       accessibilityLabel={label}
       disabled={disabled}
       accessibilityState={{ checked: value, disabled }}
-      style={[styles.toggle, { backgroundColor: value ? colors.actionPrimary : colors.statusNeutralBg }]}
+      style={[styles.toggle, compact && styles.toggleCompact, { backgroundColor: value ? colors.actionPrimary : off }]}
     >
-      <View style={[styles.knob, value && styles.knobOn]} />
+      <View style={[styles.knob, value && styles.knobOn, compact && styles.knobCompact]} />
     </Pressable>
   );
 }
@@ -480,6 +486,13 @@ const styles = StyleSheet.create({
   },
   knob: { width: size.toggleKnob, height: size.toggleKnob, borderRadius: size.toggleKnob / 2, backgroundColor: colors.bgPage },
   knobOn: { alignSelf: 'flex-end' },
+  toggleCompact: {
+    width: size.toggleCompactWidth,
+    height: size.toggleCompactHeight,
+    borderRadius: radius.toggleCompact,
+    padding: (size.toggleCompactHeight - size.toggleKnob) / 2,
+  },
+  knobCompact: { backgroundColor: colors.bgCard },
   inlineToast: {
     flexDirection: 'row',
     alignItems: 'center',
