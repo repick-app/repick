@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionBar, RangeRow, toggled, useAddToBundle } from '../../bundles';
 import { store } from '../../core/expo';
 import { useDeleteMaterials } from '../../deletion';
@@ -25,9 +25,14 @@ export default function Library() {
   // pick: 묶음 상세 ‘＋ 자료 추가’에서 왔다(선택 모드로 열고 그 묶음을 미리 고른다).
   const { pick } = useScreenParams<{ pick?: string }>();
   const cards = useMaterials();
-  const fixture = useFixture()?.librarySelect;
+  const insets = useSafeAreaInsets();
+  const fx = useFixture();
+  // 보관함 선택 모드 고정 데이터: M5·M6은 librarySelect, C5는 selected
+  const fixture = fx?.librarySelect;
   // null = 선택 모드가 아님(Figma C5·M5)
-  const [selected, setSelected] = useState<Set<string> | null>(fixture ? new Set(fixture.selected) : null);
+  const [selected, setSelected] = useState<Set<string> | null>(
+    fixture ? new Set(fixture.selected) : fx?.selected ? new Set(fx.selected) : null,
+  );
   // 선택 모드 안에서 찾기. 결과가 있으면 그 결과가 ‘현재 결과’다.
   const [query, setQuery] = useState(fixture?.query ?? '');
   const [hits, setHits] = useState<Card[] | 'unavailable' | null>(fixture?.hits ?? null);
@@ -90,7 +95,7 @@ export default function Library() {
     });
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top']}>
+    <SafeAreaView style={styles.screen} edges={[]}>
       <FlatList
         data={selected && hits === 'unavailable' ? [] : visible}
         keyExtractor={(card) => card.id}
@@ -105,11 +110,12 @@ export default function Library() {
         ListHeaderComponent={
           selected ? (
             <View style={styles.selectHead}>
+              {/* C5 124:1250 선택 헤더 */}
               <View style={styles.selectHeader}>
-                <Text style={[type.heading, styles.selectTitle]}>{chosen.length}개 선택</Text>
-                <Pressable onPress={end} accessibilityRole="button" hitSlop={8}>
-                  <Text style={[type.label, styles.link]}>취소</Text>
-                </Pressable>
+                <Text style={[type.heading, styles.text]} accessibilityLabel={`${chosen.length}개 선택`}>
+                  {chosen.length}개 선택됨
+                </Text>
+                <Button kind="text" label="취소" onPress={end} />
               </View>
               <TextInput
                 style={[type.body, styles.search]}
@@ -142,9 +148,12 @@ export default function Library() {
               )}
             </View>
           ) : (
-            <>
+            // D1 130:1218 보관함 홈
+            <View style={styles.head}>
               <View style={styles.header}>
-                <Text style={styles.title}>보관함</Text>
+                <Text style={[type.title, styles.title]} accessibilityRole="header">
+                  보관함
+                </Text>
                 {cards.length > 0 && (
                   <Pressable onPress={() => setSelected(new Set())} accessibilityRole="button" hitSlop={8}>
                     <Text style={[type.label, styles.action]}>선택</Text>
@@ -153,16 +162,26 @@ export default function Library() {
               </View>
               <OfflineBanner />
               <BudgetBanner cards={cards} />
-              <SearchBar />
-              <NarrowButton onPress={() => router.push({ pathname: '/search', params: { narrow: '1' } })} />
-              <QuickTerms />
-            </>
+              <View style={styles.searchRow}>
+                <View style={styles.searchField}>
+                  <SearchBar variant="library" />
+                </View>
+                <NarrowButton onPress={() => router.push({ pathname: '/search', params: { narrow: '1' } })} />
+              </View>
+              <QuickTerms title="내 보관함에서 자주 나온 말" variant="library" />
+              {cards.length > 0 && (
+                <View style={styles.recent}>
+                  <Text style={[type.heading, styles.title]}>최근 저장</Text>
+                  <Text style={[type.caption, styles.muted]}>자료 {cards.length}</Text>
+                </View>
+              )}
+            </View>
           )
         }
         ListEmptyComponent={
-          <Text style={styles.empty}>{selected && hits ? '찾은 자료가 없어요.' : '저장한 자료가 여기에 모여요.'}</Text>
+          <Text style={[type.body, styles.empty]}>{selected && hits ? '찾은 자료가 없어요.' : '저장한 자료가 여기에 모여요.'}</Text>
         }
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}
       />
       {selected && (
         // 하단 행동 띠(M5 53:680). 시안에는 ‘삭제’가 없지만 삭제(G11)를 위해 둔다.
@@ -193,16 +212,21 @@ export default function Library() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgGround },
-  content: { paddingHorizontal: 16, paddingBottom: 160, gap: 10 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16, marginBottom: 6 },
-  title: { fontSize: 22, fontWeight: '700', color: colors.textPrimary },
-  // 선택 모드(M5 53:622): 위 56(screenTop, SafeAreaView가 안전 영역을 이미 준다), 요소 사이 14, 마지막 요소와 첫 카드 사이 14(목록 gap 10 + 4)
-  selectHead: { gap: space.s14, marginTop: screenTop(0), marginBottom: space.s4 },
-  selectHeader: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  content: { paddingHorizontal: space.s16, paddingBottom: 160, gap: space.s14 },
+  head: { gap: space.s14 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  title: { flex: 1, color: colors.textPrimary },
+  text: { color: colors.textPrimary },
+  muted: { color: colors.textMuted },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  searchField: { flex: 1 },
+  recent: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  // 선택 모드(C5·M5): 위 여백은 content의 screenTop이 준다. 요소 사이 14, 마지막 요소와 첫 카드 사이 14(목록 gap 10 + 4)
+  selectHead: { gap: space.s14, marginBottom: space.s4 },
+  selectHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s8 },
   selectTitle: { flex: 1, color: colors.textPrimary },
   link: { color: colors.actionPrimary },
   secondary: { color: colors.textSecondary },
-  muted: { color: colors.textMuted },
   action: { color: colors.actionPrimary },
   search: {
     backgroundColor: colors.bgPage,

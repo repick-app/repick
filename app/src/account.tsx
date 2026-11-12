@@ -6,7 +6,7 @@ import { session, store } from './core/expo';
 import type { AccountInfo, Provider } from './core/session';
 import { planShare } from './core/share';
 import { PROVIDER_NAMES } from './core/socialSignIn';
-import { Band, BottomSheet, Button } from './design';
+import { Band, BottomSheet, Button, SectionHeader } from './design';
 import { useFixture } from './fixture';
 import { colors, radius, size, space, type } from './ui';
 
@@ -24,12 +24,12 @@ export type AccountView = {
 
 /** 계정 표시 정보와 계정별 대기 수. 화면에 올 때와 자료·인증 상태가 바뀔 때 다시 읽는다. */
 export function useAccount(): AccountView | null {
-  const fixture = useFixture()?.account;
+  const fixture = useFixture();
   const [view, setView] = useState<AccountView | null>(null);
   useFocusEffect(
     useCallback(() => {
-      let current = true;
       if (fixture) return;
+      let current = true;
       const load = () =>
         void Promise.all([session.owner(), session.accounts(), store.pendingCounts()]).then(
           ([accountId, accounts, pending]) => current && setView({ accountId, accounts, pending }),
@@ -44,7 +44,7 @@ export function useAccount(): AccountView | null {
       };
     }, [fixture]),
   );
-  return fixture ?? view;
+  return fixture ? (fixture.account ?? null) : view;
 }
 
 // 이 기기에서 방금 계정을 삭제했다. 삭제가 끝나면 로그인 화면이 한 번 완료 띠(A10)를 보인다.
@@ -72,26 +72,24 @@ export function AccountDeletedBand() {
 export const otherPending = (view: AccountView) =>
   Object.entries(view.pending).reduce((sum, [id, n]) => (id === view.accountId ? sum : sum + n), 0);
 
-/** A6 재로그인 필요: 홈 상단 주의 띠, 원래 로그인 수단으로 ‘다시 로그인’, 최근 본 자료 자리 */
+/** A6 재로그인 필요(116:973): 홈 상단 주의 띠, 원래 로그인 수단으로 ‘다시 로그인’, 최근 본 대상 자리 */
 export function ReauthNotice() {
   const view = useAccount();
   const info = view?.accountId ? view.accounts[view.accountId] : undefined;
   return (
     <>
-      <View style={styles.warn} accessibilityLiveRegion="polite">
-        <Text style={styles.warnTitle}>다시 로그인이 필요해요</Text>
-        <Text style={styles.warnBody}>
-          로그인 정보를 다시 확인해야 해요. 그동안 최근 본 자료는 숨겨 두고, 이 기기에 저장한 자료는 그대로 있어요.
-        </Text>
-      </View>
-      <Pressable style={styles.primary} onPress={() => router.push('/sign-in')} accessibilityRole="button">
-        <Text style={styles.primaryText}>
-          {info ? `${providerLabel(info.provider)}로 다시 로그인` : '다시 로그인'}
-        </Text>
-      </Pressable>
-      <Text style={styles.section}>최근 본 자료</Text>
-      <View style={styles.card}>
-        <Text style={styles.muted}>로그인하면 다시 보여요</Text>
+      <Band
+        tone="warn"
+        title="다시 로그인이 필요해요"
+        body="로그인 정보를 다시 확인해야 해요. 그동안 최근 본 자료는 숨겨 두고, 이 기기에 저장한 자료는 그대로 있어요."
+      />
+      <Button
+        label={info ? `${providerLabel(info.provider)}로 다시 로그인` : '다시 로그인'}
+        onPress={() => router.push('/sign-in')}
+      />
+      <SectionHeader title="최근 본 대상" />
+      <View style={styles.hiddenCard}>
+        <Text style={[type.body, { color: colors.textMuted }]}>로그인하면 다시 보여요</Text>
       </View>
     </>
   );
@@ -163,7 +161,7 @@ export const RECEIVED = { image: '받은 사진은', link: '받은 링크는', t
  * ‘repick 열기’는 로그인 화면에 남고, ‘닫기’는 원래 앱으로 돌아간다(Android).
  */
 export function SignedOutShareSheet() {
-  const fixture = useFixture()?.share;
+  const fixture = useFixture()?.shareIntent;
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
   const shared = fixture ?? shareIntent;
   const plan = useMemo(() => planShare(shared), [shared]);
@@ -195,9 +193,7 @@ const styles = StyleSheet.create({
   warn: { backgroundColor: colors.statusWarnBg, borderRadius: 14, padding: 14, gap: 4 },
   warnTitle: { fontSize: 15, fontWeight: '500', color: colors.statusWarnText },
   warnBody: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
-  section: { fontSize: 17, fontWeight: '700', color: colors.textPrimary, marginTop: 6 },
-  card: { backgroundColor: colors.bgPage, borderRadius: 14, padding: 14 },
-  muted: { fontSize: 15, color: colors.textMuted },
+  hiddenCard: { backgroundColor: colors.bgPage, borderRadius: radius.card, padding: space.s14 },
   primary: { backgroundColor: colors.actionPrimary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '500' },
   // A5 115:1142·115:1143

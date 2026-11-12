@@ -14,24 +14,24 @@ const signedOut: AccountView = { accountId: null, accounts: {}, pending: {} };
 
 export const g4: Record<string, Frame> = {
   // I9 미리보기와 저장
-  '89:1010': { fixture: { auth: 'signed_in', online: true, share: twoCaptures }, render: () => <Share /> },
+  '89:1010': { fixture: { auth: 'signed_in', online: true, shareIntent: twoCaptures }, render: () => <Share /> },
   // I10 저장 완료 후 자동으로 닫힘
   '89:1045': {
-    fixture: { auth: 'signed_in', online: true, share: twoCaptures, shareState: 'saved' },
+    fixture: { auth: 'signed_in', online: true, shareIntent: twoCaptures, shareState: 'saved' },
     render: () => <Share />,
   },
   // I11 저장 실패
   '89:1060': {
-    fixture: { auth: 'signed_in', online: true, share: { ...twoCaptures, webUrl: null }, shareState: 'failed' },
+    fixture: { auth: 'signed_in', online: true, shareIntent: { ...twoCaptures, webUrl: null }, shareState: 'failed' },
     render: () => <Share />,
   },
   // I12 저장할 수 없는 형식이 섞였을 때(거절 항목 타일은 기능 없음)
-  '89:1090': { fixture: { auth: 'signed_in', online: true, share: withVideo }, render: () => <Share /> },
+  '89:1090': { fixture: { auth: 'signed_in', online: true, shareIntent: withVideo }, render: () => <Share /> },
   // A5 로그아웃 상태(뒤는 로그인 화면)
-  '115:1132': { fixture: { auth: 'signed_out', account: signedOut, share: oneCapture }, render: () => <SignIn /> },
+  '115:1132': { fixture: { auth: 'signed_out', account: signedOut, shareIntent: oneCapture }, render: () => <SignIn /> },
   // B8 오프라인 — 기기에 저장(시안의 자료 수는 문구에 없다)
   '121:1107': {
-    fixture: { auth: 'signed_in', online: false, share: oneCapture, shareState: 'saved' },
+    fixture: { auth: 'signed_in', online: false, shareIntent: oneCapture, shareState: 'saved' },
     render: () => <Share />,
   },
 };
