@@ -137,16 +137,17 @@ function Chips({ values, onRemove }: { values: string[]; onRemove: (index: numbe
   return (
     <>
       {values.map((v, i) => (
-        <Chip
-          key={`${v}:${i}`}
-          variant="neutral"
-          compact
-          removable="icon"
-          label={v}
-          onPress={() => onRemove(i)}
-          accessibilityLabel={`${v} 지우기`}
-          hitSlop={8}
-        />
+        // 칩을 눌러 지우지 않게 칩 몸통은 누를 수 없고, 끝의 icon/x 자리만 지우기 단추다.
+        <View key={`${v}:${i}`}>
+          <Chip variant="neutral" compact removable="icon" label={v} disabled accessibilityRole="text" />
+          <Pressable
+            style={styles.remove}
+            onPress={() => onRemove(i)}
+            accessibilityRole="button"
+            accessibilityLabel={`${v} 지우기`}
+            hitSlop={8}
+          />
+        </View>
       ))}
     </>
   );
@@ -469,4 +470,6 @@ const styles = StyleSheet.create({
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s6, alignItems: 'center' },
   adder: { width: '100%', gap: space.s6 },
+  /** 값 칩 끝의 icon/x 자리(오른쪽 여백 10 + 간격 4 + 아이콘 14) */
+  remove: { position: 'absolute', top: 0, bottom: 0, right: 0, width: space.s10 + space.s4 + size.icon14 },
 });
