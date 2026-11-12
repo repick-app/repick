@@ -1,7 +1,8 @@
 import { createContext, useContext } from 'react';
 import type { SessionState } from './core/session';
-import type { BundleCard, ReviewList, SharePage, SuggestionList, TargetDetail, TargetList, TargetMap } from './core/store';
+import type { BundleCard, Detail, LinkComparison, LinkWork, ReviewList, SharePage, SuggestionList, TargetDetail, TargetList, TargetMap } from './core/store';
 import type { Card } from './materials';
+import type { PickedPhoto } from './photos';
 
 /**
  * 디자인 확인 화면(app/design/[frame].tsx)이 넣는 고정 데이터(시안의 문구·데이터).
@@ -32,6 +33,18 @@ export type Fixture = {
   targetMap?: TargetMap | null;
   /** 네이버 지도 앱을 열지 못한 상태(대체 수단 시트) */
   mapOpenFailed?: boolean;
+  /** 자료 상세가 읽는 자료(store.detail). 있으면 저장소·서버를 읽지 않는다. */
+  detail?: Detail;
+  /** 항목별 연결 결정의 반영 중·반영 실패(store.linkState) */
+  linkWork?: Record<string, LinkWork>;
+  /** 항목 연결 비교(store.itemLink)와 고른 후보 */
+  link?: { comparison: LinkComparison; selected?: string };
+  /** 자료 상세에서 ‘단서 더하기’ 시트를 연 항목 ID */
+  enrichItem?: string;
+  /** 사진 위치 사용을 끄려고 고르는 시트를 연 상태 */
+  locationAsk?: boolean;
+  /** 카메라에서 방금 찍은 사진(촬영 후 확인 화면)과 경로 값(보완할 항목·이름) */
+  camera?: { photo: PickedPhoto; supplementFor?: string; label?: string };
 };
 
 const FixtureContext = createContext<Fixture | null>(null);

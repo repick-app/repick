@@ -1,9 +1,11 @@
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReviewList } from '../core/store';
+import { StatusBadge } from '../design';
+import { Icon } from '../icons';
 import { useReview } from '../materials';
-import { colors } from '../ui';
+import { colors, radius, screenTop, size, space, type } from '../ui';
 
 type Entry = ReviewList['materials'][number];
 type Task = Entry['tasks'][number];
@@ -25,9 +27,9 @@ const describe = (t: Task) => {
     case 'link_held':
       return `${scope(t)} · 구분 단서가 부족해 연결을 보류했어요`;
     case 'link_needs_confirmation':
-      return `${scope(t)} · 지금 연결과 다른 근거가 나왔어요`;
+      return '기존 연결이 새 분석 결과와 달라요';
     case 'map_conflict':
-      return '지금 위치와 새 자료의 위치가 달라요 · 확인 전까지 지금 위치를 써요';
+      return '지도 링크와 새 자료의 주소가 달라요 · 확인 전까지 지금 위치를 써요';
     default:
       return `${scope(t)} · 변경 제안 ${t.count}`;
   }
@@ -67,7 +69,7 @@ function Section({
   if (count === 0) return null;
   return (
     <>
-      <Text style={styles.section}>
+      <Text style={[type.heading, styles.text]}>
         {title} {count}
       </Text>
       {entries.map((e) => (
@@ -77,22 +79,24 @@ function Section({
           onPress={() => open(e, category)}
           accessibilityRole="button"
         >
-          <Text style={styles.title} numberOfLines={2}>
+          <Text style={[type.bodyStrong, styles.text]} numberOfLines={2}>
             {titleOf(e)}
           </Text>
           {e.tasks
             .filter((t) => t.category === category)
             .map((t, i) => (
-              <Text key={`${t.kind}:${t.itemId ?? ''}:${i}`} style={styles.line}>
+              <Text key={`${t.kind}:${t.itemId ?? ''}:${i}`} style={[type.caption, styles.muted]}>
                 {describe(t)}
                 {t.deferred ? ' · 나중에 확인' : ''}
               </Text>
             ))}
           <View style={styles.chips}>
-            <Text style={category === 'problem' ? styles.problemChip : styles.confirmChip}>
-              {category === 'problem' ? '정리 문제' : confirmChip(e.tasks.filter((t) => t.category === 'confirm'))}
-            </Text>
-            {category === 'confirm' && e.shareHidden && <Text style={styles.neutralChip}>공유에서 숨김 중</Text>}
+            {category === 'problem' ? (
+              <StatusBadge tone="danger" label="정리 문제" />
+            ) : (
+              <StatusBadge tone="warn" label={confirmChip(e.tasks.filter((t) => t.category === 'confirm'))} />
+            )}
+            {category === 'confirm' && e.shareHidden && <StatusBadge tone="neutral" label="공유에서 숨김 중" />}
           </View>
         </Pressable>
       ))}
@@ -102,6 +106,7 @@ function Section({
 
 /** 홈 ‘확인할 내용’: 확인 필요(변경 제안)와 처리 문제를 나눠 자료별로 보여 준다. */
 export default function Review() {
+  const insets = useSafeAreaInsets();
   const review = useReview();
   const entries = review && review !== 'unavailable' ? review.materials : [];
   const of = (category: Task['category']) => entries.filter((e) => e.tasks.some((t) => t.category === category));
@@ -109,20 +114,20 @@ export default function Review() {
   const problems = of('problem');
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content}>
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.back}>‹</Text>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" style={styles.back} hitSlop={8}>
+            <Icon name="back" color={colors.textPrimary} size={size.icon} />
+            <Text style={[type.heading, styles.text]}>확인할 내용</Text>
           </Pressable>
-          <Text style={styles.heading}>확인할 내용</Text>
         </View>
         {review === null ? (
-          <Text style={styles.empty}>불러오는 중…</Text>
+          <Text style={[type.body, styles.empty]}>불러오는 중…</Text>
         ) : review === 'unavailable' ? (
-          <Text style={styles.empty}>연결되면 볼 수 있어요.</Text>
+          <Text style={[type.body, styles.empty]}>연결되면 볼 수 있어요.</Text>
         ) : entries.length === 0 && !suggestionProblems ? (
-          <Text style={styles.empty}>확인할 내용이 없어요.</Text>
+          <Text style={[type.body, styles.empty]}>확인할 내용이 없어요.</Text>
         ) : (
           <>
             <Section title="확인 필요" entries={of('confirm')} category="confirm" />
@@ -130,33 +135,30 @@ export default function Review() {
             {suggestionProblems > 0 && (
               // 묶음 제안 만들기·추가 실패: 자료 하나에 묶이지 않아 제안 모음에서 다시 시도한다.
               <Pressable style={styles.card} onPress={() => router.push('/suggestions')} accessibilityRole="button">
-                <Text style={styles.title}>묶음 제안을 반영하지 못했어요</Text>
-                <Text style={styles.line}>아무 묶음도 생기지 않았고 자료·제안은 그대로예요 · 제안 모음에서 다시 시도해 주세요</Text>
-                <Text style={styles.problemChip}>제안 문제</Text>
+                <Text style={[type.bodyStrong, styles.text]}>묶음 제안을 반영하지 못했어요</Text>
+                <Text style={[type.caption, styles.muted]}>
+                  아무 묶음도 생기지 않았고 자료·제안은 그대로예요 · 제안 모음에서 다시 시도해 주세요
+                </Text>
+                <StatusBadge tone="danger" label="제안 문제" />
               </Pressable>
             )}
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
-const chip = { fontSize: 12, fontWeight: '600' as const, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' as const, alignSelf: 'flex-start' as const };
-
+// D8 131:1412
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgGround },
-  content: { padding: 16, gap: 12 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
-  back: { fontSize: 28, color: colors.textPrimary, lineHeight: 30 },
-  heading: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
-  section: { fontSize: 17, fontWeight: '700', color: colors.textPrimary, marginTop: 8 },
-  card: { backgroundColor: colors.bgPage, borderRadius: 12, padding: 14, gap: 6 },
-  title: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
-  line: { fontSize: 13, color: colors.textMuted },
-  confirmChip: { ...chip, color: colors.textPrimary, backgroundColor: colors.statusWarnBg },
-  chips: { flexDirection: 'row', gap: 6 },
-  neutralChip: { ...chip, color: colors.textSecondary, backgroundColor: colors.statusNeutralBg },
-  problemChip: { ...chip, color: colors.statusDangerText, backgroundColor: colors.statusDangerBg },
-  empty: { fontSize: 15, color: colors.textMuted, textAlign: 'center', marginTop: 40 },
+  content: { paddingHorizontal: space.s16, paddingBottom: space.s24, gap: space.s14 },
+  // 시안 헤더는 높이 100인 빈 칸 때문에 높이가 100이다(131:1419).
+  header: { flexDirection: 'row', alignItems: 'center', height: size.headerSpacer },
+  back: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
+  text: { color: colors.textPrimary },
+  muted: { color: colors.textMuted },
+  card: { backgroundColor: colors.bgPage, borderRadius: radius.card, padding: space.s14, gap: space.s8 },
+  chips: { flexDirection: 'row', gap: space.s6 },
+  empty: { color: colors.textMuted, textAlign: 'center', marginTop: 40 },
 });
