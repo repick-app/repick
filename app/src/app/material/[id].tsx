@@ -25,7 +25,8 @@ async function saveToPhotos(id: string) {
   }
 }
 
-type MenuItem = { label: string; icon?: IconName; danger?: boolean; onPress: () => void };
+/** name: 접근성 이름이 보이는 글과 다를 때(Alert 시절 이름 유지) */
+type MenuItem = { label: string; name?: string; icon?: IconName; danger?: boolean; onPress: () => void };
 
 /** ••• 메뉴(I8 89:986): 헤더 아래 오른쪽에 뜨는 220폭 메뉴. 바깥을 누르면 닫힌다. */
 function MoreMenu({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
@@ -43,6 +44,7 @@ function MoreMenu({ items, onClose }: { items: MenuItem[]; onClose: () => void }
               item.onPress();
             }}
             accessibilityRole="menuitem"
+            accessibilityLabel={item.name ?? item.label}
           >
             {item.icon ? <Icon name={item.icon} color={colors.textPrimary} size={size.icon18} /> : <View style={menu.slot} />}
             <Text style={[type.body, { color: item.danger ? colors.statusDangerText : colors.textPrimary }]}>{item.label}</Text>
@@ -53,18 +55,36 @@ function MoreMenu({ items, onClose }: { items: MenuItem[]; onClose: () => void }
   );
 }
 
-/** 사진첩 저장 결과 알림(I8 89:1002 성공, 89:1007 실패와 다시 시도) */
-function PhotosToast({ result, onRetry }: { result: 'saved' | 'failed'; onRetry: () => void }) {
+/**
+ * 사진첩 저장 결과 알림(I8 89:1002 성공, 89:1007 실패와 다시 시도).
+ * 예전 Alert처럼 저절로 사라지지 않고, 알림(실패는 글 부분)을 누르면 닫힌다.
+ */
+function PhotosToast({ result, onRetry, onClose }: { result: 'saved' | 'failed'; onRetry: () => void; onClose: () => void }) {
   return (
     <View style={menu.toastWrap} pointerEvents="box-none">
       {result === 'saved' ? (
-        <View style={menu.toast} accessibilityLiveRegion="polite">
+        <Pressable
+          style={menu.toast}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="사진첩에 저장했어요"
+          accessibilityHint="누르면 닫혀요"
+          accessibilityLiveRegion="polite"
+        >
           <Icon name="check-circle-18" color={colors.textOnAction} size={size.icon18} />
           <Text style={[type.bodyStrong, { color: colors.textOnAction }]}>사진첩에 저장했어요</Text>
-        </View>
+        </Pressable>
       ) : (
         <View style={menu.failed} accessibilityLiveRegion="polite">
-          <Text style={[type.label, { color: colors.statusDangerText }]}>사진첩에 저장하지 못했어요</Text>
+          {/* 시안 알림은 한 줄이라 예전 설명 ‘권한과 연결을 확인해 주세요.’는 접근성 이름에만 둔다. */}
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="사진첩에 저장하지 못했어요. 권한과 연결을 확인해 주세요."
+            accessibilityHint="누르면 닫혀요"
+          >
+            <Text style={[type.label, { color: colors.statusDangerText }]}>사진첩에 저장하지 못했어요</Text>
+          </Pressable>
           <Pressable onPress={onRetry} accessibilityRole="button" hitSlop={8}>
             <Text style={[type.label, { color: colors.actionPrimary }]}>다시 시도</Text>
           </Pressable>
@@ -325,12 +345,6 @@ export default function MaterialDetail() {
     setPhotosResult((await saveToPhotos(id)) ? 'saved' : 'failed');
   }
 
-  // 성공 알림은 잠시 뒤 사라진다. 실패 알림은 다시 시도할 수 있게 남겨 둔다.
-  useEffect(() => {
-    if (photosResult !== 'saved' || fixture) return;
-    const timer = setTimeout(() => setPhotosResult(null), 3000);
-    return () => clearTimeout(timer);
-  }, [photosResult, fixture]);
 
 
   const editable = detail?.source === 'server';
@@ -353,7 +367,7 @@ export default function MaterialDetail() {
       ? [{ label: '사진첩에 저장', icon: 'download' as const, onPress: () => void savePhotos() }]
       : []),
     ...(detail?.source === 'server' ? [{ label: '재분석', onPress: () => void reanalyze() }] : []),
-    { label: '자료 삭제', danger: true, onPress: () => void deletion.start([id]) },
+    { label: '자료 삭제', name: '삭제', danger: true, onPress: () => void deletion.start([id]) },
   ];
 
   return (
@@ -531,7 +545,7 @@ export default function MaterialDetail() {
       </ScrollView>
       {deletion.element}
       {menuOpen && <MoreMenu items={menuItems} onClose={() => setMenuOpen(false)} />}
-      {photosResult && <PhotosToast result={photosResult} onRetry={() => void savePhotos()} />}
+      {photosResult && <PhotosToast result={photosResult} onRetry={() => void savePhotos()} onClose={() => setPhotosResult(null)} />}
       <EnrichSheet materialId={id} item={enriching} onClose={() => setEnriching(null)} onAdded={() => setReload((n) => n + 1)} />
     </SafeAreaView>
   );

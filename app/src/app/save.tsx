@@ -6,20 +6,21 @@ import { pickPhotos } from '../photos';
 import { OptionRow } from '../saving';
 import { colors, radius, size, space, type } from '../ui';
 
-type Option = { title: string; body: string; icon: IconName; onPress: () => void };
+type Option = { title: string; name: string; body: string; icon: IconName; onPress: () => void };
 
 const options: Option[] = [
   {
     title: '사진 가져오기',
+    name: '사진 가져오기',
     body: '캡처·사진첩의 이미지',
     icon: 'image',
     onPress: async () => {
       if (await pickPhotos()) router.replace('/save-photos');
     },
   },
-  { title: '촬영하기', body: '지금 보고 있는 것을 찍어 저장', icon: 'camera', onPress: () => router.replace('/camera') },
-  { title: '링크 붙여넣기', body: '웹 페이지·영상 주소', icon: 'link', onPress: () => router.replace('/save-link') },
-  { title: '텍스트 메모', body: '직접 적거나 붙여넣은 글', icon: 'text', onPress: () => router.replace('/save-text') },
+  { title: '촬영하기', name: '촬영', body: '지금 보고 있는 것을 찍어 저장', icon: 'camera', onPress: () => router.replace('/camera') },
+  { title: '링크 붙여넣기', name: '링크', body: '웹 페이지·영상 주소', icon: 'link', onPress: () => router.replace('/save-link') },
+  { title: '텍스트 메모', name: '텍스트', body: '직접 적거나 붙여넣은 글', icon: 'text', onPress: () => router.replace('/save-text') },
 ];
 
 /** 저장 입력 선택(B 32:129). 시트 모양·배경 흐림은 네이티브 formSheet가 그린다. */

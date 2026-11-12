@@ -18,7 +18,7 @@ export function SaveScreen({ title, children, footer }: { title: string; childre
   return (
     <View style={[styles.screen, { paddingTop: screenTop(insets.top) }]}>
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}>
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="취소" hitSlop={8}>
           <Icon name="back" color={colors.textPrimary} />
         </Pressable>
         <Text style={[type.heading, styles.headerTitle]} accessibilityRole="header">
@@ -78,9 +78,11 @@ export function RetryBar({ onRetry, onCancel }: { onRetry: () => void; onCancel:
 }
 
 /** 시트의 선택 줄(32:134·88:1044·89:946): 44 상자 + 22 아이콘, 제목·설명, chev 20 */
-export function OptionRow({ icon, title, body, onPress }: { icon: IconName; title: string; body: string; onPress: () => void }) {
+/** name: 접근성 이름(시안 문구 이전 이름). 없으면 제목 */
+export function OptionRow(props: { icon: IconName; title: string; name?: string; body: string; onPress: () => void }) {
+  const { icon, title, name, body, onPress } = props;
   return (
-    <Pressable style={styles.option} onPress={onPress} accessibilityRole="button" accessibilityLabel={title}>
+    <Pressable style={styles.option} onPress={onPress} accessibilityRole="button" accessibilityLabel={name ?? title}>
       <View style={styles.optionIcon}>
         <Icon name={icon} color={colors.actionPrimary} size={size.icon22} />
       </View>
