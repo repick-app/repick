@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
   bandMedium: { gap: space.s6 },
   bandRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: space.s10,
     paddingHorizontal: space.s14,
     paddingVertical: space.s12,
