@@ -13,7 +13,8 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import { colors, fonts, radius, size, space, type } from './ui';
+import { Icon, type IconName } from './icons';
+import { colors, disabledOpacity, fonts, radius, size, space, type } from './ui';
 
 export type Tone = 'info' | 'warn' | 'danger' | 'neutral';
 
@@ -50,8 +51,8 @@ export function StatusBadge({ tone = 'info', label }: { tone?: Tone; label: stri
   );
 }
 
-type ButtonKind = 'primary' | 'secondary' | 'text';
-/** repick/Button (Primary·Secondary·Text). pill은 홈 ‘＋ 저장’처럼 모서리를 999로 둥글린 경우다. */
+type ButtonKind = 'primary' | 'secondary' | 'text' | 'danger';
+/** repick/Button (Primary·Secondary·Text, 위험 124:1305). pill은 홈 ‘＋ 저장’처럼 모서리를 999로 둥글린 경우다. */
 export function Button({
   kind = 'primary',
   label,
@@ -80,27 +81,100 @@ const BUTTON = StyleSheet.create({
   primary: { backgroundColor: colors.actionPrimary },
   secondary: { backgroundColor: colors.bgPage, borderWidth: size.border, borderColor: colors.borderSubtle },
   text: {},
+  danger: { backgroundColor: colors.statusDangerText },
 });
-const BUTTON_TEXT = { primary: colors.textOnAction, secondary: colors.textPrimary, text: colors.actionPrimary };
+const BUTTON_TEXT = {
+  primary: colors.textOnAction,
+  secondary: colors.textPrimary,
+  text: colors.actionPrimary,
+  danger: colors.textOnAction,
+};
 
-/** 칩. page는 홈 빠른 검색어(흰 바탕), card는 대상 탭 종류 칩(회색 바탕), selected는 고른 칩이다. */
+type ChipVariant = 'page' | 'card' | 'selected' | 'quick' | 'quickSelected' | 'info' | 'neutral' | 'add' | 'map';
+/**
+ * 칩. page: 홈 빠른 검색어(흰 바탕·테두리), card: 대상 탭 종류 칩(회색 바탕), selected: 고른 칩,
+ * quick·quickSelected: 보관함 빠른 검색어(테두리 없음·모서리 16, D1 130:1234·130:1312), info: 고른 조건(43:228).
+ * neutral(57:732), add(테두리만, 57:823), map(지도 칩, 모서리 14, 131:1476).
+ * compact는 px10·py6(정리 정보 수정 57:800·57:802·58:737). icon은 앞에 붙는 16 아이콘(131:1476).
+ * removable이면 뒤에 ‘✕’ 글자(43:240), removable='icon'이면 icon/x 14(57:819)를 붙인다.
+ * onRemove를 주면 칩 몸통은 누를 수 없고 뒤의 ✕만 누를 수 있다(removeLabel이 그 버튼의 접근성 이름).
+ */
 export function Chip({
   label,
   variant = 'page',
+  removable,
+  compact,
+  icon,
   ...props
-}: Omit<PressableProps, 'style' | 'children'> & { label: string; variant?: 'page' | 'card' | 'selected' }) {
-  const selected = variant === 'selected';
+}: Omit<PressableProps, 'style' | 'children'> & {
+  label: string;
+  variant?: ChipVariant;
+  removable?: boolean | 'icon';
+  compact?: boolean;
+  icon?: IconName;
+  onRemove?: () => void;
+  removeLabel?: string;
+}) {
+  const color = CHIP_TEXT[variant];
+  const { onRemove, removeLabel, ...rest } = props;
+  const remove =
+    removable === true ? (
+      <Text style={[type.caption, { color }]}>✕</Text>
+    ) : removable === 'icon' ? (
+      <Icon name="x" color={color} size={size.icon14} />
+    ) : null;
+  const style = [
+    styles.chip,
+    CHIP[variant],
+    compact && styles.chipCompact,
+    (removable || icon) && styles.chipWithIcon,
+    removable === true && styles.chipRemovable,
+  ];
+  if (onRemove) {
+    return (
+      <View style={style}>
+        {icon && <Icon name={icon} color={color} size={16} />}
+        <Text style={[type.label, { color }]}>{label}</Text>
+        <Pressable onPress={onRemove} accessibilityRole="button" accessibilityLabel={removeLabel} hitSlop={8}>
+          {remove}
+        </Pressable>
+      </View>
+    );
+  }
   return (
-    <Pressable accessibilityRole="button" {...props} style={[styles.chip, CHIP[variant]]}>
-      <Text style={[type.label, { color: selected ? colors.textOnAction : colors.textPrimary }]}>{label}</Text>
+    <Pressable
+      accessibilityRole="button"
+      {...rest}
+      style={style}
+    >
+      {icon && <Icon name={icon} color={color} size={16} />}
+      <Text style={[type.label, { color }]}>{label}</Text>
+      {remove}
     </Pressable>
   );
 }
+const CHIP_TEXT: Record<ChipVariant, string> = {
+  page: colors.textPrimary,
+  card: colors.textPrimary,
+  selected: colors.textOnAction,
+  quick: colors.textPrimary,
+  quickSelected: colors.textOnAction,
+  info: colors.statusInfoText,
+  neutral: colors.textPrimary,
+  add: colors.actionPrimary,
+  map: colors.statusInfoText,
+};
 const CHIP = StyleSheet.create({
   page: { backgroundColor: colors.bgPage, borderWidth: size.border, borderColor: colors.borderSubtle },
   card: { backgroundColor: colors.bgCard, borderWidth: size.border, borderColor: colors.borderSubtle },
   // 고른 칩은 테두리가 없다. 크기가 같도록 같은 색 테두리를 둔다.
   selected: { backgroundColor: colors.actionPrimary, borderWidth: size.border, borderColor: colors.actionPrimary },
+  quick: { backgroundColor: colors.bgPage, borderRadius: radius.chip, paddingVertical: space.s6 },
+  quickSelected: { backgroundColor: colors.actionPrimary, borderRadius: radius.chip, paddingVertical: space.s6 },
+  info: { backgroundColor: colors.statusInfoBg, paddingVertical: space.s7 },
+  neutral: { backgroundColor: colors.statusNeutralBg, paddingVertical: space.s7 },
+  add: { borderWidth: size.border, borderColor: colors.borderSubtle },
+  map: { backgroundColor: colors.statusInfoBg, borderRadius: radius.card, paddingHorizontal: space.s10, paddingVertical: space.s6 },
 });
 
 /** 섹션 헤더: 제목(Heading) + 오른쪽 링크(Label, action/primary). 홈 50:473 */
@@ -119,13 +193,103 @@ export function SectionHeader({ title, link, onLink }: { title: string; link?: s
   );
 }
 
-/** 안내 띠(정보·주의·문제·중립): 제목(Body Strong, 상태 글자색) + 설명(Caption, text/secondary). A6 116:987 */
-export function Band({ tone, title, body, children }: { tone: Tone; title: string; body?: string; children?: ReactNode }) {
+/**
+ * 안내 띠(정보·주의·문제·중립): 제목(Body Strong, 상태 글자색) + 설명(Caption, text/secondary). A6 116:987
+ * icon: 제목 앞 18 아이콘(간격 6, 33:144·33:201·58:797). toneBody: 설명도 상태 글자색(33:206·58:802).
+ * loose: 제목과 설명 간격 8(33:143·58:796). medium: 간격 6(108:952·109:958).
+ * row: 왼쪽 20 아이콘 + 간격 10 + 제목·설명(간격 2, 둘 다 상태 글자색), 여백 14/12·모서리 12(89:1078·89:1113).
+ */
+export function Band({
+  tone,
+  title,
+  body,
+  icon,
+  toneBody,
+  loose,
+  medium,
+  row,
+  children,
+}: {
+  tone: Tone;
+  title: string;
+  body?: string;
+  icon?: IconName;
+  toneBody?: boolean;
+  loose?: boolean;
+  medium?: boolean;
+  row?: boolean;
+  children?: ReactNode;
+}) {
+  if (row) {
+    return (
+      <View style={[styles.bandRow, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
+        {icon && <Icon name={icon} color={TONE[tone].text} size={size.iconSmall} />}
+        <View style={styles.bandRowText}>
+          <Text style={[type.bodyStrong, { color: TONE[tone].text }]}>{title}</Text>
+          {body ? <Text style={[type.caption, { color: TONE[tone].text }]}>{body}</Text> : null}
+          {children}
+        </View>
+      </View>
+    );
+  }
+  const heading = <Text style={[type.bodyStrong, styles.bandTitle, { color: TONE[tone].text }]}>{title}</Text>;
   return (
-    <View style={[styles.band, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
-      <Text style={[type.bodyStrong, { color: TONE[tone].text }]}>{title}</Text>
-      {body ? <Text style={[type.caption, { color: colors.textSecondary }]}>{body}</Text> : null}
+    <View style={[styles.band, loose && styles.bandLoose, medium && styles.bandMedium, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
+      {icon ? (
+        <View style={styles.bandHead}>
+          <Icon name={icon} color={TONE[tone].text} size={size.icon18} />
+          {heading}
+        </View>
+      ) : (
+        heading
+      )}
+      {body ? <Text style={[type.caption, { color: toneBody ? TONE[tone].text : colors.textSecondary }]}>{body}</Text> : null}
       {children}
+    </View>
+  );
+}
+
+/**
+ * 토글(33:256). 꺼짐은 status/neutral-bg, 켜짐은 action/primary, 손잡이 bg/page.
+ * compact(S1 69:928·P6 78:951): 44×26, 꺼짐 border/subtle, 손잡이 bg/card.
+ * subtle(D11 131:1504): 48×28 그대로 꺼짐만 border/subtle.
+ */
+export function Toggle({
+  value,
+  onValueChange,
+  label,
+  disabled,
+  compact,
+  subtle,
+}: {
+  value: boolean;
+  onValueChange: (v: boolean) => void;
+  label: string;
+  disabled?: boolean;
+  compact?: boolean;
+  subtle?: boolean;
+}) {
+  const off = compact || subtle ? colors.borderSubtle : colors.statusNeutralBg;
+  return (
+    <Pressable
+      onPress={() => onValueChange(!value)}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      disabled={disabled}
+      accessibilityState={{ checked: value, disabled }}
+      style={[styles.toggle, compact && styles.toggleCompact, { backgroundColor: value ? colors.actionPrimary : off }]}
+    >
+      <View style={[styles.knob, value && styles.knobOn, compact && styles.knobCompact]} />
+    </Pressable>
+  );
+}
+
+/** 화면 안에 놓이는 어두운 완료 알림(N3 58:723): 체크 18 + Label */
+export function InlineToast({ text }: { text: string }) {
+  return (
+    <View style={styles.inlineToast} accessibilityLiveRegion="polite">
+      <Icon name="check" color={colors.textOnAction} size={size.icon18} />
+      <Text style={[type.label, styles.inlineToastText]}>{text}</Text>
     </View>
   );
 }
@@ -215,22 +379,58 @@ export function BottomSheet({
   onClose,
   title,
   children,
+  scrim = colors.scrim,
+  handle = true,
+  handleWide,
+  variant = 'page',
+  headerLink,
+  subtitle,
+  dense,
 }: {
   visible: boolean;
   onClose: () => void;
   title?: string;
   children: ReactNode;
+  /** 배경 흐림 색. D6는 colors.scrim, M3·M6는 colors.scrimSheet */
+  scrim?: string;
+  /** 손잡이. M6처럼 손잡이가 없는 시트는 false */
+  handle?: boolean;
+  /** 너비 40 손잡이(88:1040·89:942·32:130) */
+  handleWide?: boolean;
+  /** page: 흰 바탕 모서리 20(D6). card: 회색 바탕 모서리 24·위 10·간격 12(P3 77:1073) */
+  variant?: 'page' | 'card' | 'filter';
+  /** 제목 줄 오른쪽 링크(43:211 ‘모두 지우기’) */
+  headerLink?: { label: string; onPress: () => void };
+  /** 제목 아래 설명(Caption, text/muted). 제목과 묶어 위아래 8·간격 4(108:958·109:1077) */
+  subtitle?: string;
+  /** 내용 사이 간격 8(108:956·109:1075) */
+  dense?: boolean;
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
-        <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="닫기" />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
+        <Pressable
+          style={[styles.scrim, { backgroundColor: scrim }]}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="닫기"
+        />
+        <View style={[styles.sheet, variant === 'card' && styles.sheetCard, variant === 'filter' && styles.sheetFilter, dense && styles.sheetDense]}>
+          {handle && <View style={[styles.handle, handleWide && styles.handleWide]} />}
           {title ? (
-            <Text style={[type.heading, styles.sheetTitle]} accessibilityRole="header">
-              {title}
-            </Text>
+            <View style={subtitle ? styles.sheetHeader : undefined}>
+              <View style={styles.sectionHeader}>
+                <Text style={[type.heading, styles.sectionTitle]} accessibilityRole="header">
+                  {title}
+                </Text>
+                {headerLink && (
+                  <Pressable onPress={headerLink.onPress} accessibilityRole="button" hitSlop={8}>
+                    <Text style={[type.label, { color: colors.actionPrimary }]}>{headerLink.label}</Text>
+                  </Pressable>
+                )}
+              </View>
+              {subtitle ? <Text style={[type.caption, { color: colors.textMuted }]}>{subtitle}</Text> : null}
+            </View>
           ) : null}
           {children}
         </View>
@@ -256,21 +456,65 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pill: { borderRadius: radius.pill },
-  disabled: { opacity: 0.45 },
+  disabled: { opacity: disabledOpacity },
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
     paddingHorizontal: space.s12,
-    paddingVertical: space.s7 - size.border,
+    paddingVertical: space.s7,
     borderRadius: radius.pill,
   },
+  chipRemovable: { paddingRight: space.s8 },
+  chipWithIcon: { gap: space.s4 },
+  chipCompact: { paddingHorizontal: space.s10, paddingVertical: space.s6 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   sectionTitle: { flex: 1, color: colors.textPrimary },
   band: { padding: space.s14, borderRadius: radius.card, gap: space.s4 },
+  bandLoose: { gap: space.s8 },
+  bandMedium: { gap: space.s6 },
+  bandRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.s10,
+    paddingHorizontal: space.s14,
+    paddingVertical: space.s12,
+    borderRadius: radius.control,
+  },
+  bandRowText: { flex: 1, gap: space.s2 },
+  bandHead: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
+  bandTitle: { flexShrink: 1 },
+  toggle: {
+    width: size.toggleWidth,
+    height: size.toggleHeight,
+    borderRadius: radius.toggle,
+    padding: (size.toggleHeight - size.toggleKnob) / 2,
+  },
+  knob: { width: size.toggleKnob, height: size.toggleKnob, borderRadius: size.toggleKnob / 2, backgroundColor: colors.bgPage },
+  knobOn: { alignSelf: 'flex-end' },
+  toggleCompact: {
+    width: size.toggleCompactWidth,
+    height: size.toggleCompactHeight,
+    borderRadius: radius.toggleCompact,
+    padding: (size.toggleCompactHeight - size.toggleKnob) / 2,
+  },
+  knobCompact: { backgroundColor: colors.bgCard },
+  inlineToast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s8,
+    backgroundColor: colors.textPrimary,
+    borderRadius: radius.control,
+    paddingHorizontal: space.s14,
+    paddingVertical: space.s12,
+  },
+  inlineToastText: { flex: 1, color: colors.textOnAction },
   materialCard: {
     backgroundColor: colors.bgPage,
     borderWidth: size.border,
     borderColor: colors.borderSubtle,
     borderRadius: radius.card,
-    padding: space.s12 - size.border,
+    padding: space.s12,
     gap: space.s12,
   },
   materialRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
@@ -289,7 +533,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.s12,
     height: 80,
-    padding: space.s12 - size.border,
+    padding: space.s12,
     backgroundColor: colors.bgCard,
     borderWidth: size.border,
     borderColor: colors.borderSubtle,
@@ -306,7 +550,7 @@ const styles = StyleSheet.create({
   targetThumbFilled: { backgroundColor: colors.bgWallpaper },
   targetThumbEmpty: { borderWidth: size.border, borderColor: colors.borderSubtle, borderStyle: 'dashed' },
   sheetRoot: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  scrim: { ...StyleSheet.absoluteFill },
   sheet: {
     backgroundColor: colors.bgPage,
     borderTopLeftRadius: radius.sheet,
@@ -316,6 +560,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s16,
     gap: space.s10,
   },
+  sheetCard: {
+    backgroundColor: colors.bgCard,
+    borderTopLeftRadius: radius.sheetCard,
+    borderTopRightRadius: radius.sheetCard,
+    paddingTop: space.s10,
+    gap: space.s12,
+  },
+  sheetDense: { gap: space.s8 },
+  handleWide: { width: size.handleWidthWide },
+  sheetHeader: { paddingVertical: space.s8, gap: space.s4 },
+  /** 좁혀 찾기 시트(43:209) */
+  sheetFilter: { paddingTop: space.s10, paddingBottom: space.s28, gap: space.s18 },
   handle: {
     alignSelf: 'center',
     width: size.handleWidth,
@@ -323,5 +579,4 @@ const styles = StyleSheet.create({
     borderRadius: radius.handle,
     backgroundColor: colors.borderSubtle,
   },
-  sheetTitle: { color: colors.textPrimary },
 });

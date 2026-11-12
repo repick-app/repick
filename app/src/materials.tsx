@@ -283,7 +283,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     borderWidth: size.border,
     borderRadius: radius.control,
-    paddingHorizontal: space.s14 - size.border,
+    paddingHorizontal: space.s14,
   },
   // B1 120:1032: 오프라인 검색 칸은 테두리 없이 흐리게
   searchOffline: {
