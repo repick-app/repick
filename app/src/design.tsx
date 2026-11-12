@@ -13,7 +13,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import { colors, fonts, radius, size, space, type } from './ui';
+import { colors, disabledOpacity, fonts, radius, size, space, type } from './ui';
 
 export type Tone = 'info' | 'warn' | 'danger' | 'neutral';
 
@@ -215,18 +215,29 @@ export function BottomSheet({
   onClose,
   title,
   children,
+  scrim = colors.scrim,
+  handle = true,
 }: {
   visible: boolean;
   onClose: () => void;
   title?: string;
   children: ReactNode;
+  /** 배경 흐림 색. D6는 colors.scrim, M3·M6는 colors.scrimSheet */
+  scrim?: string;
+  /** 손잡이. M6처럼 손잡이가 없는 시트는 false */
+  handle?: boolean;
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.sheetRoot}>
-        <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="닫기" />
+        <Pressable
+          style={[styles.scrim, { backgroundColor: scrim }]}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="닫기"
+        />
         <View style={styles.sheet}>
-          <View style={styles.handle} />
+          {handle && <View style={styles.handle} />}
           {title ? (
             <Text style={[type.heading, styles.sheetTitle]} accessibilityRole="header">
               {title}
@@ -256,7 +267,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pill: { borderRadius: radius.pill },
-  disabled: { opacity: 0.45 },
+  disabled: { opacity: disabledOpacity },
   chip: {
     paddingHorizontal: space.s12,
     paddingVertical: space.s7 - size.border,
@@ -306,7 +317,7 @@ const styles = StyleSheet.create({
   targetThumbFilled: { backgroundColor: colors.bgWallpaper },
   targetThumbEmpty: { borderWidth: size.border, borderColor: colors.borderSubtle, borderStyle: 'dashed' },
   sheetRoot: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  scrim: { ...StyleSheet.absoluteFill },
   sheet: {
     backgroundColor: colors.bgPage,
     borderTopLeftRadius: radius.sheet,
