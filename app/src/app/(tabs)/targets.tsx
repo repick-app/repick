@@ -211,7 +211,10 @@ export default function Targets() {
                       </Pressable>
                       {emptyOpen && (
                         <>
-                          <Text style={[type.caption, { color: colors.textMuted }]}>
+                          <Text
+                            style={[type.caption, { color: colors.textMuted }]}
+                            accessibilityLabel="연결을 정리해도 직접 남긴 정보는 보관해요. 눌러서 펼쳐요."
+                          >
                             자료를 삭제하거나 연결을 풀어도 직접 남긴 정보는 여기 남아요. 새 자료 속 항목을 이 대상에 다시 연결할
                             수 있어요.
                           </Text>
