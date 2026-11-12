@@ -25,6 +25,10 @@ export const colors = {
   statusNeutralText: '#4A4A46',
   /** 바텀 시트 뒤 ‘배경 흐림’. Figma 변수가 아니라 레이어 채우기 값이다(D6 130:1518). */
   scrim: 'rgba(0,0,0,0.4)',
+  /** 묶음 관리·묶음에 담기 시트 뒤 배경 흐림. 레이어 채우기 값(M3 52:668, M6 53:684). */
+  scrimSheet: 'rgba(31,31,36,0.32)',
+  /** 네이버 지도 열기 실패 시트 뒤 ‘dim’. 레이어 채우기 값(P3 77:1072). */
+  scrimDim: 'rgba(26,26,26,0.4)',
 };
 
 /** expo-font로 번들에 넣은 글꼴 이름(_layout.tsx의 useFonts 키와 같다). */
@@ -74,6 +78,8 @@ export const space = {
   s14: 14,
   s16: 16,
   s18: 18,
+  s20: 20,
+  s24: 24,
   s28: 28,
   s32: 32,
 } as const;
@@ -84,6 +90,10 @@ export const radius = {
   badge: 6,
   /** 자료 카드 썸네일 */
   thumb: 10,
+  /** 입력 칸(M4 52:695, M8 53:760) */
+  input: 10,
+  /** 라디오(지름 22의 반) */
+  radio: 11,
   /** 버튼·검색 칸·안내 띠·대상 카드 썸네일 */
   control: 12,
   /** 자료 카드·홈 대상/묶음 카드 */
@@ -92,8 +102,12 @@ export const radius = {
   targetCard: 16,
   /** 바텀 시트 위 모서리 */
   sheet: 20,
+  /** 회색 바탕 바텀 시트 위 모서리(P3 77:1073) */
+  sheetCard: 24,
   /** 바텀 시트 손잡이 */
   handle: 2,
+  /** 보관함 빠른 검색어 칩(D1 130:1234) */
+  chip: 16,
   /** 칩·알약 */
   pill: 999,
 } as const;
@@ -102,6 +116,8 @@ export const radius = {
 export const size = {
   /** 버튼 높이 */
   button: 48,
+  /** 좁혀 찾기 적용 뒤 테두리 있는 검색 칸 높이(43:257, 43:313) */
+  searchCompact: 48,
   /** 검색 칸 높이 */
   search: 52,
   /** 좁혀 찾기 버튼 너비 */
@@ -116,14 +132,33 @@ export const size = {
   homeTarget: 132,
   icon: 24,
   iconSmall: 20,
+  icon14: 14,
+  icon18: 18,
+  icon22: 22,
+  icon36: 36,
+  /** 대표 정보 표의 이름 칸(K 34:274) */
+  labelColumn: 36,
+  /** 대표 정보·위치 카드의 이름 칸(P1 77:935, L 34:341) */
+  labelColumnWide: 44,
+  /** 빈 화면 위 여백(T4 66:986) */
+  emptyTop: 140,
   /** 바텀 시트 손잡이 */
   handleWidth: 36,
   handleHeight: 4,
   border: 1,
+  /** 체크 상자·라디오(M5 53:636, M6 53:689). 체크 상자 모서리는 radius.badge */
+  check: 22,
+  /** 고르지 않은 체크 상자·라디오 테두리(M5 53:658, M6 53:695) */
+  checkBorder: 1.5,
+  /** 내용 조건 고르기 체크 상자(43:266) */
+  checkSmall: 20,
 } as const;
 
 /**
  * 시안 프레임(390×844)의 콘텐츠는 위에서 56부터 시작한다. 시안의 상태 표시줄 자리는 iPhone 17e의 위 안전 영역(47)과 같으므로,
  * 화면은 안전 영역 + 9에서 시작해 다른 기기에서도 상태 표시줄 아래 같은 간격을 둔다.
  */
+/** 꺼진 버튼(M9 53:854 opacity-40) */
+export const disabledOpacity = 0.4;
+
 export const screenTop = (insetTop: number) => insetTop + 56 - 47;
