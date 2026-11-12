@@ -1,6 +1,6 @@
 // 생성 파일: Figma icon/* 레이어(download_assets SVG)를 react-native-svg로 옮겼다. 손으로 고치지 말고 다시 생성한다.
 // 아이콘은 단색이라 stroke·fill 색을 color 하나로 받는다. 크기를 주지 않으면 Figma 레이어 크기(viewBox)로 그린다.
-import Svg, { Path, Rect } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
 const ICONS = {
   'account': { size: 24, draw: (color: string) => (<>
@@ -35,12 +35,19 @@ const ICONS = {
   'chev-alt': { size: 20, draw: (color: string) => (<>
     <Path d="M7.5 5L12.5 10L7.5 15" stroke={color} strokeWidth="1.66667" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
+  'chev-bold': { size: 20, draw: (color: string) => (<>
+    <Path d="M7.5 15L12.5 10L7.5 5" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
   'chev': { size: 20, draw: (color: string) => (<>
     <Path d="M7.5 5L12.5 10L7.5 15" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
   'chk': { size: 24, draw: (color: string) => (<>
     <Path d="M16 4H8C5.79086 4 4 5.79086 4 8V16C4 18.2091 5.79086 20 8 20H16C18.2091 20 20 18.2091 20 16V8C20 5.79086 18.2091 4 16 4Z" fill={color} />
     <Path d="M8 12.5L11 15.5L16 9.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'copy-22': { size: 22, draw: (color: string) => (<>
+    <Path d="M16.5 7.33333H9.16667C8.15414 7.33333 7.33333 8.15414 7.33333 9.16667V16.5C7.33333 17.5125 8.15414 18.3333 9.16667 18.3333H16.5C17.5125 18.3333 18.3333 17.5125 18.3333 16.5V9.16667C18.3333 8.15414 17.5125 7.33333 16.5 7.33333Z" stroke={color} strokeWidth="2" fill="none" />
+    <Path d="M14.6667 7.33333V4.58333C14.6667 4.34022 14.5701 4.10706 14.3982 3.93515C14.2263 3.76324 13.9931 3.66667 13.75 3.66667H4.58333C4.34022 3.66667 4.10706 3.76324 3.93515 3.93515C3.76324 4.10706 3.66667 4.34022 3.66667 4.58333V13.75C3.66667 13.9931 3.76324 14.2263 3.93515 14.3982C4.10706 14.5701 4.34022 14.6667 4.58333 14.6667H7.33333" stroke={color} strokeWidth="2" fill="none" />
   </>) },
   'copy': { size: 14, draw: (color: string) => (<>
     <Path d="M10.5 4.66667H5.83333C5.189 4.66667 4.66667 5.189 4.66667 5.83333V10.5C4.66667 11.1443 5.189 11.6667 5.83333 11.6667H10.5C11.1443 11.6667 11.6667 11.1443 11.6667 10.5V5.83333C11.6667 5.189 11.1443 4.66667 10.5 4.66667Z" stroke={color} strokeWidth="2" fill="none" />
@@ -49,6 +56,9 @@ const ICONS = {
   'done': { size: 40, draw: (color: string) => (<>
     <Path d="M20 38.3333C30.1252 38.3333 38.3333 30.1252 38.3333 20C38.3333 9.87478 30.1252 1.66667 20 1.66667C9.87478 1.66667 1.66667 9.87478 1.66667 20C1.66667 30.1252 9.87478 38.3333 20 38.3333Z" fill={color} />
     <Path d="M11.6667 20.8333L17 26.1667L28.3333 15" stroke="white" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'down-18': { size: 18, draw: (color: string) => (<>
+    <Path d="M4.5 6.75L9 11.25L13.5 6.75" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
   'down-alt': { size: 20, draw: (color: string) => (<>
     <Path d="M5 7.5L10 12.5L15 7.5" stroke={color} strokeWidth="1.66667" strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -67,10 +77,13 @@ const ICONS = {
   'eyeoff': { size: 18, draw: (color: string) => (<>
     <Path d="M2.25 2.25L15.75 15.75M7.95 4.575C8.29776 4.52494 8.64866 4.49987 9 4.5C12.75 4.5 15.75 9 15.75 9C15.1306 9.97902 14.3728 10.8632 13.5 11.625M4.875 5.625C3.225 6.75 2.25 9 2.25 9C2.25 9 5.25 13.5 9 13.5C10.193 13.4897 11.3603 13.1524 12.375 12.525" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
   </>) },
+  'globe-22': { size: 22, draw: (color: string) => (<>
+    <Path d="M11 19.25C15.5563 19.25 19.25 15.5563 19.25 11C19.25 6.44365 15.5563 2.75 11 2.75C6.44365 2.75 2.75 6.44365 2.75 11C2.75 15.5563 6.44365 19.25 11 19.25Z" stroke={color} strokeWidth="2" fill="none" />
+    <Path d="M2.75 11H19.25M11 2.75C13.75 5.95833 13.75 16.0417 11 19.25C8.25 16.0417 8.25 5.95833 11 2.75Z" stroke={color} strokeWidth="2" fill="none" />
+  </>) },
   'globe': { size: 14, draw: (color: string) => (<>
     <Path d="M7 12.25C9.8995 12.25 12.25 9.8995 12.25 7C12.25 4.1005 9.8995 1.75 7 1.75C4.1005 1.75 1.75 4.1005 1.75 7C1.75 9.8995 4.1005 12.25 7 12.25Z" stroke={color} strokeWidth="2" fill="none" />
     <Path d="M1.75 7H12.25M7 1.75C8.75 3.79167 8.75 10.2083 7 12.25C5.25 10.2083 5.25 3.79167 7 1.75Z" stroke={color} strokeWidth="2" fill="none" />
-    <Rect width="14" height="14" fill="white" />
   </>) },
   'home': { size: 24, draw: (color: string) => (<>
     <Path d="M4 10.5L12 4L20 10.5V19C20 19.2652 19.8946 19.5196 19.7071 19.7071C19.5196 19.8946 19.2652 20 19 20H14.5V14.5H9.5V20H5C4.73478 20 4.48043 19.8946 4.29289 19.7071C4.10536 19.5196 4 19.2652 4 19V10.5Z" stroke={color} strokeWidth="1.8" strokeLinejoin="round" fill="none" />
@@ -83,6 +96,9 @@ const ICONS = {
   'info': { size: 18, draw: (color: string) => (<>
     <Path d="M9 15.75C12.7279 15.75 15.75 12.7279 15.75 9C15.75 5.27208 12.7279 2.25 9 2.25C5.27208 2.25 2.25 5.27208 2.25 9C2.25 12.7279 5.27208 15.75 9 15.75Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     <Path d="M9 8.25V12.75M9 5.625V6" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'link-18': { size: 18, draw: (color: string) => (<>
+    <Path d="M7.5 10.5C8.06079 11.0497 8.81474 11.3576 9.6 11.3576C10.3853 11.3576 11.1392 11.0497 11.7 10.5L13.95 8.25C14.3833 7.67228 14.5936 6.95766 14.5425 6.23733C14.4913 5.517 14.182 4.83931 13.6713 4.32868C13.1607 3.81805 12.483 3.50874 11.7627 3.45755C11.0423 3.40636 10.3277 3.61671 9.75 4.05L9 4.8M10.5 7.5C9.93921 6.95032 9.18526 6.64243 8.4 6.64243C7.61474 6.64243 6.86079 6.95032 6.3 7.5L4.05 9.75C3.61671 10.3277 3.40636 11.0423 3.45755 11.7627C3.50874 12.483 3.81805 13.1607 4.32868 13.6713C4.83931 14.182 5.517 14.4913 6.23733 14.5425C6.95766 14.5936 7.67228 14.3833 8.25 13.95L9 13.2" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
   </>) },
   'link': { size: 22, draw: (color: string) => (<>
     <Path d="M9.16667 12.8333C9.51075 13.2235 9.93392 13.536 10.4081 13.75C10.8822 13.964 11.3965 14.0747 11.9167 14.0747C12.4369 14.0747 12.9511 13.964 13.4253 13.75C13.8994 13.536 14.3226 13.2235 14.6667 12.8333L17.4167 10.0833C18.146 9.35399 18.5558 8.36478 18.5558 7.33333C18.5558 6.30188 18.146 5.31268 17.4167 4.58333C16.6873 3.85399 15.6981 3.44425 14.6667 3.44425C13.6352 3.44425 12.646 3.85399 11.9167 4.58333L11 5.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -125,6 +141,10 @@ const ICONS = {
     <Path d="M12.75 3H5.25C4.00736 3 3 4.00736 3 5.25V12.75C3 13.9926 4.00736 15 5.25 15H12.75C13.9926 15 15 13.9926 15 12.75V5.25C15 4.00736 13.9926 3 12.75 3Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     <Path d="M6.75 9L8.25 10.5L11.25 7.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
   </>) },
+  'search-18': { size: 18, draw: (color: string) => (<>
+    <Path d="M8.25 13.125C10.9424 13.125 13.125 10.9424 13.125 8.25C13.125 5.55761 10.9424 3.375 8.25 3.375C5.55761 3.375 3.375 5.55761 3.375 8.25C3.375 10.9424 5.55761 13.125 8.25 13.125Z" stroke={color} strokeWidth="2" fill="none" />
+    <Path d="M12 12L15 15" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
+  </>) },
   'search-alt': { size: 20, draw: (color: string) => (<>
     <Path d="M9.16667 14.5833C12.1582 14.5833 14.5833 12.1582 14.5833 9.16667C14.5833 6.17512 12.1582 3.75 9.16667 3.75C6.17512 3.75 3.75 6.17512 3.75 9.16667C3.75 12.1582 6.17512 14.5833 9.16667 14.5833Z" stroke={color} strokeWidth="1.66667" fill="none" />
     <Path d="M13.3333 13.3333L16.6667 16.6667" stroke={color} strokeWidth="1.66667" strokeLinecap="round" fill="none" />
@@ -132,6 +152,11 @@ const ICONS = {
   'search': { size: 20, draw: (color: string) => (<>
     <Path d="M9.16667 15C12.3883 15 15 12.3883 15 9.16667C15 5.94501 12.3883 3.33333 9.16667 3.33333C5.94501 3.33333 3.33333 5.94501 3.33333 9.16667C3.33333 12.3883 5.94501 15 9.16667 15Z" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     <Path d="M16.6667 16.6667L13.75 13.75" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'sliders-2': { size: 20, draw: (color: string) => (<>
+    <Path d="M3.33333 5.83333H11.6667M15 5.83333H16.6667M3.33333 14.1667H6.66667M10 14.1667H16.6667" stroke={color} strokeWidth="1.66667" strokeLinecap="round" fill="none" />
+    <Path d="M13.3333 7.5C14.2538 7.5 15 6.75381 15 5.83333C15 4.91286 14.2538 4.16667 13.3333 4.16667C12.4129 4.16667 11.6667 4.91286 11.6667 5.83333C11.6667 6.75381 12.4129 7.5 13.3333 7.5Z" stroke={color} strokeWidth="1.66667" fill="none" />
+    <Path d="M8.33333 15.8333C9.25381 15.8333 10 15.0871 10 14.1667C10 13.2462 9.25381 12.5 8.33333 12.5C7.41286 12.5 6.66667 13.2462 6.66667 14.1667C6.66667 15.0871 7.41286 15.8333 8.33333 15.8333Z" stroke={color} strokeWidth="1.66667" fill="none" />
   </>) },
   'sliders': { size: 20, draw: (color: string) => (<>
     <Path d="M3.33333 5H11.6667M15 5H16.6667M3.33333 10H6.66667M10 10H16.6667M3.33333 15H13.3333" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -160,6 +185,9 @@ const ICONS = {
   'video': { size: 22, draw: (color: string) => (<>
     <Path d="M12.8333 5.5H3.66667C2.65414 5.5 1.83333 6.32081 1.83333 7.33333V14.6667C1.83333 15.6792 2.65414 16.5 3.66667 16.5H12.8333C13.8459 16.5 14.6667 15.6792 14.6667 14.6667V7.33333C14.6667 6.32081 13.8459 5.5 12.8333 5.5Z" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     <Path d="M20.1667 7.33333L14.6667 11L20.1667 14.6667V7.33333Z" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </>) },
+  'x-18': { size: 18, draw: (color: string) => (<>
+    <Path d="M5.25 5.25L12.75 12.75M12.75 5.25L5.25 12.75" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
   </>) },
   'x': { size: 14, draw: (color: string) => (<>
     <Path d="M4.08333 4.08333L9.91667 9.91667M9.91667 4.08333L4.08333 9.91667" stroke={color} strokeWidth="2" strokeLinecap="round" fill="none" />
