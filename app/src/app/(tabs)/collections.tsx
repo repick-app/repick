@@ -29,6 +29,7 @@ export default function Collections() {
   const ready = suggestions && suggestions !== 'unavailable' ? suggestions : null;
   const fresh = ready ? freshSuggestions(ready) : { count: 0, line: '' };
   const lines = ready ? suggestionLines(ready) : [];
+  const deferred = ready?.questions.filter((q) => q.status !== 'shown').length ?? 0;
   const [creating, setCreating] = useState(false);
   const open = (id: string) => router.push({ pathname: '/bundle/[id]', params: { id } });
 
@@ -60,7 +61,13 @@ export default function Collections() {
           onCancel={() => setCreating(false)}
         />
       )}
-      <Pressable style={styles.suggestions} onPress={() => router.push('/suggestions')} accessibilityRole="button">
+      <Pressable
+        style={styles.suggestions}
+        onPress={() => router.push('/suggestions')}
+        accessibilityRole="button"
+        // 접근성 이름은 시안 문구 이전(dev) 그대로: 제목·보류 수·첫 제안 한 줄
+        accessibilityLabel={`묶음 제안${fresh.count ? ` ${fresh.count}` : ''}${deferred ? ` · 보류·검토 중 ${deferred}` : ''}, ${fresh.line || '비슷한 자료가 모이면 여기에서 묶음을 제안해 드릴게요.'}`}
+      >
         <View style={styles.row}>
           <Text style={[type.label, styles.suggestionsTitle]}>묶음 제안{fresh.count ? ` ${fresh.count}` : ''}</Text>
           <Text style={[type.label, styles.link]}>모두 보기</Text>
