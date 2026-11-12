@@ -197,6 +197,7 @@ export function SectionHeader({ title, link, onLink }: { title: string; link?: s
  * 안내 띠(정보·주의·문제·중립): 제목(Body Strong, 상태 글자색) + 설명(Caption, text/secondary). A6 116:987
  * icon: 제목 앞 18 아이콘(간격 6, 33:144·33:201·58:797). toneBody: 설명도 상태 글자색(33:206·58:802).
  * loose: 제목과 설명 간격 8(33:143·58:796). medium: 간격 6(108:952·109:958).
+ * row: 왼쪽 20 아이콘 + 간격 10 + 제목·설명(간격 2, 둘 다 상태 글자색), 여백 14/12·모서리 12(89:1078·89:1113).
  */
 export function Band({
   tone,
@@ -206,6 +207,7 @@ export function Band({
   toneBody,
   loose,
   medium,
+  row,
   children,
 }: {
   tone: Tone;
@@ -215,8 +217,21 @@ export function Band({
   toneBody?: boolean;
   loose?: boolean;
   medium?: boolean;
+  row?: boolean;
   children?: ReactNode;
 }) {
+  if (row) {
+    return (
+      <View style={[styles.bandRow, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
+        {icon && <Icon name={icon} color={TONE[tone].text} size={size.iconSmall} />}
+        <View style={styles.bandRowText}>
+          <Text style={[type.bodyStrong, { color: TONE[tone].text }]}>{title}</Text>
+          {body ? <Text style={[type.caption, { color: TONE[tone].text }]}>{body}</Text> : null}
+          {children}
+        </View>
+      </View>
+    );
+  }
   const heading = <Text style={[type.bodyStrong, styles.bandTitle, { color: TONE[tone].text }]}>{title}</Text>;
   return (
     <View style={[styles.band, loose && styles.bandLoose, medium && styles.bandMedium, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
@@ -446,6 +461,15 @@ const styles = StyleSheet.create({
   band: { padding: space.s14, borderRadius: radius.card, gap: space.s4 },
   bandLoose: { gap: space.s8 },
   bandMedium: { gap: space.s6 },
+  bandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s10,
+    paddingHorizontal: space.s14,
+    paddingVertical: space.s12,
+    borderRadius: radius.control,
+  },
+  bandRowText: { flex: 1, gap: space.s2 },
   bandHead: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
   bandTitle: { flexShrink: 1 },
   toggle: {
