@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Image, Linking, Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
 import { BottomSheet, Button, Toggle } from '../design';
@@ -115,9 +115,9 @@ export default function Camera() {
         )}
         <BottomSheet
           visible
-          // 예전 전체 화면처럼 배경 흐림을 눌러도 닫지 않는다. Android 뒤로 가기(onRequestClose)만 닫는다.
-          // shortcut: BottomSheet가 흐림 누름과 onRequestClose를 한 콜백으로 받아 Android에서는 흐림 누름도 닫는다. 공통 시트에 흐림 누름 끄기가 생기면 바꾼다.
-          onClose={Platform.OS === 'android' ? () => router.back() : () => {}}
+          // 예전 전체 화면처럼 배경 흐림을 눌러도 닫지 않는다. Android 뒤로 가기만 닫는다.
+          dismissOnScrim={false}
+          onClose={() => router.back()}
           scrim={colors.scrimShare}
           handleWide
           dense={denied}
