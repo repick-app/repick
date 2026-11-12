@@ -135,7 +135,8 @@ function App() {
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
         {/* 디자인 확인 화면(개발 빌드 전용, 인증 상태와 상관없이 연다) */}
-        <Stack.Screen name="design/[frame]" />
+        {/* 같은 id라 새 링크는 화면을 쌓지 않고 이 화면의 프레임만 바꾼다(이전 프레임의 열린 시트가 남지 않게). */}
+        <Stack.Screen name="design/[frame]" dangerouslySingular={() => 'design'} />
       </Stack>
       {notice && <NoticeToast text={notice} />}
     </AuthState.Provider>

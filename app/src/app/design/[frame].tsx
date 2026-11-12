@@ -19,7 +19,12 @@ export default function DesignFrame() {
       </View>
     );
   }
-  return <FixtureProvider value={entry.fixture}>{entry.render()}</FixtureProvider>;
+  // 프레임을 바꿔 열 때 같은 화면도 새로 그린다(이전 프레임 상태·열린 시트가 남지 않게).
+  return (
+    <FixtureProvider key={frame} value={entry.fixture}>
+      {entry.render()}
+    </FixtureProvider>
+  );
 }
 
 const styles = StyleSheet.create({
