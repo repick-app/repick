@@ -147,7 +147,7 @@ export default function Library() {
                 <Text style={styles.title}>보관함</Text>
                 {cards.length > 0 && (
                   <Pressable onPress={() => setSelected(new Set())} accessibilityRole="button" hitSlop={8}>
-                    <Text style={styles.action}>선택</Text>
+                    <Text style={[type.label, styles.action]}>선택</Text>
                   </Pressable>
                 )}
               </View>
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
   link: { color: colors.actionPrimary },
   secondary: { color: colors.textSecondary },
   muted: { color: colors.textMuted },
-  action: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
+  action: { color: colors.actionPrimary },
   search: {
     backgroundColor: colors.bgPage,
     borderColor: colors.borderSubtle,

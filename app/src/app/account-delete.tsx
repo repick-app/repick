@@ -1,13 +1,15 @@
 import { getNetworkStateAsync } from 'expo-network';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { markAccountDeleted, useAccount } from '../account';
-import { isOnline, session } from '../core/expo';
+import { isOnline, session, store } from '../core/expo';
+import type { LocalMaterial } from '../core/store';
 import { Band, BottomSheet, Button } from '../design';
 import { useFixture } from '../fixture';
 import { Icon } from '../icons';
+import { cardTitle } from '../materials';
 import { colors, radius, screenTop, size, space, type } from '../ui';
 
 type Sheet = 'confirm' | 'offline' | null;
@@ -17,8 +19,17 @@ export default function AccountDelete() {
   const account = useAccount();
   const pending = account?.accountId ? (account.pending[account.accountId] ?? 0) : 0;
   const fixture = useFixture();
+  const [unsent, setUnsent] = useState<LocalMaterial[]>([]);
   const [sheet, setSheet] = useState<Sheet>(fixture?.deleteSheet ?? null);
   const insets = useSafeAreaInsets();
+
+  useFocusEffect(
+    useCallback(() => {
+      const load = () => void store.pending().then(setUnsent);
+      load();
+      return store.subscribe(load);
+    }, []),
+  );
 
   async function next() {
     setSheet(isOnline(await getNetworkStateAsync()) ? 'confirm' : 'offline');
@@ -56,6 +67,16 @@ export default function AccountDelete() {
               title={`보내지 못한 자료 ${pending}개는 서버에 없어요`}
               body="삭제하면 되찾을 수 없어요. 필요하면 먼저 자료 상세의 ‘사진첩에 저장’으로 남겨 두세요."
             />
+            {/* 지울 자료 제목(dev 그대로). 시안 프레임이 없어 다른 카드와 같은 모양으로 둔다. */}
+            {unsent.length > 0 && (
+              <View style={styles.card}>
+                {unsent.map((item) => (
+                  <Text key={item.id} style={[type.body, styles.text]} numberOfLines={1}>
+                    · {cardTitle(item.preview, item.kind)}
+                  </Text>
+                ))}
+              </View>
+            )}
             <Button kind="text" label="보내지 못한 자료 보기" style={styles.textButton} onPress={() => router.push('/pending')} />
           </>
         )}

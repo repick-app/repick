@@ -87,18 +87,26 @@ export default function Suggestions() {
                   key={q.id}
                   title={`제안 · ${q.purpose}`}
                   body={`${gathered(q)} · 목적 확인함`}
+                  spoken={`자료 ${q.materialCount}개 · 목적 확인함 · 묶음은 아직 만들지 않았어요`}
                   badge={q.applyFailed ? '만들기 실패' : undefined}
                   onPress={() => openQuestion(q)}
                 />
               ))}
               {fresh.map((q) => (
-                <SuggestionCard key={q.id} title={`제안 · ${q.purpose}`} body={gathered(q)} onPress={() => openQuestion(q)} />
+                <SuggestionCard
+                  key={q.id}
+                  title={`제안 · ${q.purpose}`}
+                  body={gathered(q)}
+                  spoken={`${q.purpose} 단서가 같은 자료 ${q.materialCount}개`}
+                  onPress={() => openQuestion(q)}
+                />
               ))}
               {additions.map((a) => (
                 <SuggestionCard
                   key={a.bundleId}
                   title={`제안 · ${a.bundleName}에 추가`}
                   body={`기존 묶음 ‘${a.bundleName}’에 자료 ${a.count}개 추가 · 대기 중`}
+                  spoken={`기존 묶음 ‘${a.bundleName}’에 넣을 만한 자료 ${a.count}개`}
                   badge={a.applyFailed ? '추가 실패' : undefined}
                   onPress={() => openAddition(a)}
                 />
@@ -108,13 +116,20 @@ export default function Suggestions() {
             <>
               {(fresh.length > 0 || additions.length > 0) && <Section title="새 제안" />}
               {fresh.map((q) => (
-                <SuggestionCard key={q.id} title={`제안 · ${q.purpose}`} body={gathered(q)} onPress={() => openQuestion(q)} />
+                <SuggestionCard
+                  key={q.id}
+                  title={`제안 · ${q.purpose}`}
+                  body={gathered(q)}
+                  spoken={`${q.purpose} 단서가 같은 자료 ${q.materialCount}개`}
+                  onPress={() => openQuestion(q)}
+                />
               ))}
               {additions.map((a) => (
                 <SuggestionCard
                   key={a.bundleId}
                   title={`제안 · ${a.bundleName}에 추가`}
                   body={`기존 묶음 ‘${a.bundleName}’에 자료 ${a.count}개 추가 · 대기 중`}
+                  spoken={`기존 묶음 ‘${a.bundleName}’에 넣을 만한 자료 ${a.count}개`}
                   badge={a.applyFailed ? '추가 실패' : undefined}
                   onPress={() => openAddition(a)}
                 />
@@ -125,6 +140,7 @@ export default function Suggestions() {
                   key={q.id}
                   title={`제안 · ${q.purpose}`}
                   body={`${gathered(q)} · 목적 확인함`}
+                  spoken={`자료 ${q.materialCount}개 · 목적 확인함 · 묶음은 아직 만들지 않았어요`}
                   badge={q.applyFailed ? '만들기 실패' : undefined}
                   onPress={() => openQuestion(q)}
                 />
@@ -166,9 +182,16 @@ function Section({ title }: { title: string }) {
   );
 }
 
-function SuggestionCard({ title, body, badge, onPress }: { title: string; body: string; badge?: string; onPress: () => void }) {
+/** spoken: 시안 문구로 바뀌기 전 본문. 접근성 이름은 이전 그대로 둔다. */
+function SuggestionCard(props: { title: string; body: string; spoken?: string; badge?: string; onPress: () => void }) {
+  const { title, body, spoken, badge, onPress } = props;
   return (
-    <Pressable style={styles.card} onPress={onPress} accessibilityRole="button">
+    <Pressable
+      style={styles.card}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={[title, spoken ?? body, badge].filter(Boolean).join(', ')}
+    >
       <Text style={[type.bodyStrong, styles.text]}>{title}</Text>
       <Text style={[type.caption, styles.muted]}>{body}</Text>
       {badge && <StatusBadge tone="danger" label={badge} />}

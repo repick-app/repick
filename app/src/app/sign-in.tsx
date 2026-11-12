@@ -39,7 +39,7 @@ export default function SignIn() {
     if (!outcome.ok) setMessage(outcome.message);
   }
 
-  // 시안의 위 여백: 첫 실행(A1) 150, 로그아웃·삭제 뒤(A4·A10) 90. 첫 실행에만 동의 안내가 붙는다.
+  // 시안의 위 여백: 첫 실행(A1) 150, 로그아웃·삭제 뒤(A4·A10) 90.
   const firstRun = !reauth && !returning && !deleted;
 
   return (
@@ -94,7 +94,6 @@ export default function SignIn() {
             {message}
           </Text>
         )}
-        {firstRun && <Text style={[type.caption, styles.muted]}>계속하면 이용약관과 개인정보 처리방침에 동의하게 돼요.</Text>}
       </View>
       {!reauth && <SignedOutShareSheet />}
     </View>
@@ -109,6 +108,5 @@ const styles = StyleSheet.create({
   subtitle: { color: colors.textSecondary },
   form: { paddingHorizontal: space.s16, gap: space.s10 },
   message: { color: colors.statusDangerText },
-  muted: { color: colors.textMuted },
   link: { color: colors.actionPrimary },
 });

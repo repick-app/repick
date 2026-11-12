@@ -154,6 +154,7 @@ export default function Bundle() {
             style={[styles.row, styles.candidates]}
             onPress={() => router.push({ pathname: '/bundle-candidates/[id]', params: { id, name: bundle.name } })}
             accessibilityRole="button"
+            accessibilityLabel={`추가 후보 ${candidates.length} · 이 묶음과 관련 있어 보이는 새 자료가 있어요, 보기`}
           >
             <Text style={[type.label, styles.candidatesText]}>넣을 만한 새 자료 {candidates.length}개가 있어요</Text>
             <Text style={[type.label, styles.link]}>검토</Text>
