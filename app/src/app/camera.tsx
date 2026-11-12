@@ -2,11 +2,14 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Image, Linking, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
+import { BottomSheet, Button, Toggle } from '../design';
+import { useFixture } from '../fixture';
+import { Icon } from '../icons';
 import { type PickedPhoto, pickPhotos, toNewMaterial, toPicked } from '../photos';
-import { DeviceFullSheet, type Failure, RetryBar, failureOf } from '../saving';
-import { colors } from '../ui';
+import { DeviceFullSheet, type Failure, FailureBand, OptionRow, RetryBar, SaveButtons, failureOf } from '../saving';
+import { colors, radius, screenTop, size, space, type } from '../ui';
 
 /**
  * 앱 내 카메라 → 미리보기 ‘다시 찍기 / 저장’. 찍기 전에 닫으면 자료가 생기지 않는다.
@@ -14,13 +17,17 @@ import { colors } from '../ui';
  */
 export default function Camera() {
   const { supplementFor, label } = useLocalSearchParams<{ supplementFor?: string; label?: string }>();
-  const [permission, requestPermission] = useCameraPermissions();
+  const fixture = useFixture()?.camera;
+  const [devicePermission, requestPermission] = useCameraPermissions();
+  // 디자인 확인 화면은 시뮬레이터 권한 대신 고정 데이터의 권한을 쓴다.
+  const permission = fixture ? { granted: fixture.granted ?? true, canAskAgain: true } : devicePermission;
+  const insets = useSafeAreaInsets();
   const camera = useRef<CameraView>(null);
-  const [ready, setReady] = useState(false);
-  const [shotFailed, setShotFailed] = useState(false);
-  const [photo, setPhoto] = useState<PickedPhoto | null>(null);
+  const [ready, setReady] = useState(!!fixture);
+  const [shotFailed, setShotFailed] = useState(fixture?.shotFailed ?? false);
+  const [photo, setPhoto] = useState<PickedPhoto | null>(fixture?.photo ?? null);
   const [useLocation, setUseLocation] = useState(false);
-  const [failure, setFailure] = useState<Failure>(null);
+  const [failure, setFailure] = useState<Failure>(fixture?.failure ?? null);
   const [busy, setBusy] = useState(false);
 
   async function shoot() {
@@ -56,41 +63,103 @@ export default function Camera() {
   if (!permission) return <View style={styles.dark} />;
 
   if (!permission.granted || shotFailed) {
+    const denied = !permission.granted;
+    // 권한 거부(I6)·촬영 실패(I7) 모두 같은 세 가지 대안을 보여 준다. 순서와 문구는 상태마다 시안을 따른다.
+    const settings = (
+      <OptionRow
+        key="settings"
+        icon="sliders-22"
+        title="설정에서 카메라 허용하기"
+        body="휴대폰 설정으로 이동해요"
+        onPress={() => Linking.openSettings()}
+      />
+    );
+    const photos = (
+      <OptionRow
+        key="photos"
+        icon="image"
+        title="사진 가져오기"
+        body={denied ? '이미 찍어 둔 사진·캡처에서 골라요' : '이미 찍어 둔 사진에서 골라요'}
+        onPress={async () => {
+          if (await pickPhotos()) router.replace({ pathname: '/save-photos', params: { supplementFor, label } });
+        }}
+      />
+    );
+    const again = (
+      <OptionRow
+        key="again"
+        icon="camera"
+        title="다시 찍기"
+        body="카메라를 다시 열어요"
+        onPress={() => {
+          // 권한이 없으면 다시 묻고, 더 물을 수 없으면 설정으로 보낸다. 권한이 있으면 촬영 화면으로 돌아간다.
+          if (!permission.granted && !permission.canAskAgain) return void Linking.openSettings();
+          if (!permission.granted) void requestPermission();
+          retake();
+        }}
+      />
+    );
     return (
-      <SafeAreaView style={styles.screen}>
-        <View style={styles.fallback}>
-          <Text style={styles.title}>{shotFailed ? '촬영하지 못했어요' : '카메라를 쓸 수 없어요'}</Text>
-          <Text style={styles.muted}>저장된 사진 없음</Text>
-          {/* 권한 거부·촬영 실패 모두 같은 세 가지 대안을 보여 준다. */}
-          <Pressable style={styles.primary} onPress={() => Linking.openSettings()} accessibilityRole="button">
-            <Text style={styles.primaryText}>설정에서 허용</Text>
-          </Pressable>
-          <Pressable
-            style={styles.secondary}
-            onPress={async () => {
-              if (await pickPhotos()) router.replace({ pathname: '/save-photos', params: { supplementFor, label } });
-            }}
-            accessibilityRole="button"
-          >
-            <Text style={styles.secondaryText}>사진 가져오기</Text>
-          </Pressable>
-          <Pressable
-            style={styles.secondary}
-            onPress={() => {
-              // 권한이 없으면 다시 묻고, 더 물을 수 없으면 설정으로 보낸다. 권한이 있으면 촬영 화면으로 돌아간다.
-              if (!permission.granted && !permission.canAskAgain) return void Linking.openSettings();
-              if (!permission.granted) void requestPermission();
-              retake();
-            }}
-            accessibilityRole="button"
-          >
-            <Text style={styles.secondaryText}>다시 찍기</Text>
-          </Pressable>
-          <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.link}>닫기</Text>
-          </Pressable>
+      <View style={denied ? styles.ground : [styles.camera, { paddingTop: screenTop(insets.top) }]}>
+        {!denied && (
+          <View style={styles.failedBack}>
+            <View style={styles.header}>
+              <Icon name="x-24" color={colors.textOnAction} />
+              <Text style={[type.heading, styles.light]}>촬영하기</Text>
+            </View>
+            <View style={styles.failedFrame} />
+          </View>
+        )}
+        <BottomSheet
+          visible
+          onClose={() => router.back()}
+          scrim={colors.scrimShare}
+          handleWide
+          dense={denied}
+          title={denied ? '카메라를 쓸 수 없어요' : '사진을 찍지 못했어요'}
+          subtitle={
+            denied
+              ? '카메라 접근이 허용되지 않았어요. 아무것도 저장되지 않았어요.'
+              : '카메라가 응답하지 않았어요. 저장된 사진은 없어요.'
+          }
+        >
+          {denied ? [settings, photos, again] : [again, photos, settings]}
+          <Button kind="secondary" label="닫기" onPress={() => router.back()} />
+        </BottomSheet>
+      </View>
+    );
+  }
+
+  if (photo && !supplementFor) {
+    // D11 131:1492 촬영 후 미리보기
+    return (
+      <View style={[styles.camera, styles.preview, { paddingTop: screenTop(insets.top) }]}>
+        <Text style={[type.bodyStrong, styles.light, styles.inset]}>방금 찍은 사진</Text>
+        <Image source={{ uri: photo.uri }} style={styles.frame} resizeMode="contain" accessibilityLabel="찍은 사진" />
+        <Text style={[type.caption, styles.light, styles.inset]}>
+          아직 저장 전이에요. 저장하면 보관함에 남고, 무엇인지 정리는 이어서 해요.
+        </Text>
+        {photo.location && (
+          <View style={styles.location}>
+            <View style={styles.locationText}>
+              <Text style={[type.bodyStrong, styles.primary]}>이 사진의 촬영 위치를 단서로 쓰기</Text>
+              <Text style={[type.caption, styles.muted]}>이 사진에만 적용돼요 · 나중에 자료 상세에서도 켤 수 있어요</Text>
+            </View>
+            <Toggle subtle value={useLocation} onValueChange={setUseLocation} label="이 사진의 촬영 위치를 단서로 쓰기" />
+          </View>
+        )}
+        <View style={[styles.inset, styles.bottom]}>
+          {failure === 'retry' ? (
+            <>
+              <FailureBand body="기기에 저장하지 못했어요." />
+              <SaveButtons label="다시 저장" onSave={save} />
+            </>
+          ) : (
+            <SaveButtons cancelLabel="다시 찍기" onCancel={retake} label="저장" onSave={save} disabled={busy} />
+          )}
         </View>
-      </SafeAreaView>
+        <DeviceFullSheet visible={failure === 'device_full'} onClose={() => setFailure(null)} />
+      </View>
     );
   }
 
@@ -99,8 +168,8 @@ export default function Camera() {
       <SafeAreaView style={styles.dark}>
         <Text style={styles.heading}>{supplementFor ? '보완 사진 확인' : '방금 찍은 사진'}</Text>
         {supplementFor && <Text style={styles.chip}>‘{label}’ 보완용</Text>}
-        <Image source={{ uri: photo.uri }} style={styles.preview} resizeMode="contain" accessibilityLabel="찍은 사진" />
-        <View style={styles.bottom}>
+        <Image source={{ uri: photo.uri }} style={styles.oldPreview} resizeMode="contain" accessibilityLabel="찍은 사진" />
+        <View style={styles.oldBottom}>
           <Text style={styles.note}>
             {supplementFor
               ? '아직 저장 전이에요. 저장하면 보관함에 새 자료로 남고, 지정한 항목을 바로 다시 알아봐요.'
@@ -123,7 +192,7 @@ export default function Camera() {
                 <Text style={styles.secondaryText}>다시 찍기</Text>
               </Pressable>
               <Pressable
-                style={[styles.primary, styles.grow, busy && styles.disabled]}
+                style={[styles.primaryButton, styles.grow, busy && styles.disabled]}
                 disabled={busy}
                 onPress={save}
                 accessibilityRole="button"
@@ -138,18 +207,27 @@ export default function Camera() {
     );
   }
 
+  // I4 88:1002 촬영. 미리보기 영상은 OS 카메라가 그린다.
   return (
-    <View style={styles.dark}>
-      <CameraView
-        ref={camera}
-        style={StyleSheet.absoluteFill}
-        onCameraReady={() => setReady(true)}
-        onMountError={() => setShotFailed(true)}
-      />
-      <SafeAreaView style={styles.overlay}>
+    <View style={[styles.camera, styles.live, { paddingTop: screenTop(insets.top) }]}>
+      <View style={[styles.header, styles.inset]}>
         <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="닫기" hitSlop={8}>
-          <Text style={styles.light}>닫기</Text>
+          <Icon name="x-24" color={colors.textOnAction} />
         </Pressable>
+        <Text style={[type.bodyStrong, styles.light, styles.grow]}>촬영하기</Text>
+      </View>
+      <View style={styles.frame}>
+        {!fixture && (
+          <CameraView
+            ref={camera}
+            style={StyleSheet.absoluteFill}
+            onCameraReady={() => setReady(true)}
+            onMountError={() => setShotFailed(true)}
+          />
+        )}
+      </View>
+      <View style={styles.grow} />
+      <View style={styles.tools}>
         <Pressable
           style={[styles.shutter, !ready && styles.disabled]}
           disabled={!ready}
@@ -157,21 +235,50 @@ export default function Camera() {
           accessibilityRole="button"
           accessibilityLabel="촬영"
         />
-      </SafeAreaView>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bgGround },
-  dark: { flex: 1, backgroundColor: '#000' },
-  overlay: { flex: 1, justifyContent: 'space-between', alignItems: 'center', padding: 20 },
-  shutter: { width: 72, height: 72, borderRadius: 36, borderWidth: 5, borderColor: colors.textOnAction, marginBottom: 24 },
-  preview: { flex: 1 },
-  bottom: { padding: 16, gap: 12 },
+  camera: { flex: 1, backgroundColor: colors.cameraBg },
+  ground: { flex: 1, backgroundColor: colors.bgGround },
+  // 시안 촬영 화면 아래 여백 40(88:1002 pb-40)
+  live: { paddingBottom: space.s24 + space.s16, gap: space.s12 },
+  preview: { paddingBottom: space.s24, gap: space.s12 },
+  inset: { paddingHorizontal: space.s16 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  light: { color: colors.textOnAction },
+  primary: { color: colors.textPrimary },
+  muted: { color: colors.textMuted },
+  frame: { height: size.cameraFrame, backgroundColor: colors.cameraSurface },
+  tools: { flexDirection: 'row', justifyContent: 'center', paddingHorizontal: space.s32 },
+  shutter: {
+    width: size.shutter,
+    height: size.shutter,
+    borderRadius: size.shutter / 2,
+    borderWidth: size.shutterBorder,
+    borderColor: colors.shutterRing,
+    backgroundColor: colors.textOnAction,
+  },
+  failedBack: { paddingHorizontal: space.s16, gap: space.s12 },
+  failedFrame: { height: size.cameraFrame, borderRadius: radius.thumb, backgroundColor: colors.cameraSurface },
+  location: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s10,
+    backgroundColor: colors.bgPage,
+    borderRadius: radius.card,
+    padding: space.s14,
+  },
+  locationText: { flex: 1, gap: space.s2 },
+  bottom: { gap: space.s12 },
+  // 아래는 보완 사진 확인(S2) 상태다. 그 상태는 G6(#131)이 시안에 맞춘다.
+  dark: { flex: 1, backgroundColor: colors.cameraBg },
+  oldPreview: { flex: 1 },
+  oldBottom: { padding: 16, gap: 12 },
   row: { flexDirection: 'row', gap: 10 },
   grow: { flex: 1, gap: 2 },
-  light: { color: colors.textOnAction, fontSize: 16, fontWeight: '600' },
   heading: { color: colors.textOnAction, fontSize: 17, fontWeight: '700', padding: 16 },
   chip: {
     alignSelf: 'flex-start',
@@ -189,11 +296,7 @@ const styles = StyleSheet.create({
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.bgPage, borderRadius: 14, padding: 12 },
   locationTitle: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
   locationBody: { fontSize: 12, color: colors.textMuted },
-  fallback: { flex: 1, justifyContent: 'center', padding: 24, gap: 12 },
-  title: { fontSize: 20, fontWeight: '700', color: colors.textPrimary },
-  muted: { fontSize: 15, color: colors.textMuted, marginBottom: 8 },
-  link: { fontSize: 16, fontWeight: '600', color: colors.actionPrimary, textAlign: 'center', marginTop: 8 },
-  primary: { backgroundColor: colors.actionPrimary, borderRadius: 12, paddingVertical: 15, alignItems: 'center' },
+  primaryButton: { backgroundColor: colors.actionPrimary, borderRadius: 12, paddingVertical: 15, alignItems: 'center' },
   primaryText: { color: colors.textOnAction, fontSize: 16, fontWeight: '600' },
   secondary: {
     backgroundColor: colors.bgPage,
