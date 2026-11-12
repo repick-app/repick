@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Fixture } from '../fixture';
 import { deletion } from './deletion';
+import { g8 } from './g8';
 import { home } from './home';
 import { library } from './library';
 import { material } from './material';
@@ -20,4 +21,5 @@ export const FRAMES: Record<string, Frame> = {
   ...targets,
   ...review,
   ...share,
+  ...g8,
 };

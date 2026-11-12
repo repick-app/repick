@@ -1,13 +1,14 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, Alert, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { store } from './core/expo';
 import { relativeDay } from './core/days';
 import type { BundleCard, BundleChoices, SuggestionList } from './core/store';
 import { type Card, MaterialCard } from './materials';
 import { type Fixture, useFixture } from './fixture';
-import { colors } from './ui';
+import { Button } from './design';
+import { colors, radius, size, space, type } from './ui';
 
 /** 서버 읽기 하나를 화면에 올 때와 자료·묶음이 바뀔 때마다 다시 읽는다(늦게 온 이전 응답은 버린다). */
 function useLive<K extends 'bundles' | 'suggestions'>(key: K, read: () => Promise<NonNullable<Fixture[K]>>) {
@@ -58,8 +59,40 @@ export function freshSuggestions(list: SuggestionList) {
 }
 
 /**
+ * 묶음 화면 헤더(Figma M2~M9): 글자 ‘←’와 제목(Heading), 오른쪽에 덧붙일 것.
+ * 시안은 아이콘이 아니라 글자 ‘←’를 쓴다.
+ */
+export function BackHeader({ title, right }: { title: string; right?: ReactNode }) {
+  return (
+    <View style={styles.header}>
+      <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}>
+        <Text style={[type.heading, styles.primaryText]}>←</Text>
+      </Pressable>
+      <Text style={[type.heading, styles.headerTitle]} numberOfLines={1}>
+        {title}
+      </Text>
+      {right}
+    </View>
+  );
+}
+
+/** 화면 아래 행동 띠(Figma M5·M7·M8·M9 ‘하단 행동’): 흰 바탕, 위 테두리 */
+export function ActionBar({ children }: { children: ReactNode }) {
+  return <View style={styles.actionBar}>{children}</View>;
+}
+
+/** 체크 상자(Figma M5 53:636·53:658): 고르면 action/primary 바탕에 글자 ‘✓’ */
+export function Check({ checked }: { checked: boolean }) {
+  return (
+    <View style={[styles.check, checked ? styles.checked : styles.unchecked]}>
+      {checked && <Text style={[type.caption, styles.checkMark]}>✓</Text>}
+    </View>
+  );
+}
+
+/**
  * 고르기 줄(묶음 만들기 검토·추가 후보, Figma M8·M9): 체크 표시는 선택을 바꾸고 카드는 자료를 연다.
- * 자료를 열어 보고 돌아와도 화면 상태(선택)는 그대로다.
+ * 자료를 열어 보고 돌아와도 화면 상태(선택)는 그대로다. 근거는 카드 밖 아래에 적는다(M9).
  */
 export function CheckRow({
   card,
@@ -73,37 +106,54 @@ export function CheckRow({
   onToggle: () => void;
 }) {
   return (
-    <View style={styles.checkRow}>
-      <Pressable
-        style={[styles.check, checked && styles.checked]}
-        onPress={onToggle}
-        hitSlop={10}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked }}
-        accessibilityLabel={`${card.preview.split('\n')[0] || '자료'} 고르기`}
-      >
-        {checked && <Ionicons name="checkmark" size={16} color="#fff" />}
-      </Pressable>
-      <View style={styles.checkBody}>
-        <MaterialCard card={card} evidence={evidence} />
+    <View style={styles.checkItem}>
+      <View style={styles.checkRow}>
+        <Pressable
+          onPress={onToggle}
+          hitSlop={10}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked }}
+          accessibilityLabel={`${card.preview.split('\n')[0] || '자료'} 고르기`}
+        >
+          <Check checked={checked} />
+        </Pressable>
+        <View style={styles.flex}>
+          <MaterialCard card={card} />
+        </View>
       </View>
+      {evidence ? <Text style={[type.caption, styles.evidence]}>{evidence}</Text> : null}
     </View>
   );
 }
 
-/** 상단 실패 띠(Figma M4·D3). 다시 시도하면 같은 일을 한 번 더 한다. */
+/** 상단 실패 띠(Figma M4 52:688). 다시 시도하면 같은 일을 한 번 더 한다. */
 export function FailureBand({ title, body, onRetry, busy }: { title: string; body: string; onRetry?: () => void; busy?: boolean }) {
   return (
     <View style={styles.failure} accessibilityLiveRegion="assertive">
-      <View style={styles.failureHead}>
-        <Text style={styles.failureTitle}>{title}</Text>
+      <View style={styles.row8}>
+        <Text style={[type.label, styles.failureTitle]}>{title}</Text>
         {onRetry && (
           <Pressable onPress={onRetry} disabled={busy} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.retry}>다시 시도</Text>
+            <Text style={[type.label, styles.link]}>다시 시도</Text>
           </Pressable>
         )}
       </View>
-      <Text style={styles.failureBody}>{body}</Text>
+      <Text style={[type.caption, styles.secondary]}>{body}</Text>
+    </View>
+  );
+}
+
+/** 고르기 범위 줄(Figma M5·M8·M9): ‘n개 중 m개’ + 전체 선택·전체 해제 */
+export function RangeRow({ text, onAll, onNone }: { text: string; onAll: () => void; onNone: () => void }) {
+  return (
+    <View style={styles.row8}>
+      <Text style={[type.label, styles.rangeText]}>{text}</Text>
+      <Pressable onPress={onAll} accessibilityRole="button" hitSlop={6}>
+        <Text style={[type.label, styles.link]}>전체 선택</Text>
+      </Pressable>
+      <Pressable onPress={onNone} accessibilityRole="button" hitSlop={6}>
+        <Text style={[type.label, styles.link]}>전체 해제</Text>
+      </Pressable>
     </View>
   );
 }
@@ -114,24 +164,6 @@ export function toggled(set: Set<string> | null, id: string) {
   if (!next.delete(id)) next.add(id);
   return next;
 }
-
-/** 묶음 화면의 아래 시트·버튼(묶음에 담기, 묶음 관리 메뉴) */
-export const sheetStyles = StyleSheet.create({
-  primary: { backgroundColor: colors.actionPrimary, borderRadius: 12, height: 48, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '500' },
-  disabled: { opacity: 0.4 },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(31,31,36,0.32)' },
-  sheet: {
-    backgroundColor: colors.bgPage,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 32,
-    gap: 12,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-  },
-  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderSubtle },
-});
 
 /** 묶음 목록 한 줄(Figma M1): 최근 담은 자료 썸네일 셋, 이름, 자료 수 · 최근 추가 */
 export function BundleRow({ bundle, onPress }: { bundle: BundleCard; onPress: () => void }) {
@@ -154,10 +186,10 @@ export function BundleRow({ bundle, onPress }: { bundle: BundleCard; onPress: ()
         <View style={styles.emptyThumb} />
       )}
       <View style={styles.rowBody}>
-        <Text style={styles.rowName} numberOfLines={1}>
+        <Text style={[type.bodyStrong, styles.primaryText]} numberOfLines={1}>
           {bundle.name}
         </Text>
-        <Text style={styles.meta}>{meta}</Text>
+        <Text style={[type.caption, styles.muted]}>{meta}</Text>
       </View>
     </Pressable>
   );
@@ -165,10 +197,12 @@ export function BundleRow({ bundle, onPress }: { bundle: BundleCard; onPress: ()
 
 /**
  * 이름 입력 카드(묶음 만들기·이름 바꾸기, Figma M4). 저장에 실패하면 입력한 이름을 그대로 두고 다시 저장할 수 있다.
+ * initialFailed는 확인 화면이 실패 상태로 열 때만 쓴다.
  */
 export function NameForm({
   label,
   initial = '',
+  initialFailed = false,
   submit,
   failedText,
   onSubmit,
@@ -176,6 +210,7 @@ export function NameForm({
 }: {
   label: string;
   initial?: string;
+  initialFailed?: boolean;
   submit: string;
   failedText: string;
   onSubmit: (name: string) => Promise<void>;
@@ -183,7 +218,7 @@ export function NameForm({
 }) {
   const [name, setName] = useState(initial);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(initialFailed);
   const empty = !name.trim();
 
   async function save() {
@@ -199,35 +234,30 @@ export function NameForm({
 
   return (
     <View style={styles.form}>
-      <Text style={styles.formLabel}>{label}</Text>
+      <Text style={[type.label, styles.muted]}>{label}</Text>
       <TextInput
-        style={styles.input}
+        style={[type.body, styles.input]}
         value={name}
         onChangeText={setName}
-        autoFocus
+        autoFocus={!initialFailed}
         maxLength={100}
         placeholder="묶음 이름"
         accessibilityLabel={label}
         onSubmitEditing={() => !empty && !busy && void save()}
       />
       {failed && (
-        <Text style={styles.failedText} accessibilityLiveRegion="polite">
+        <Text style={[type.caption, styles.danger]} accessibilityLiveRegion="polite">
           {failedText}
         </Text>
       )}
-      <View style={styles.formActions}>
-        <Pressable
-          style={[styles.primarySmall, (empty || busy) && sheetStyles.disabled]}
+      <View style={styles.row8}>
+        <Button
+          label={failed ? '다시 저장' : submit}
           onPress={() => void save()}
           disabled={empty || busy}
-          accessibilityRole="button"
           accessibilityState={{ disabled: empty || busy, busy }}
-        >
-          <Text style={sheetStyles.primaryText}>{failed ? '다시 저장' : submit}</Text>
-        </Pressable>
-        <Pressable style={styles.textButton} onPress={onCancel} disabled={busy} accessibilityRole="button">
-          <Text style={styles.textButtonText}>취소</Text>
-        </Pressable>
+        />
+        <Button kind="text" label="취소" onPress={onCancel} disabled={busy} />
       </View>
     </View>
   );
@@ -241,12 +271,15 @@ type Sheet =
 /**
  * ‘묶음에 담기’(Figma M6): 기존 묶음 하나를 고르거나 이름만 정해 새 묶음을 만들어 담는다.
  * 이미 있는 자료는 다시 넣지 않는다. 기기에만 있는 자료는 보낸 뒤에 담을 수 있다.
- * 담으면 onDone(담은 묶음 ID)을 부른다.
+ * 담으면 onDone(담은 묶음 ID)을 부른다. 시안대로 손잡이·취소 버튼은 없고 배경 흐림(‘닫기’)이나 뒤로로 닫는다.
  */
 export function useAddToBundle(onDone: (bundleId: string) => void) {
+  const fixture = useFixture()?.bundleChoices;
   const [ids, setIds] = useState<string[]>([]);
   const [preselect, setPreselect] = useState<string | undefined>();
-  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(
+    fixture ? { step: 'choose', ...fixture, name: '', busy: false, failed: false } : null,
+  );
 
   async function start(next: string[], pick?: string) {
     setIds(next);
@@ -285,23 +318,19 @@ export function useAddToBundle(onDone: (bundleId: string) => void) {
   const close = () => setSheet(null);
   const element = (
     <Modal visible={sheet !== null} transparent animationType="slide" onRequestClose={close}>
-      <View style={sheetStyles.backdrop}>
-        <View style={sheetStyles.sheet}>
-          <View style={sheetStyles.handle} />
+      <View style={styles.sheetRoot}>
+        <Pressable style={styles.scrim} onPress={close} accessibilityRole="button" accessibilityLabel="닫기" />
+        <View style={[styles.sheet, styles.addSheet]}>
           {sheet?.step === 'loading' && <ActivityIndicator color={colors.textMuted} style={styles.loading} />}
           {sheet?.step === 'unavailable' && (
             <>
-              <Text style={[styles.title, styles.failedTitle]}>묶음을 불러오지 못했어요</Text>
-              <Text style={styles.note}>인터넷에 연결되어 있어야 묶음에 담을 수 있어요.</Text>
-              <Pressable style={sheetStyles.primary} onPress={() => void start(ids, preselect)} accessibilityRole="button">
-                <Text style={sheetStyles.primaryText}>다시 시도</Text>
-              </Pressable>
-              <Pressable style={styles.textButton} onPress={close} accessibilityRole="button">
-                <Text style={styles.textButtonText}>닫기</Text>
-              </Pressable>
+              <Text style={[type.heading, styles.danger]}>묶음을 불러오지 못했어요</Text>
+              <Text style={[type.caption, styles.secondary]}>인터넷에 연결되어 있어야 묶음에 담을 수 있어요.</Text>
+              <Button label="다시 시도" onPress={() => void start(ids, preselect)} />
+              <Button kind="text" label="닫기" onPress={close} />
             </>
           )}
-          {sheet?.step === 'choose' && <Choose sheet={sheet} onChange={setSheet} onConfirm={confirm} onCancel={close} />}
+          {sheet?.step === 'choose' && <Choose sheet={sheet} onChange={setSheet} onConfirm={confirm} />}
         </View>
       </View>
     </Modal>
@@ -313,12 +342,10 @@ function Choose({
   sheet,
   onChange,
   onConfirm,
-  onCancel,
 }: {
   sheet: Extract<Sheet, { step: 'choose' }>;
   onChange: (s: Sheet) => void;
   onConfirm: (s: Extract<Sheet, { step: 'choose' }>) => void;
-  onCancel: () => void;
 }) {
   const { choices, picked, name, busy, failed } = sheet;
   const chosen = choices.bundles.find((b) => b.id === picked);
@@ -336,30 +363,32 @@ function Choose({
   const pick = (id: string | 'new') => onChange({ ...sheet, picked: id, failed: false });
   return (
     <>
-      <Text style={styles.title}>묶음에 담기 · 자료 {choices.count + choices.unsent}개</Text>
-      {choices.bundles.map((b) => (
-        <Pressable
-          key={b.id}
-          style={styles.choice}
-          onPress={() => pick(b.id)}
-          disabled={busy}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: picked === b.id }}
-        >
-          <View style={[styles.radio, picked === b.id && styles.radioOn]}>
-            {picked === b.id && <View style={styles.radioDot} />}
-          </View>
-          <View style={styles.rowBody}>
-            <Text style={styles.rowName} numberOfLines={1}>
-              {b.name}
-            </Text>
-            <Text style={styles.meta}>
-              자료 {b.materialCount}
-              {b.alreadyIn ? ` · 이 중 ${b.alreadyIn}개는 이미 있음` : ''}
-            </Text>
-          </View>
-        </Pressable>
-      ))}
+      <Text style={[type.heading, styles.primaryText]}>묶음에 담기 · 자료 {choices.count + choices.unsent}개</Text>
+      <View>
+        {choices.bundles.map((b) => (
+          <Pressable
+            key={b.id}
+            style={styles.choice}
+            onPress={() => pick(b.id)}
+            disabled={busy}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: picked === b.id }}
+          >
+            <View style={[styles.radio, picked === b.id ? styles.checked : styles.unchecked]}>
+              {picked === b.id && <Text style={[type.caption, styles.radioDot]}>•</Text>}
+            </View>
+            <View style={styles.rowBody}>
+              <Text style={[type.bodyStrong, styles.primaryText]} numberOfLines={1}>
+                {b.name}
+              </Text>
+              <Text style={[type.caption, styles.muted]}>
+                자료 {b.materialCount}
+                {b.alreadyIn ? ` · 이 중 ${b.alreadyIn}개는 이미 있음` : ''}
+              </Text>
+            </View>
+          </Pressable>
+        ))}
+      </View>
       <Pressable
         style={[styles.newBundle, picked === 'new' && styles.newBundleOn]}
         onPress={() => pick('new')}
@@ -367,10 +396,10 @@ function Choose({
         accessibilityRole="radio"
         accessibilityState={{ checked: picked === 'new' }}
       >
-        <Text style={styles.newBundleTitle}>＋ 새 묶음 만들기</Text>
+        <Text style={[type.label, styles.link]}>＋ 새 묶음 만들기</Text>
         {picked === 'new' ? (
           <TextInput
-            style={styles.input}
+            style={[type.body, styles.input]}
             value={name}
             onChangeText={(text) => onChange({ ...sheet, name: text, failed: false })}
             autoFocus
@@ -379,129 +408,151 @@ function Choose({
             accessibilityLabel="새 묶음 이름"
           />
         ) : (
-          <Text style={styles.meta}>이름만 정하면 바로 만들어져요. 날짜·설명은 나중에 써도 돼요.</Text>
+          <Text style={[type.caption, styles.muted]}>이름만 정하면 바로 만들어져요. 날짜·설명은 나중에 써도 돼요.</Text>
         )}
       </Pressable>
       {chosen && chosen.alreadyIn > 0 && fresh > 0 && (
-        <Text style={styles.note}>
+        <Text style={[type.caption, styles.secondary]}>
           ‘{chosen.name}’에 이미 있는 {chosen.alreadyIn}개는 다시 넣지 않고 새 자료 {fresh}개만 담아요.
         </Text>
       )}
       {choices.unsent > 0 && (
-        <Text style={styles.note}>아직 보내지 못한 자료 {choices.unsent}개는 보낸 뒤에 담을 수 있어요.</Text>
+        <Text style={[type.caption, styles.secondary]}>아직 보내지 못한 자료 {choices.unsent}개는 보낸 뒤에 담을 수 있어요.</Text>
       )}
       {failed && (
-        <Text style={styles.failedText} accessibilityLiveRegion="polite">
+        <Text style={[type.caption, styles.danger]} accessibilityLiveRegion="polite">
           담지 못했어요. 묶음은 그대로예요. 연결을 확인하고 다시 시도해 주세요.
         </Text>
       )}
-      <Pressable
-        style={[sheetStyles.primary, !ready && sheetStyles.disabled]}
+      <Button
+        label={failed ? '다시 시도' : label}
         onPress={() => onConfirm(sheet)}
         disabled={!ready}
-        accessibilityRole="button"
         accessibilityState={{ disabled: !ready, busy }}
-      >
-        <Text style={sheetStyles.primaryText}>{failed ? '다시 시도' : label}</Text>
-      </Pressable>
-      <Pressable style={styles.textButton} onPress={onCancel} disabled={busy} accessibilityRole="button">
-        <Text style={styles.textButtonText}>취소</Text>
-      </Pressable>
+      />
     </>
   );
 }
 
+/** 묶음 관리 시트(M3)와 묶음에 담기 시트(M6)가 같이 쓰는 모양 */
+export const sheetStyles = StyleSheet.create({
+  root: { flex: 1, justifyContent: 'flex-end' },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrimSheet },
+  sheet: {
+    backgroundColor: colors.bgPage,
+    paddingHorizontal: space.s16,
+    paddingTop: space.s10,
+    paddingBottom: space.s32,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+  },
+  handle: {
+    alignSelf: 'center',
+    width: size.handleWidth,
+    height: size.handleHeight,
+    borderRadius: radius.handle,
+    backgroundColor: colors.borderSubtle,
+  },
+});
+
+// 이 화면들의 테두리 있는 상자는 시안에서 테두리 1 안쪽에 패딩을 둔다(get_metadata: 52:537 내용 x 13 = 테두리 1 + 패딩 12).
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  primaryText: { color: colors.textPrimary },
+  secondary: { color: colors.textSecondary },
+  muted: { color: colors.textMuted },
+  danger: { color: colors.statusDangerText },
+  link: { color: colors.actionPrimary },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  headerTitle: { flex: 1, color: colors.textPrimary },
+  actionBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.bgPage,
+    borderTopColor: colors.borderSubtle,
+    borderTopWidth: size.border,
+    paddingHorizontal: space.s16,
+    paddingTop: space.s12,
+    paddingBottom: space.s28,
+    gap: space.s6,
+  },
+  row8: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  rangeText: { flex: 1, color: colors.textSecondary },
+  check: { width: size.check, height: size.check, borderRadius: radius.badge, overflow: 'hidden' },
+  checked: { backgroundColor: colors.actionPrimary },
+  unchecked: { backgroundColor: colors.bgPage, borderWidth: size.checkBorder, borderColor: colors.borderSubtle },
+  // 시안의 글자 위치(left 6, top 2)
+  checkMark: { position: 'absolute', left: space.s6, top: space.s2, color: colors.textOnAction },
+  checkItem: { gap: space.s4 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: space.s10 },
+  // 체크 상자 22 + 간격 10
+  evidence: { paddingLeft: size.check + space.s10, color: colors.textMuted },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
+    gap: space.s12,
+    padding: space.s12,
     backgroundColor: colors.bgCard,
     borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 14,
+    borderWidth: size.border,
+    borderRadius: radius.card,
   },
-  thumbs: { flexDirection: 'row', gap: 4 },
-  thumb: { width: 28, height: 36, borderRadius: 6, backgroundColor: colors.statusNeutralBg },
+  thumbs: { flexDirection: 'row', gap: space.s4 },
+  // 시안 썸네일 28×36, 빈 묶음 92×36(52:539, 52:571)
+  thumb: { width: 28, height: 36, borderRadius: radius.badge, backgroundColor: colors.statusNeutralBg },
   emptyThumb: {
     width: 92,
     height: 36,
-    borderRadius: 6,
-    borderWidth: 1,
+    borderRadius: radius.badge,
+    borderWidth: size.border,
     borderStyle: 'dashed',
     borderColor: colors.borderSubtle,
     backgroundColor: colors.bgGround,
   },
-  rowBody: { flex: 1, gap: 2 },
-  rowName: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
-  meta: { fontSize: 12, color: colors.textMuted },
+  rowBody: { flex: 1, gap: space.s2 },
   form: {
     backgroundColor: colors.bgPage,
     borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 8,
+    borderWidth: size.border,
+    borderRadius: radius.card,
+    paddingHorizontal: space.s14,
+    paddingVertical: space.s12,
+    gap: space.s8,
   },
-  formLabel: { fontSize: 13, fontWeight: '500', color: colors.textMuted },
   input: {
     borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    fontSize: 15,
+    borderWidth: size.border,
+    borderRadius: radius.input,
+    padding: space.s12,
     color: colors.textPrimary,
     backgroundColor: colors.bgPage,
   },
-  failedText: { fontSize: 12, color: colors.statusDangerText },
-  formActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  primarySmall: {
-    backgroundColor: colors.actionPrimary,
-    borderRadius: 12,
-    height: 48,
-    paddingHorizontal: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  textButton: { height: 48, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
-  textButtonText: { color: colors.actionPrimary, fontSize: 15, fontWeight: '500' },
   loading: { marginVertical: 40 },
-  title: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
-  failedTitle: { color: colors.statusDangerText },
-  choice: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
+  sheetRoot: sheetStyles.root,
+  scrim: sheetStyles.scrim,
+  sheet: sheetStyles.sheet,
+  addSheet: { gap: space.s12 },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s12 },
+  radio: { width: size.check, height: size.check, borderRadius: radius.radio, overflow: 'hidden' },
+  // 시안의 글자 위치(left 8, top 1)
+  radioDot: { position: 'absolute', left: space.s8, top: 1, color: colors.textOnAction },
+  newBundle: {
     borderColor: colors.borderSubtle,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderWidth: size.border,
+    borderStyle: 'dashed',
+    borderRadius: radius.control,
+    padding: space.s12,
+    gap: space.s8,
   },
-  radioOn: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
-  radioDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.textOnAction },
-  newBundle: { borderColor: colors.borderSubtle, borderWidth: 1, borderStyle: 'dashed', borderRadius: 12, padding: 12, gap: 8 },
   newBundleOn: { borderColor: colors.actionPrimary },
-  newBundleTitle: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
-  note: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
-  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  checkBody: { flex: 1 },
-  check: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.bgPage,
-    alignItems: 'center',
-    justifyContent: 'center',
+  failure: {
+    backgroundColor: colors.statusDangerBg,
+    borderRadius: radius.card,
+    paddingHorizontal: space.s14,
+    paddingVertical: space.s12,
+    gap: space.s6,
   },
-  checked: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
-  failure: { backgroundColor: colors.statusDangerBg, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, gap: 6 },
-  failureHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  failureTitle: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.statusDangerText },
-  failureBody: { fontSize: 12, color: colors.textSecondary },
-  retry: { fontSize: 13, fontWeight: '500', color: colors.actionPrimary },
+  failureTitle: { flex: 1, color: colors.statusDangerText },
 });
