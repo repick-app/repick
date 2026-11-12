@@ -12,7 +12,13 @@ for f in sorted(src.glob('*.svg')):
     # 첫 색이 아이콘 색(color)이다. 두 번째 색이 있는 아이콘(체크된 상자의 흰 체크 등)은 그 색을 그대로 둔다.
     paints=[v for el in t.iter() for k,v in el.attrib.items() if k in ('stroke','fill') and v!='none']
     main=paints[0] if paints else None
-    for el in t.iter():
+    # 클립 경로 같은 정의(defs·clipPath·mask) 안의 모양은 그리지 않는다(icon/globe의 흰 rect).
+    def drawn(node):
+        for child in node:
+            if child.tag.replace(NS,'') in ('defs','clipPath','mask'): continue
+            yield child
+            yield from drawn(child)
+    for el in drawn(t):
         tag=el.tag.replace(NS,'')
         if tag not in ('path','circle','rect','line','ellipse','polyline','polygon'): continue
         a={k:v for k,v in el.attrib.items() if k not in ('id',)}

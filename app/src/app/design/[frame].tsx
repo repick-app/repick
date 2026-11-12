@@ -1,4 +1,5 @@
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { FRAMES } from '../../designFrames';
 import { FixtureProvider } from '../../fixture';
@@ -10,6 +11,14 @@ import { colors, type } from '../../ui';
  */
 export default function DesignFrame() {
   const { frame } = useLocalSearchParams<{ frame: string }>();
+  const navigation = useNavigation();
+  // 링크마다 확인 화면이 새로 쌓인다. 아래 쌓인 화면(이전 프레임의 열린 시트 등)이 남지 않게 이 화면만 남긴다.
+  useEffect(() => {
+    const state = navigation.getState();
+    if (state && state.routes.length > 1) {
+      navigation.reset({ index: 0, routes: [{ name: 'design/[frame]', params: { frame } }] } as never);
+    }
+  }, [navigation, frame]);
   if (!__DEV__) return <Redirect href="/" />;
   const entry = FRAMES[frame.replace('-', ':')];
   if (!entry) {
@@ -19,7 +28,12 @@ export default function DesignFrame() {
       </View>
     );
   }
-  return <FixtureProvider value={entry.fixture}>{entry.render()}</FixtureProvider>;
+  // 프레임을 바꿔 열 때 같은 화면도 새로 그린다(이전 프레임 상태·열린 시트가 남지 않게).
+  return (
+    <FixtureProvider key={frame} value={entry.fixture}>
+      {entry.render()}
+    </FixtureProvider>
+  );
 }
 
 const styles = StyleSheet.create({
