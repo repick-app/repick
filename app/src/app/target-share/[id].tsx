@@ -758,7 +758,8 @@ function LinkRow({ url, label, send }: { url: string; label: string; send?: bool
   return (
     <View style={styles.linkRow}>
       <Icon name="link-18" size={size.icon18} color={colors.textPrimary} />
-      <Text style={[type.body, styles.primary, styles.grow]} numberOfLines={1}>
+      {/* 보이는 글은 시안의 짧은 링크, 읽어 주는 이름은 기존처럼 전체 주소다. */}
+      <Text style={[type.body, styles.primary, styles.grow]} numberOfLines={1} accessibilityLabel={url}>
         {label}
       </Text>
       <Pressable
@@ -795,7 +796,10 @@ function Done({ page }: { page: SharePage }) {
       <Button label="메시지·다른 앱으로 보내기" onPress={() => void Share.share({ message: page.url })} />
       <View style={styles.notes}>
         <Text style={[type.caption, styles.secondary]}>· 링크를 가진 누구나 열 수 있어요.</Text>
-        <Text style={[type.caption, styles.secondary]}>
+        <Text
+          style={[type.caption, styles.secondary]}
+          accessibilityLabel="· 보관함에서 고치거나 자료를 더해도 공유 페이지는 자동으로 바뀌지 않아요."
+        >
           · 보관함에서 고치거나 자료를 더해도 공유 페이지는 자동으로 바뀌지 않아요. 바꾸려면 공유 관리에서 갱신해요.
         </Text>
         <Text style={[type.caption, styles.secondary]}>· 대상 하나에 공유 링크는 하나예요.</Text>
