@@ -200,6 +200,7 @@ export function enrichBand(
           medium
           toneBody
           title={`${byPhoto ? '새 사진으로도' : '더한 단서로도'} ${kind ? `어떤 ${kind}인지` : `‘${itemName(item)}’를`} 정하지 못했어요`}
+          titleLabel={`${byPhoto ? '새 사진으로도' : '더한 단서로도'} ‘${itemName(item)}’를 정하지 못했어요`}
           body={
             byPhoto
               ? '분석은 정상적으로 끝났어요. 두 사진 모두 보관돼요.'
