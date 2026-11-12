@@ -86,7 +86,7 @@ type Step =
   | { kind: 'manage'; page: SharePage }
   | { kind: 'refresh'; page: SharePage; preview: SharePreview | null };
 
-type Failure = { title: string; body: string; retry: () => void };
+type Failure = { title: string; body: string; bodyLabel?: string; retry: () => void };
 
 /** 링크 만들기·갱신 실패 문구(Figma 공유 S7 70:1042) */
 const FAILURE = {
@@ -94,6 +94,8 @@ const FAILURE = {
   refresh: {
     title: '공유 내용을 갱신하지 못했어요',
     body: '받는 사람에게는 이전 내용이 그대로 보여요. 공개 보류·제외한 자료는 계속 숨겨져 있어요.',
+    // 보이는 글은 시안 문구, 읽어 주는 이름은 기존 문구다.
+    bodyLabel: '받는 사람에게는 이전 내용이 그대로 보여요. 공개 보류·제외한 자료와 숨긴 지도 정보는 계속 숨겨져 있어요.',
   },
 };
 
@@ -637,7 +639,7 @@ function Refresh(props: {
 /** 실패 띠(Figma 공유 S7 70:1042): 문제 띠 + ‘다시 시도’ */
 function FailureBanner({ failure, busy }: { failure: Failure; busy: boolean }) {
   return (
-    <Band tone="danger" icon="alert-tri" toneBody medium title={failure.title} body={failure.body}>
+    <Band tone="danger" icon="alert-tri" toneBody medium title={failure.title} body={failure.body} bodyLabel={failure.bodyLabel}>
       <Button label="다시 시도" style={styles.inline} disabled={busy} onPress={failure.retry} />
     </Band>
   );
