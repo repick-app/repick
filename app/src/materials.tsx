@@ -134,13 +134,13 @@ export function BudgetBanner({ cards }: { cards: Card[] }) {
 
 /** AI 사용 한도로 정리를 기다릴 때의 띠(Figma B7). 실패가 아니므로 할 일은 없다고 알린다. */
 export function WaitingBudgetBand() {
+  // B7 121:1100 ‘띠 · 중립’
   return (
-    <View style={styles.waiting} accessibilityLiveRegion="polite">
-      <Text style={styles.waitingTitle}>정리를 잠시 기다리고 있어요</Text>
-      <Text style={styles.waitingBody}>
-        원본은 보관함에 저장됐어요. 정리할 수 있게 되면 순서대로 이어서 정리해요. 따로 할 일은 없어요.
-      </Text>
-    </View>
+    <Band
+      tone="neutral"
+      title="정리를 잠시 기다리고 있어요"
+      body="원본은 보관함에 저장됐어요. 정리할 수 있게 되면 순서대로 이어서 정리해요. 따로 할 일은 없어요."
+    />
   );
 }
 
@@ -303,9 +303,6 @@ function EvidenceStrip({ lines }: { lines: Evidence[] }) {
 
 const styles = StyleSheet.create({
   bannerSpacing: { marginTop: 12 },
-  waiting: { backgroundColor: colors.borderSubtle, borderRadius: 12, padding: 14, gap: 4 },
-  waitingTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
-  waitingBody: { fontSize: 13, color: colors.textPrimary, lineHeight: 19 },
   search: {
     height: size.search,
     flexDirection: 'row',
