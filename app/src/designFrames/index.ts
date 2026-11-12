@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import type { Fixture } from '../fixture';
+import { deletion } from './deletion';
 import { home } from './home';
+import { library } from './library';
+import { material } from './material';
 import { targets } from './targets';
 
 /** 디자인 확인 화면에 올린 Figma 프레임. 키는 프레임 ID(‘50:438’)다. */
@@ -9,5 +12,8 @@ export type Frame = { fixture: Fixture; render: () => ReactNode };
 // 묶음(G1~G11)마다 파일 하나를 두고 여기에 펼쳐 넣는다.
 export const FRAMES: Record<string, Frame> = {
   ...home,
+  ...library,
+  ...material,
+  ...deletion,
   ...targets,
 };

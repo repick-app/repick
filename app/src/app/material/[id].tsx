@@ -2,14 +2,17 @@ import { saveToLibraryAsync, requestPermissionsAsync } from 'expo-media-library'
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
-import type { BundleRef, Detail, Organization } from '../../core/store';
+import type { BundleRef, Detail, Kind, Organization } from '../../core/store';
+import { Band, Button, StatusBadge } from '../../design';
+import { useFixture } from '../../fixture';
+import { Icon } from '../../icons';
 import { useDeleteMaterials } from '../../deletion';
 import { EnrichSheet, PhotoLocation, SupplementCards, enrichBand } from '../../enrich';
 import { WaitingBudgetBand } from '../../materials';
-import { LinkFailedBanner, OrganizationView, reviewSummaries } from '../../organization';
-import { colors } from '../../ui';
+import { InfoRow, LinkFailedBanner, OrganizationView, reviewSummaries } from '../../organization';
+import { colors, offlineOpacity, radius, screenTop, size, space, type } from '../../ui';
 
 async function saveToPhotos(id: string) {
   try {
@@ -28,16 +31,17 @@ async function saveToPhotos(id: string) {
 /**
  * 자료 메모(자료 자체에 붙인다). onSave가 없으면(최근 본 사본) 읽기만 한다.
  * 저장에 실패하면 입력을 그대로 두고 다시 저장할 수 있다.
+ * variant: row는 정리된 정보 카드의 메모 줄(33:120), card는 메모 카드(B2 120:1101), bare는 다른 카드 안,
+ * clue는 처리 문제의 ‘직접 보완하기’ 카드 안(F 33:222, 추가 단추가 전체 폭 Secondary).
  */
 function MemoSection({
   memo,
   onSave,
-  bare,
+  variant = 'card',
 }: {
   memo?: string;
   onSave?: (memo: string) => Promise<void>;
-  /** 다른 카드 안에 넣을 때(정리 전 ‘알아낸 내용’ 카드) */
-  bare?: boolean;
+  variant?: 'row' | 'card' | 'bare' | 'clue';
 }) {
   const [editing, setEditing] = useState(false);
   const [input, setInput] = useState('');
@@ -57,68 +61,84 @@ function MemoSection({
       setSaving(false);
     }
   }
-
-  return (
-    <View style={bare ? styles.memoBare : styles.memo}>
-      <View style={styles.cardHead}>
-        <Text style={styles.cardLabel}>메모</Text>
-        {onSave && memo && !editing && (
-          <Pressable
-            onPress={() => {
-              setInput(memo);
-              setEditing(true);
-            }}
-            accessibilityRole="button"
-            hitSlop={8}
-          >
-            <Text style={styles.addLink}>수정</Text>
-          </Pressable>
-        )}
+  const start = (value: string) => {
+    setInput(value);
+    setEditing(true);
+  };
+  const editLink = onSave && memo && !editing && (
+    <Pressable onPress={() => start(memo)} accessibilityRole="button" hitSlop={8}>
+      <Text style={[type.label, styles.action]}>수정</Text>
+    </Pressable>
+  );
+  const add =
+    onSave &&
+    (variant === 'clue' ? (
+      <Button kind="secondary" label="+ 메모 단서 추가" accessibilityLabel="+ 메모 추가" onPress={() => start('')} />
+    ) : (
+      <Pressable onPress={() => start('')} accessibilityRole="button" hitSlop={8}>
+        <Text style={[variant === 'row' ? type.body : type.label, styles.action]}>+ 메모 추가</Text>
+      </Pressable>
+    ));
+  const value = memo ? (
+    <Text style={[type.body, styles.primary]} selectable>
+      {memo}
+    </Text>
+  ) : (
+    add
+  );
+  const editor = editing && (
+    <>
+      <TextInput
+        style={[type.body, styles.memoInput]}
+        value={input}
+        onChangeText={setInput}
+        multiline
+        autoFocus
+        placeholder="이 자료에 남길 말"
+        placeholderTextColor={colors.textMuted}
+        accessibilityLabel="자료 메모"
+      />
+      <View style={styles.memoActions}>
+        <Pressable onPress={() => setEditing(false)} disabled={saving} accessibilityRole="button" hitSlop={8}>
+          <Text style={[type.label, saving ? styles.muted : styles.primary]}>취소</Text>
+        </Pressable>
+        <Pressable onPress={save} disabled={saving} accessibilityRole="button" hitSlop={8}>
+          <Text style={[type.label, styles.action]}>저장</Text>
+        </Pressable>
       </View>
-      {editing ? (
-        <>
-          <TextInput
-            style={styles.memoInput}
-            value={input}
-            onChangeText={setInput}
-            multiline
-            autoFocus
-            placeholder="이 자료에 남길 말"
-            accessibilityLabel="자료 메모"
-          />
-          <View style={styles.memoActions}>
-            <Pressable onPress={() => setEditing(false)} disabled={saving} accessibilityRole="button" hitSlop={8}>
-              <Text style={[styles.memoCancel, saving && styles.memoDisabled]}>취소</Text>
-            </Pressable>
-            <Pressable onPress={save} disabled={saving} accessibilityRole="button" hitSlop={8}>
-              <Text style={styles.addLink}>저장</Text>
-            </Pressable>
+      {failed && <Text style={[type.caption, styles.danger]}>저장하지 못했어요. 입력은 그대로예요. 연결을 확인하고 다시 저장해 주세요.</Text>}
+    </>
+  );
+
+  if (variant === 'row') {
+    return (
+      <>
+        <InfoRow label="메모">
+          <View style={styles.between}>
+            <View style={styles.grow}>{editing ? null : value}</View>
+            {editLink}
           </View>
-          {failed && <Text style={styles.memoFailed}>저장하지 못했어요. 입력은 그대로예요. 연결을 확인하고 다시 저장해 주세요.</Text>}
-        </>
-      ) : memo ? (
-        <Text style={styles.memoText} selectable>
-          {memo}
-        </Text>
-      ) : (
-        onSave && (
-          <Pressable
-            onPress={() => {
-              setInput('');
-              setEditing(true);
-            }}
-            accessibilityRole="button"
-            hitSlop={8}
-          >
-            <Text style={styles.addLink}>+ 메모 추가</Text>
-          </Pressable>
-        )
-      )}
+        </InfoRow>
+        {editor}
+      </>
+    );
+  }
+  if (variant === 'clue') return editing ? editor : memo ? <View style={styles.between}><View style={styles.grow}>{value}</View>{editLink}</View> : add;
+  return (
+    <View style={variant === 'bare' ? styles.memoBare : styles.card}>
+      <View style={styles.between}>
+        <Text style={[type.label, styles.muted, styles.grow]}>메모</Text>
+        {editLink}
+      </View>
+      {editing ? editor : value}
     </View>
   );
 }
 
 const STAGE: Record<string, string> = { A: '자료 판독' };
+
+/** 처리 문제 설명의 ‘저장한 링크와’ */
+const WITH: Record<Kind, string> = { image: '사진과', link: '링크와', text: '글과' };
 
 const LINK_ERROR: Record<string, string> = {
   timeout: '시간 초과',
@@ -129,7 +149,11 @@ const LINK_ERROR: Record<string, string> = {
 
 export default function MaterialDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [detail, setDetail] = useState<Detail | null>(null);
+  const fixture = useFixture();
+  const insets = useSafeAreaInsets();
+  // 사진은 제 비율로 보인다(시안의 미리보기 높이는 사진마다 다르다).
+  const [ratio, setRatio] = useState(3 / 4);
+  const [detail, setDetail] = useState<Detail | null>(fixture?.detail ?? null);
   const [reload, setReload] = useState(0);
   const [retryFailed, setRetryFailed] = useState(false);
   // 단서 더하기 시트를 연 항목
@@ -147,11 +171,12 @@ export default function MaterialDetail() {
       if (focused.current) setReload((n) => n + 1);
       focused.current = true;
       let current = true;
-      void store.bundleNotice(id).then((bundles) => current && bundles.length > 0 && setKept({ bundles, busy: false, failed: false }));
+      const notice = fixture?.bundleNotice ? Promise.resolve(fixture.bundleNotice) : store.bundleNotice(id);
+      void notice.then((bundles) => current && bundles.length > 0 && setKept({ bundles, busy: false, failed: false }));
       return () => {
         current = false;
       };
-    }, [id]),
+    }, [id, fixture]),
   );
 
   async function leaveBundles(bundles: BundleRef[]) {
@@ -185,6 +210,7 @@ export default function MaterialDetail() {
   }, [detail]);
 
   useEffect(() => {
+    if (fixture?.detail) return;
     let current = true;
     store.detail(id).then(
       (value) => current && setDetail(value),
@@ -193,7 +219,7 @@ export default function MaterialDetail() {
     return () => {
       current = false;
     };
-  }, [id, reload]);
+  }, [id, reload, fixture]);
 
   async function retry() {
     setRetryFailed(false);
@@ -254,75 +280,85 @@ export default function MaterialDetail() {
   // 최근 본 사본은 썸네일뿐이라 원본을 사진첩에 저장할 수 없다.
   const canSaveToPhotos = detail?.source === 'device' || (detail?.source === 'server' && detail.snapshot.kind === 'image');
 
+  const loaded = detail && detail.source !== 'unavailable' ? detail : null;
+  const processing = editable ? loaded?.processing : undefined;
+  const problem = !!loaded?.problem && !band;
+  // 처리 문제(F)에서는 메모를 ‘직접 보완하기’ 카드에 둔다. 정리 내용이 있으면 정리된 정보 카드의 한 줄이다.
+  const memoRow = editable && !problem && !!loaded?.snapshot.organization;
+  const addClass = (
+    <Pressable onPress={() => router.push({ pathname: '/edit/[id]', params: { id } })} accessibilityRole="button" hitSlop={8}>
+      <Text style={[type.label, styles.action]}>+ 분류 추가</Text>
+    </Pressable>
+  );
+  const keptNotice = kept && (
+    <View style={styles.kept} accessibilityLiveRegion="polite">
+      <Text style={[type.bodyStrong, styles.primary]}>
+        이 자료는 ‘{kept.bundles[0].name}’{kept.bundles.length > 1 ? ` 외 ${kept.bundles.length - 1}개` : ''} 묶음에 그대로 있어요
+      </Text>
+      <Text style={[type.caption, styles.secondary]}>정리 정보를 바꿔도 묶음에서 자동으로 빼지 않아요. 뺄지는 직접 정해요.</Text>
+      {kept.failed && <Text style={[type.caption, styles.danger]}>묶음에서 빼지 못했어요. 연결을 확인하고 다시 시도해 주세요.</Text>}
+      <View style={styles.keptActions}>
+        <Button kind="secondary" label="그대로 두기" style={styles.grow} onPress={() => setKept(null)} disabled={kept.busy} />
+        <Button
+          kind="text"
+          label="묶음에서 빼기"
+          style={styles.grow}
+          onPress={() => void leaveBundles(kept.bundles)}
+          disabled={kept.busy}
+          accessibilityState={{ busy: kept.busy }}
+        />
+      </View>
+    </View>
+  );
+
   return (
-    <SafeAreaView style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content}>
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}>
         <View style={styles.header}>
-          <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.link}>뒤로</Text>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8} style={styles.back}>
+            <Icon name="back" color={colors.textPrimary} />
+            <Text style={[type.heading, styles.primary]}>자료</Text>
           </Pressable>
           {detail && detail.source !== 'unavailable' && (
-            <Pressable
-              onPress={more}
-              accessibilityRole="button"
-              accessibilityLabel="더 보기"
-              hitSlop={8}
-            >
-              <Text style={styles.more}>•••</Text>
+            <Pressable onPress={more} accessibilityRole="button" accessibilityLabel="더 보기" hitSlop={8}>
+              <Icon name="more" color={colors.textPrimary} />
             </Pressable>
           )}
         </View>
         {!detail ? (
-          <Text style={styles.muted}>불러오는 중…</Text>
+          <Text style={[type.body, styles.empty]}>불러오는 중…</Text>
         ) : detail.source === 'unavailable' ? (
-          <Text style={styles.muted}>연결되면 볼 수 있어요.</Text>
+          <Text style={[type.body, styles.empty]}>연결되면 볼 수 있어요.</Text>
         ) : (
           <>
-            {detail.source === 'recent' && <Text style={styles.notice}>최근 본 사본이에요 · 읽기 전용</Text>}
-            {kept && (
-              <View style={styles.kept} accessibilityLiveRegion="polite">
-                <Text style={styles.keptTitle}>
-                  이 자료는 ‘{kept.bundles[0].name}’{kept.bundles.length > 1 ? ` 외 ${kept.bundles.length - 1}개` : ''} 묶음에
-                  그대로 있어요
-                </Text>
-                <Text style={styles.keptBody}>정리 정보를 바꿔도 묶음에서 자동으로 빼지 않아요. 뺄지는 직접 정해요.</Text>
-                {kept.failed && <Text style={styles.keptFailed}>묶음에서 빼지 못했어요. 연결을 확인하고 다시 시도해 주세요.</Text>}
-                <View style={styles.keptActions}>
-                  <Pressable
-                    style={styles.keptKeep}
-                    onPress={() => setKept(null)}
-                    disabled={kept.busy}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.keptKeepText}>그대로 두기</Text>
-                  </Pressable>
-                  <Pressable
-                    style={styles.keptLeave}
-                    onPress={() => void leaveBundles(kept.bundles)}
-                    disabled={kept.busy}
-                    accessibilityRole="button"
-                    accessibilityState={{ busy: kept.busy }}
-                  >
-                    <Text style={styles.keptLeaveText}>묶음에서 빼기</Text>
-                  </Pressable>
-                </View>
-              </View>
+            {detail.source === 'recent' && (
+              <Band
+                tone="neutral"
+                title="오프라인 · 저장해 둔 내용만 보여요"
+                body="원본 사진, 수정·공유·다시 분석은 연결되면 할 수 있어요."
+              />
             )}
             {review.length > 0 && (
-              <View style={styles.review} accessibilityLiveRegion="polite">
-                <Text style={styles.reviewTitle}>ⓘ 확인할 내용 {review.length}</Text>
+              <Band tone="warn" icon="info" loose title={`확인할 내용 ${review.length}`}>
                 {review.map((r) =>
                   r.linkItemId && editable ? (
-                    <Pressable key={r.key} onPress={() => openLink(r.linkItemId!)} accessibilityRole="button">
-                      <Text style={styles.reviewLine}>· {r.text} ›</Text>
+                    <Pressable
+                      key={r.key}
+                      onPress={() => openLink(r.linkItemId!)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`· ${r.text} ›`}
+                      style={styles.reviewLine}
+                    >
+                      <Text style={[type.label, styles.warn, styles.grow]}>· {r.text}</Text>
+                      <Icon name="chev" color={colors.statusWarnText} size={size.icon18} />
                     </Pressable>
                   ) : (
-                    <Text key={r.key} style={styles.reviewLine}>
+                    <Text key={r.key} style={[type.label, styles.warn]}>
                       · {r.text}
                     </Text>
                   ),
                 )}
-              </View>
+              </Band>
             )}
             {editable &&
               detail.snapshot.organization?.items
@@ -339,31 +375,63 @@ export default function MaterialDetail() {
                     onCancel={() => store.cancelLink(i.id)}
                   />
                 ))}
+            {problem && detail.problem && (
+              <Band
+                tone="danger"
+                icon="alert-18"
+                loose
+                toneBody
+                title={`정리하지 못했어요 · ${STAGE[detail.problem.stage] ?? detail.problem.stage} 단계`}
+                body={`분석 처리에 실패했어요. 대상을 못 찾은 것과는 달라요. 저장한 ${WITH[detail.snapshot.kind]} 지금까지 정리한 내용은 그대로 남아 있어요.`}
+              >
+                <View style={styles.retryRow}>
+                  <Button label="다시 시도" onPress={retry} />
+                  {retryFailed && (
+                    <Text style={[type.caption, styles.danger, styles.grow]}>다시 시도하지 못했어요. 연결을 확인해 주세요.</Text>
+                  )}
+                </View>
+              </Band>
+            )}
+            {detail.processing === 'processing' && !band && <Text style={[type.caption, styles.muted]}>저장됨 · 정리 중</Text>}
+            {detail.snapshot.kind === 'image' &&
+              (detail.image ? (
+                <Image
+                  source={detail.image}
+                  style={[styles.preview, { aspectRatio: ratio }]}
+                  resizeMode="cover"
+                  onLoad={(e) => setRatio(e.nativeEvent.source.width / e.nativeEvent.source.height)}
+                  accessibilityLabel="저장한 사진"
+                />
+              ) : (
+                <View style={[styles.preview, styles.placeholder]} />
+              ))}
+            {detail.snapshot.kind === 'link' && (
+              <Pressable
+                style={[styles.preview, styles.placeholder]}
+                onPress={() => detail.snapshot.url && Linking.openURL(detail.snapshot.url)}
+                accessibilityRole="link"
+                accessibilityLabel={detail.snapshot.url}
+              >
+                <Text style={[type.label, styles.muted]}>원본 링크 · {host(detail.snapshot.url)}</Text>
+              </Pressable>
+            )}
+            {detail.snapshot.link?.status === 'failed' && (
+              <Text style={[type.caption, styles.muted]}>
+                내용을 읽지 못함 · {LINK_ERROR[detail.snapshot.link.error ?? ''] ?? '알 수 없는 이유'} — 링크 주소만으로 정리했어요
+              </Text>
+            )}
+            {detail.snapshot.link?.status === 'fetched' && detail.snapshot.link.title && (
+              <Text style={[type.caption, styles.muted]}>페이지 제목: {detail.snapshot.link.title}</Text>
+            )}
             {band}
-            {detail.problem && !band && (
-              <View style={styles.problem} accessibilityLiveRegion="polite">
-                <Text style={styles.problemText}>
-                  정리하지 못했어요 · {STAGE[detail.problem.stage] ?? detail.problem.stage} 단계
-                </Text>
-                <Text style={styles.problemHint}>원본과 이전 정리 내용은 그대로예요.</Text>
-                <Pressable style={styles.retry} onPress={retry} accessibilityRole="button">
-                  <Text style={styles.retryText}>다시 시도</Text>
-                </Pressable>
-                {retryFailed && <Text style={styles.problemHint}>다시 시도하지 못했어요. 연결을 확인해 주세요.</Text>}
-              </View>
-            )}
-            {detail.processing === 'processing' && !band && <Text style={styles.notice}>저장됨 · 정리 중</Text>}
-            {detail.image && (
-              <Image source={detail.image} style={styles.image} resizeMode="contain" accessibilityLabel="저장한 사진" />
-            )}
             {detail.processing === 'waiting_budget' && <WaitingBudgetBand />}
-            {editable && detail.snapshot.kind === 'image' && detail.hasLocation && (
-              <PhotoLocation id={id} enabled={!!detail.locationEnabled} onChanged={() => setReload((n) => n + 1)} />
-            )}
             {detail.snapshot.organization && (
               <OrganizationView
                 organization={detail.snapshot.organization}
                 pending={decision}
+                problem={problem}
+                memo={memoRow ? <MemoSection memo={detail.snapshot.memo} onSave={saveMemo} variant="row" /> : undefined}
+                afterItems={keptNotice}
                 onEdit={
                   editable
                     ? (itemId) => router.push({ pathname: '/edit/[id]', params: { id, ...(itemId ? { item: itemId } : {}) } })
@@ -375,53 +443,57 @@ export default function MaterialDetail() {
                 linkWork={editable ? store.linkState : undefined}
               />
             )}
-            {editable && !detail.snapshot.organization && detail.processing !== 'done' && (
-              // 정리 전(정리 중·정리 대기)에도 메모(아래)와 분류를 직접 더할 수 있다.
-              // 정리를 마쳤는데 정리 내용이 없으면(평가의 원본 목록 조건) 이 자리 없이 메모만 보인다.
-              <View style={styles.pending}>
-                <View style={styles.cardHead}>
-                  <Text style={styles.cardLabel}>알아낸 내용</Text>
-                  <Text style={styles.pendingBadge}>
-                    {detail.processing === 'waiting_budget' ? '정리 대기' : detail.processing === 'problem' ? '정리 문제' : '정리 중'}
-                  </Text>
-                </View>
-                <Text style={styles.pendingBody}>아직 정리 전이에요. 직접 메모나 분류를 더할 수 있어요.</Text>
-                <MemoSection memo={detail.snapshot.memo} onSave={saveMemo} bare />
-                <Pressable
-                  onPress={() => router.push({ pathname: '/edit/[id]', params: { id } })}
-                  accessibilityRole="button"
-                  hitSlop={8}
-                >
-                  <Text style={styles.addLink}>+ 분류 추가</Text>
-                </Pressable>
+            {!detail.snapshot.organization && keptNotice}
+            {/* 촬영 위치 카드는 알아낸 내용 다음이다(G 33:251). */}
+            {editable && detail.snapshot.kind === 'image' && detail.hasLocation && (
+              <PhotoLocation id={id} enabled={!!detail.locationEnabled} onChanged={() => setReload((n) => n + 1)} />
+            )}
+            {editable && problem ? (
+              // 처리 문제(F 33:222): 기억나는 내용을 메모로 남긴다. 정리 내용이 없으면 분류도 직접 더한다.
+              <View style={styles.card}>
+                <Text style={[type.label, styles.muted]}>직접 보완하기</Text>
+                <Text style={[type.caption, styles.muted]}>기억나는 내용을 메모로 남기면 다시 시도할 때 단서로 써요.</Text>
+                <MemoSection memo={detail.snapshot.memo} onSave={saveMemo} variant="clue" />
+                {!detail.snapshot.organization && addClass}
               </View>
+            ) : (
+              editable &&
+              !detail.snapshot.organization &&
+              processing !== 'done' && (
+                // 정리 전(정리 중·정리 대기, B7 121:1106)에도 메모(아래)와 분류를 직접 더할 수 있다.
+                // 정리를 마쳤는데 정리 내용이 없으면(평가의 원본 목록 조건) 이 자리 없이 메모만 보인다.
+                <View style={styles.card}>
+                  <View style={styles.pendingHead}>
+                    <Text style={[type.label, styles.muted]}>알아낸 내용</Text>
+                    <StatusBadge
+                      tone="neutral"
+                      label={processing === 'waiting_budget' ? '정리 대기' : processing === 'problem' ? '정리 문제' : '정리 중'}
+                    />
+                  </View>
+                  <Text style={[type.caption, styles.secondary]}>아직 정리 전이에요. 직접 메모나 분류를 더할 수는 있어요.</Text>
+                  <MemoSection memo={detail.snapshot.memo} onSave={saveMemo} variant="bare" />
+                  {addClass}
+                </View>
+              )
             )}
             {editable && <SupplementCards detail={detail} />}
-            {(detail.snapshot.organization || !editable || detail.processing === 'done') && (editable || detail.snapshot.memo) && (
-              <MemoSection memo={detail.snapshot.memo} onSave={editable ? saveMemo : undefined} />
+            {!memoRow &&
+              !problem &&
+              (detail.snapshot.organization || !editable || detail.processing === 'done') &&
+              (editable || detail.snapshot.memo) && (
+                <MemoSection memo={detail.snapshot.memo} onSave={editable ? saveMemo : undefined} />
+              )}
+            {detail.source === 'recent' && detail.snapshot.organization && (
+              // 오프라인 사본에서는 정리 정보 수정을 할 수 없다(B2 120:1102).
+              <Button kind="secondary" label="정리 정보 수정 · 연결되면 할 수 있어요" disabled style={styles.offline} />
             )}
-            {detail.snapshot.kind !== 'image' && <Text style={styles.title}>{detail.snapshot.title}</Text>}
             {detail.snapshot.kind === 'text' && (
               <>
-                <Text style={styles.section}>원본 텍스트</Text>
-                <Text style={styles.body} selectable>
+                <Text style={[type.heading, styles.primary]}>{detail.snapshot.title}</Text>
+                <Text style={[type.label, styles.muted]}>원본 텍스트</Text>
+                <Text style={[type.body, styles.primary, styles.card]} selectable>
                   {detail.snapshot.text}
                 </Text>
-              </>
-            )}
-            {detail.snapshot.kind === 'link' && (
-              <>
-                <Pressable onPress={() => detail.snapshot.url && Linking.openURL(detail.snapshot.url)} accessibilityRole="link">
-                  <Text style={styles.url}>{detail.snapshot.url}</Text>
-                </Pressable>
-                {detail.snapshot.link?.status === 'failed' && (
-                  <Text style={styles.notice}>
-                    내용을 읽지 못함 · {LINK_ERROR[detail.snapshot.link.error ?? ''] ?? '알 수 없는 이유'} — 링크 주소만으로 정리했어요
-                  </Text>
-                )}
-                {detail.snapshot.link?.status === 'fetched' && detail.snapshot.link.title && (
-                  <Text style={styles.notice}>페이지 제목: {detail.snapshot.link.title}</Text>
-                )}
               </>
             )}
           </>
@@ -429,91 +501,53 @@ export default function MaterialDetail() {
       </ScrollView>
       {deletion.element}
       <EnrichSheet materialId={id} item={enriching} onClose={() => setEnriching(null)} onAdded={() => setReload((n) => n + 1)} />
-    </SafeAreaView>
+    </View>
   );
 }
 
-const card = { backgroundColor: colors.bgPage, borderRadius: 12, padding: 14, gap: 6 };
+/** 링크 주소의 호스트(jeju-bookshop.example.kr). 읽을 수 없으면 주소 그대로 */
+function host(url?: string) {
+  try {
+    return url ? new URL(url).host || url : '';
+  } catch {
+    return url ?? '';
+  }
+}
 
 const styles = StyleSheet.create({
-  kept: { backgroundColor: colors.statusNeutralBg, borderRadius: 14, padding: 14, gap: 10 },
-  keptTitle: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
-  keptBody: { fontSize: 12, color: colors.textSecondary, lineHeight: 17 },
-  keptFailed: { fontSize: 12, color: colors.statusDangerText },
-  keptActions: { flexDirection: 'row', gap: 8 },
-  keptKeep: {
-    flex: 1,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: colors.bgPage,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keptKeepText: { fontSize: 15, fontWeight: '500', color: colors.textPrimary },
-  keptLeave: { flex: 1, height: 48, alignItems: 'center', justifyContent: 'center' },
-  keptLeaveText: { fontSize: 15, fontWeight: '500', color: colors.actionPrimary },
-  pending: card,
-  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  cardLabel: { fontSize: 13, color: colors.textMuted },
-  pendingBadge: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    backgroundColor: colors.borderSubtle,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    overflow: 'hidden',
-    marginRight: 'auto',
-  },
-  pendingBody: { fontSize: 13, color: colors.textPrimary },
-  addLink: { fontSize: 14, fontWeight: '600', color: colors.actionPrimary },
-  memo: card,
-  memoBare: { gap: 6, borderTopColor: colors.borderSubtle, borderTopWidth: 1, paddingTop: 8 },
-  memoDisabled: { color: colors.textMuted },
-  memoText: { fontSize: 15, color: colors.textPrimary, lineHeight: 22 },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
+  content: { paddingHorizontal: space.s16, paddingBottom: space.s24, gap: space.s14 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  back: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
+  primary: { color: colors.textPrimary },
+  secondary: { color: colors.textSecondary },
+  muted: { color: colors.textMuted },
+  warn: { color: colors.statusWarnText },
+  danger: { color: colors.statusDangerText },
+  action: { color: colors.actionPrimary },
+  grow: { flex: 1 },
+  between: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  empty: { color: colors.textMuted, textAlign: 'center', marginTop: space.s32 },
+  /** 흰 카드(테두리 없음, D10·B2·B7) */
+  card: { backgroundColor: colors.bgPage, borderRadius: radius.card, padding: space.s14, gap: space.s8 },
+  reviewLine: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
+  retryRow: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  preview: { width: '100%', borderRadius: radius.panel, backgroundColor: colors.bgWallpaper, overflow: 'hidden' },
+  placeholder: { height: size.preview, alignItems: 'center', justifyContent: 'center' },
+  pendingHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  offline: { opacity: offlineOpacity },
+  memoBare: { gap: space.s6, borderTopColor: colors.borderSubtle, borderTopWidth: size.border, paddingTop: space.s8 },
   memoInput: {
     borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 10,
-    fontSize: 15,
+    borderWidth: size.border,
+    borderRadius: radius.input,
+    padding: space.s10,
     color: colors.textPrimary,
-    minHeight: 60,
+    minHeight: size.button,
     textAlignVertical: 'top',
   },
-  memoActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 20 },
-  memoCancel: { fontSize: 14, color: colors.textPrimary },
-  memoFailed: { fontSize: 12, color: colors.statusDangerText },
-  review: { backgroundColor: colors.statusWarnBg, borderRadius: 12, padding: 14, gap: 6 },
-  reviewTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
-  reviewLine: { fontSize: 14, color: colors.textPrimary },
-  problem: { backgroundColor: colors.statusWarnBg, borderRadius: 12, padding: 14, gap: 6 },
-  problemText: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
-  problemHint: { fontSize: 13, color: colors.textMuted },
-  retry: { alignSelf: 'flex-start', backgroundColor: colors.actionPrimary, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8 },
-  retryText: { color: colors.textOnAction, fontSize: 14, fontWeight: '600' },
-  screen: { flex: 1, backgroundColor: colors.bgGround },
-  content: { padding: 16, gap: 14 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  link: { fontSize: 16, fontWeight: '600', color: colors.actionPrimary },
-  more: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
-  muted: { fontSize: 15, color: colors.textMuted, marginTop: 40, textAlign: 'center' },
-  notice: { fontSize: 13, color: colors.textMuted },
-  image: { width: '100%', aspectRatio: 3 / 4, borderRadius: 12, backgroundColor: colors.borderSubtle },
-  title: { fontSize: 20, fontWeight: '700', color: colors.textPrimary },
-  url: { fontSize: 15, color: colors.actionPrimary, textDecorationLine: 'underline' },
-  section: { fontSize: 15, fontWeight: '700', color: colors.textMuted, marginTop: 8 },
-  body: {
-    fontSize: 16,
-    lineHeight: 26,
-    color: colors.textPrimary,
-    backgroundColor: colors.bgPage,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-  },
+  memoActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.s20 },
+  /** 묶음 안내(N3 58:748) */
+  kept: { backgroundColor: colors.statusNeutralBg, borderRadius: radius.card, padding: space.s14, gap: space.s10 },
+  keptActions: { flexDirection: 'row', gap: space.s8 },
 });

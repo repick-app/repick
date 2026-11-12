@@ -1,9 +1,11 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Button, Chip, StatusBadge } from './design';
+import { Icon } from './icons';
 import type { LinkWork, Organization, Proposal } from './core/store';
 import { enrichable } from './enrich';
-import { colors } from './ui';
+import { colors, radius, size, space, type } from './ui';
 
 type Value = NonNullable<Organization['descriptiveTitle']>;
 type Item = Organization['items'][number];
@@ -72,13 +74,6 @@ function proposalSummaries(org: Organization): { itemId: string | null; text: st
   ];
 }
 
-const STATUS: Record<Item['status'], string> = {
-  identified: '식별',
-  candidate: '후보',
-  undeterminable: '판단 불가',
-  not_needed: '해당 없음',
-};
-
 /** 분석 B 결과 구분. 서로 다르게 보이게 한다. */
 const SEARCH: Record<NonNullable<Item['searchOutcome']>, string> = {
   search_resolved: '검색으로 확인함',
@@ -87,15 +82,6 @@ const SEARCH: Record<NonNullable<Item['searchOutcome']>, string> = {
   search_failed: '검색하지 못함',
 };
 
-function Basis({ value }: { value: Value }) {
-  return (
-    <>
-      <Text style={value.basis === 'user' ? styles.mine : styles.basis}>{BASIS[value.basis]}</Text>
-      {value.locationBased && <Text style={styles.location}>위치 근거</Text>}
-    </>
-  );
-}
-
 /** 검색 근거 값의 근거 링크 */
 function EvidenceLinks({ value }: { value?: Pick<Value, 'basis' | 'evidence'> | null }) {
   if (!value || value.basis !== 'searched' || value.evidence.length === 0) return null;
@@ -103,7 +89,7 @@ function EvidenceLinks({ value }: { value?: Pick<Value, 'basis' | 'evidence'> | 
     <View style={styles.links}>
       {value.evidence.map((e) => (
         <Pressable key={e.refNo} onPress={() => Linking.openURL(e.url).catch(() => {})} accessibilityRole="link">
-          <Text style={styles.link} numberOfLines={1}>
+          <Text style={[type.caption, { color: colors.actionPrimary }]} numberOfLines={1}>
             근거 {e.refNo} · {e.title || e.url}
           </Text>
         </Pressable>
@@ -130,164 +116,392 @@ function slots(proposals: Proposal[]) {
 
 export type Decide = (itemId: string | null, decision: 'keep' | 'apply') => void;
 
+const itemName = (item: Item) => item.name?.value || '이름 없는 대상';
+
 /**
- * 한 범위(자료 전체 / 항목 하나)의 변경 제안·충돌 값. 적용하기 전까지 지금 값은 그대로다.
- * ‘지금 값 유지’를 고르면 같은 근거로 다시 묻지 않는다.
+ * 한 범위(자료 전체 / 항목 하나)의 변경 제안·충돌 값 카드(E 33:176, N4 58:776). 적용하기 전까지 지금 값은 그대로다.
+ * ‘지금 값 유지’를 고르면 같은 근거로 다시 묻지 않는다. ‘내가 수정함’은 자료 값이면 중립(E), 항목 값이면 정보(N4).
  */
-function Proposals({
-  itemId,
+function ProposalCard({
+  item,
   proposals,
   scope,
   onDecide,
   pending,
 }: {
-  itemId: string | null;
+  item?: Item;
   proposals: Proposal[];
   scope: { values: Value[]; single: Record<string, Value | null | undefined> };
   onDecide?: Decide;
   pending?: { itemId: string | null; failed: boolean } | null;
 }) {
   if (proposals.length === 0) return null;
+  const itemId = item?.id ?? null;
   // 한 번에 한 범위만 처리한다(다른 범위의 응답이 실패 표시를 덮지 않게).
   const busy = !!pending && !pending.failed;
+  const fields = [...new Set(proposals.map(fieldLabel))].join('·');
   return (
-    <View style={styles.proposal} accessibilityLiveRegion="polite">
+    <View style={styles.card} accessibilityLiveRegion="polite">
+      <Text style={[type.label, styles.muted]}>{item ? `${itemName(item)} · ${fields}` : fields}</Text>
       {slots(proposals).map((group) => {
         const p = group[0];
         const now = currentOf(p, scope);
         return (
-          <View key={p.id} style={styles.proposalRow}>
-            <View style={styles.row}>
-              <Text style={styles.value}>
-                {fieldLabel(p)} · 지금 {now.length ? now.map((v) => v.value).join(', ') : '없음'}
-              </Text>
-              {now.some((v) => v.basis === 'user') && <Text style={styles.mine}>{BASIS.user}</Text>}
+          <View key={p.id} style={styles.proposalSlot}>
+            <View style={styles.between}>
+              <Text style={[type.body, styles.grow, styles.primary]}>{now.length ? now.map((v) => v.value).join(', ') : '없음'}</Text>
+              {now.some((v) => v.basis === 'user') && <StatusBadge tone={item ? 'info' : 'neutral'} label={BASIS.user} />}
             </View>
-            <Text style={styles.proposed}>
-              {p.state === 'conflict' ? '충돌하는 값' : '새 제안'} · {group.map((v) => v.value).join(', ')}
-            </Text>
-            <Text style={styles.basis}>
-              다시 분석한 결과예요 · {[...new Set(group.map((v) => BASIS[v.basis]))].join(', ')}
-            </Text>
-            {group.map((v) => (
-              <EvidenceLinks key={v.id} value={v} />
-            ))}
+            <View style={styles.proposalBox}>
+              <Text style={[type.body, styles.primary]}>
+                {p.state === 'conflict' ? '충돌하는 값' : '새 제안'} · {group.map((v) => v.value).join(', ')}
+              </Text>
+              <Text style={[type.caption, styles.muted]}>
+                다시 분석한 결과예요 · {[...new Set(group.map((v) => BASIS[v.basis]))].join(', ')}. 적용하기 전까지 지금 값은 그대로예요.
+              </Text>
+              {group.map((v) => (
+                <EvidenceLinks key={v.id} value={v} />
+              ))}
+              {onDecide && (
+                <View style={styles.actions}>
+                  <Button kind="secondary" label="지금 값 유지" style={styles.grow} disabled={busy} onPress={() => onDecide(itemId, 'keep')} />
+                  <Button label="제안 적용" style={styles.grow} disabled={busy} onPress={() => onDecide(itemId, 'apply')} />
+                </View>
+              )}
+            </View>
           </View>
         );
       })}
-      <Text style={styles.reason}>적용하기 전까지 지금 값은 그대로예요.</Text>
-      {onDecide && (
-        <View style={styles.actions}>
-          <Pressable
-            style={[styles.keep, busy && styles.dimmed]}
-            disabled={busy}
-            onPress={() => onDecide(itemId, 'keep')}
-            accessibilityRole="button"
-          >
-            <Text style={styles.keepText}>지금 값 유지</Text>
+      {pending?.itemId === itemId && pending.failed && (
+        <Text style={[type.caption, { color: colors.statusDangerText }]}>반영하지 못했어요. 지금 값은 그대로예요. 다시 눌러 주세요.</Text>
+      )}
+    </View>
+  );
+}
+
+/** 항목 줄 아래의 연결 설명(Caption)과 확인이 필요한 연결 배지 */
+function linkText(link: Item['link'], name: string) {
+  if (!link || link.state !== 'linked' || !link.targetId) return '아직 연결하지 않았어요';
+  const target = link.targetName && link.targetName !== name ? `${link.targetName} · ` : '';
+  const count = `같은 대상의 자료 ${link.materialCount ?? 1}개`;
+  return `${target}${link.reason ? `${count} · ${link.reason}` : `${count} 보기`}`;
+}
+
+/** 연결 설명 줄의 접근성 이름(예전 ‘… 같은 대상의 자료 n개 보기 ›’ 링크 이름) */
+function linkName(link: Item['link']) {
+  if (!link) return undefined;
+  const line = `${link.targetName ? `${link.targetName} · ` : ''}같은 대상의 자료 ${link.materialCount ?? 1}개 보기 ›`;
+  return link.reason ? `${line}, ${link.reason}` : line;
+}
+
+function linkBadge(link: Item['link']) {
+  if (!link) return null;
+  if (link.state === 'linked') return link.needsConfirmation ? '연결 확인 필요 · 지금 연결과 다른 근거가 나왔어요' : null;
+  if (link.state === 'candidates') return `연결 확인 필요 · 후보 ${link.candidateCount}개`;
+  if (link.state === 'held') return '연결 보류 · 구분 단서가 부족해요';
+  return null;
+}
+
+/** 항목 행동 줄의 글자 단추(N1 57:738): 앞 단추는 연필 + action/primary, 뒤는 text/secondary */
+function ActionText({ label, onPress, pencil, edit }: { label: string; onPress: () => void; pencil?: boolean; edit?: boolean }) {
+  return (
+    // edit: 예전 ‘✎ …’ 수정 링크였던 단추라 접근성 이름을 그대로 둔다.
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={edit ? `✎ ${label}` : undefined} hitSlop={8} style={styles.action}>
+      {pencil && <Icon name="pencil" color={colors.actionPrimary} size={size.icon14} />}
+      <Text style={[type.label, { color: pencil ? colors.actionPrimary : colors.textSecondary }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * 대상 항목 한 줄(D 33:106, D10 131:1482). 이름(종류 · 이름) + 연결 설명, 누르면 대상 상세(연결됨) 또는 연결 비교로 간다.
+ * 이름을 알아내지 못한 항목은 알아낸 값을 표로 보인다(G 33:242).
+ */
+function ItemRow({
+  item,
+  readOnly,
+  onEdit,
+  onLink,
+  onEnrich,
+  work,
+}: {
+  item: Item;
+  readOnly: boolean;
+  onEdit?: () => void;
+  onLink?: () => void;
+  onEnrich?: () => void;
+  work?: LinkWork['state'];
+}) {
+  const kind = item.classifications.find((c) => c.key === 'kind')?.value;
+  const title = [kind, item.name?.value || '이름을 확인하지 못한 대상', item.identityUnit?.value].filter(Boolean).join(' · ');
+  const link = item.link;
+  const linked = link?.state === 'linked' && link.targetId ? link.targetId : null;
+  const open = work
+    ? undefined
+    : linked
+      ? () => router.push({ pathname: '/target/[id]', params: { id: linked } })
+      : link && link.state !== 'no_match'
+        ? onLink
+        : undefined;
+  const badge = work ? null : linkBadge(link);
+  const facts = !item.name && item.status === 'undeterminable';
+  const values = [...item.classifications, ...item.attributes];
+  // 이름 앞에 쓴 종류는 값 칩에서 뺀다(D 33:108 기준. N1은 칩에도 종류가 있다).
+  const chips = values.filter((v) => !(v.key === 'kind' && v.value === kind));
+  // 이름을 모르는 항목(G): 같은 칸의 값을 한 줄로 묶는다(종류: 와인 · 레드).
+  const rows = [...new Set(values.map((v) => v.key))].map((key) => ({
+    key,
+    value: values.filter((v) => v.key === key).map((v) => v.value).join(' · '),
+  }));
+
+  const actions: { label: string; onPress: () => void; pencil?: boolean; edit?: boolean }[] = [];
+  if (onEdit) actions.push({ label: '항목 정보 수정', onPress: onEdit, pencil: true, edit: true });
+  if (onLink && !work && link?.state === 'linked' && !link.needsConfirmation) actions.push({ label: '다른 대상에 연결', onPress: onLink });
+  if (onLink && !work && link?.state === 'no_match') actions.push({ label: '대상에 연결', onPress: onLink });
+  if (onEnrich) actions.push({ label: '단서 더하기', onPress: onEnrich, edit: true });
+
+  return (
+    <View style={styles.item}>
+      {!facts && (
+      <View style={styles.itemRow}>
+        <View style={styles.itemMain}>
+          <Text style={[type.bodyStrong, styles.primary]}>{title}</Text>
+          {/* 누르는 곳은 연결 설명 줄뿐이다(이름 줄은 누르지 않는다). 연결 확인·보류는 아래 배지가 연결 비교로 간다. */}
+          {linked ? (
+            <Pressable
+              onPress={() => router.push({ pathname: '/target/[id]', params: { id: linked } })}
+              accessibilityRole="link"
+              accessibilityLabel={linkName(link)}
+            >
+              <Text style={[type.caption, styles.muted]}>{linkText(link, item.name?.value ?? '')}</Text>
+            </Pressable>
+          ) : (
+            !readOnly && <Text style={[type.caption, styles.muted]}>{linkText(link, item.name?.value ?? '')}</Text>
+          )}
+        </View>
+        {linked && link?.mapKind && (
+          <Chip
+            variant="map"
+            icon="map-pin"
+            label="지도"
+            accessibilityLabel="지도"
+            hitSlop={8}
+            onPress={() => router.push({ pathname: '/target/[id]', params: { id: linked } })}
+          />
+        )}
+        {/* 지도 칩이 있는 줄은 화살표 없이 칩만 둔다(D10 131:1482). */}
+        {open && !(linked && link?.mapKind) && <Icon name="chev" color={colors.textMuted} size={size.iconSmall} />}
+      </View>
+      )}
+      {work && <StatusBadge tone={work === 'applying' ? 'info' : 'danger'} label={work === 'applying' ? '반영 중' : '반영 실패'} />}
+      {badge &&
+        (onLink ? (
+          <Pressable onPress={onLink} accessibilityRole="button" style={styles.self}>
+            <StatusBadge tone="warn" label={badge} />
           </Pressable>
-          <Pressable
-            style={[styles.apply, busy && styles.dimmed]}
-            disabled={busy}
-            onPress={() => onDecide(itemId, 'apply')}
-            accessibilityRole="button"
-          >
-            <Text style={styles.applyText}>제안 적용</Text>
-          </Pressable>
+        ) : (
+          <StatusBadge tone="warn" label={badge} />
+        ))}
+      {facts
+        ? rows.map((r) => (
+            <View key={r.key} style={styles.factRow}>
+              <Text style={[type.caption, styles.muted, styles.factLabel]}>{AXIS[r.key] ?? r.key}</Text>
+              <Text style={[type.body, styles.grow, styles.primary]}>{r.value}</Text>
+            </View>
+          ))
+        : chips.length > 0 &&
+          (readOnly ? (
+            // 오프라인 사본은 값을 한 줄로 보인다(B2 120:1097).
+            <Text style={[type.caption, { color: colors.textSecondary }]}>{chips.map((v) => (v.key in AXIS ? v.value : `${v.key} ${v.value}`)).join(' · ')}</Text>
+          ) : (
+            <View style={styles.chips}>
+              {chips.map((v) => (
+                <Chip
+                  key={`${v.key}:${v.value}`}
+                  compact
+                  variant={v.basis === 'user' ? 'info' : 'neutral'}
+                  label={v.value}
+                  accessibilityRole="text"
+                  accessibilityLabel={`${AXIS[v.key] ?? v.key} ${v.value}`}
+                  disabled
+                />
+              ))}
+              {chips.some((v) => v.basis === 'user') && <StatusBadge tone="info" label={BASIS.user} />}
+            </View>
+          ))}
+      {item.searchOutcome && <Text style={[type.caption, styles.muted]}>{SEARCH[item.searchOutcome]}</Text>}
+      <EvidenceLinks value={item.name} />
+      {values.map((v) => (
+        <EvidenceLinks key={`${v.key}:${v.value}`} value={v} />
+      ))}
+      {item.reason ? (
+        <Text style={[type.caption, { color: facts ? colors.statusWarnText : colors.textMuted }]}>{item.reason}</Text>
+      ) : null}
+      {item.clues.some((c) => c.basis === 'user') && (
+        <Text style={[type.caption, styles.muted]}>
+          내가 더한 단서 · {item.clues.filter((c) => c.basis === 'user').map((c) => c.text).join(', ')}
+        </Text>
+      )}
+      {actions.length > 0 && (
+        <View style={styles.actionRow}>
+          {actions.map((a, i) => (
+            <View key={a.label} style={styles.actionRow}>
+              {i > 0 && <Text style={[type.label, styles.muted]}>·</Text>}
+              <ActionText {...a} />
+            </View>
+          ))}
         </View>
       )}
-      {pending?.itemId === itemId && pending.failed && (
-        <Text style={styles.failed}>반영하지 못했어요. 지금 값은 그대로예요. 다시 눌러 주세요.</Text>
-      )}
+    </View>
+  );
+}
+
+/** 이름 칸 44 + 값(정리된 정보 33:114) */
+export function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View style={styles.infoRow}>
+      <Text style={[type.caption, styles.muted, styles.infoLabel]}>{label}</Text>
+      <View style={styles.grow}>{children}</View>
     </View>
   );
 }
 
 /**
- * 항목의 연결: 대상과 같은 대상의 자료 수·짧은 이유(확률 숫자 없음), 또는 확인·보류·미확인 상태.
- * onLink가 있으면 연결 비교(후보 확인·다른 대상에 연결·해제)로 간다.
+ * 자료 상세의 정리 내용: 이 자료에서 찾은 대상(D 33:104) → 묶음 안내 등(afterItems) → 정리된 정보(33:112) → 변경 제안.
+ * 설명형 제목은 확인된 이름처럼 보이지 않게 설명 문장으로 보여 준다.
+ * onEdit·onDecide·onLink가 없으면(최근 본 사본) 읽기 전용이다.
  */
-function LinkLine({ link, onLink, work }: { link?: Item['link']; onLink?: () => void; work?: LinkWork['state'] }) {
-  // 반영 중·반영 실패면 기존 연결은 그대로 보이고 그 아래에 상태만 붙는다(그동안 다른 연결 동작은 숨긴다).
-  if (work) {
-    return (
-      <View style={styles.linkRow}>
-        <LinkLine link={link} />
-        <Text style={work === 'applying' ? styles.applying : styles.applyFailed}>
-          {work === 'applying' ? '반영 중' : '반영 실패'}
-        </Text>
-      </View>
-    );
-  }
-  if (!link) return null;
-  if (link.state === 'linked' && link.targetId) {
-    const targetId = link.targetId;
-    return (
-      <View style={styles.linkRow}>
-        <Pressable
-          onPress={() => router.push({ pathname: '/target/[id]', params: { id: targetId } })}
-          accessibilityRole="link"
-          style={styles.linkRow}
-        >
-          <Text style={styles.linkText}>
-            {link.targetName ? `${link.targetName} · ` : ''}같은 대상의 자료 {link.materialCount ?? 1}개 보기 ›
+export function OrganizationView({
+  organization,
+  onEdit,
+  onDecide,
+  onLink,
+  onEnrich,
+  linkWork,
+  pending,
+  memo,
+  afterItems,
+  problem,
+}: {
+  organization: Organization;
+  onEdit?: (itemId: string | null) => void;
+  onLink?: (itemId: string) => void;
+  /** 아직 알아보지 못한 항목의 ‘단서 더하기’ */
+  onEnrich?: (item: Item) => void;
+  /** 항목별 반영 중·반영 실패인 연결 결정. 기존 연결 옆에 그 상태를 붙인다. */
+  linkWork?: (itemId: string) => LinkWork | undefined;
+  onDecide?: Decide;
+  pending?: { itemId: string | null; failed: boolean } | null;
+  /** 정리된 정보 카드의 메모 줄 */
+  memo?: ReactNode;
+  /** 대상 카드 바로 아래(N3 묶음 안내) */
+  afterItems?: ReactNode;
+  /** 처리 문제(F): ‘지금까지 정리된 정보’, 값은 text/secondary */
+  problem?: boolean;
+}) {
+  const { descriptiveTitle, summary, keywords, classifications, items } = organization;
+  const readOnly = !onEdit;
+  const valueColor = { color: problem ? colors.textSecondary : colors.textPrimary };
+  const allValues = [
+    descriptiveTitle,
+    summary,
+    ...keywords,
+    ...classifications,
+    ...items.flatMap((i) => [i.name, i.identityUnit, ...i.classifications, ...i.attributes]),
+  ].filter((v): v is Value => !!v);
+  const bases = [...new Set(allValues.map((v) => BASIS[v.basis]))];
+  const facts = items.length > 0 && items.every((i) => !i.name && i.status === 'undeterminable');
+  const hasInfo = !!(descriptiveTitle || summary || keywords.length || classifications.length || memo || problem);
+  return (
+    <>
+      {items.length > 0 && (
+        <View style={styles.card}>
+          <Text style={[type.label, styles.muted]}>
+            {facts ? '알아낸 내용' : `이 자료에서 찾은 대상${items.length > 1 ? ` ${items.length}` : ''}`}
           </Text>
-          {link.reason ? <Text style={styles.basis}>{link.reason}</Text> : null}
-        </Pressable>
-        {link.needsConfirmation && (
-          <Pressable onPress={onLink} disabled={!onLink} accessibilityRole="button">
-            <Text style={styles.confirm}>연결 확인 필요 · 지금 연결과 다른 근거가 나왔어요</Text>
-          </Pressable>
-        )}
-        {onLink && !link.needsConfirmation && (
-          <Pressable onPress={onLink} accessibilityRole="button" hitSlop={8}>
-            <Text style={styles.editLink}>다른 대상에 연결</Text>
-          </Pressable>
-        )}
-      </View>
-    );
-  }
-  const text =
-    link.state === 'candidates'
-      ? `연결 확인 필요 · 후보 ${link.candidateCount}개`
-      : link.state === 'held'
-        ? '연결 보류 · 구분 단서가 부족해요'
-        : '아직 연결하지 않았어요';
-  return (
-    <View style={styles.linkRow}>
-      <Pressable onPress={onLink} disabled={!onLink || link.state === 'no_match'} accessibilityRole="button">
-        <Text style={link.state === 'no_match' ? styles.basis : styles.confirm}>{text}</Text>
-      </Pressable>
-      {onLink && link.state === 'no_match' && (
-        <Pressable onPress={onLink} accessibilityRole="button" hitSlop={8}>
-          <Text style={styles.editLink}>대상에 연결</Text>
-        </Pressable>
+          {items.map((item, i) => (
+            <View key={item.id} style={styles.itemWrap}>
+              {i > 0 && <View style={styles.divider} />}
+              <ItemRow
+                item={item}
+                readOnly={readOnly}
+                onEdit={onEdit && (() => onEdit(item.id))}
+                onLink={onLink && (() => onLink(item.id))}
+                onEnrich={onEnrich && enrichable(item) ? () => onEnrich(item) : undefined}
+                work={linkWork?.(item.id)?.state}
+              />
+            </View>
+          ))}
+        </View>
       )}
-    </View>
-  );
-}
-
-/** 지도 정보가 있는 장소 항목의 ‘지도’ 바로가기: 대상 상세의 위치 카드로 간다. */
-function MapShortcut({ targetId }: { targetId: string }) {
-  return (
-    <Pressable
-      style={styles.mapChip}
-      onPress={() => router.push({ pathname: '/target/[id]', params: { id: targetId } })}
-      accessibilityRole="button"
-      accessibilityLabel="지도"
-      hitSlop={8}
-    >
-      <Ionicons name="location-outline" size={14} color={colors.actionPrimary} />
-      <Text style={styles.mapChipText}>지도</Text>
-    </Pressable>
-  );
-}
-
-function EditLink({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8}>
-      <Text style={styles.editLink}>✎ {label}</Text>
-    </Pressable>
+      {items.some((i) => i.link?.state === 'linked' && i.link.targetId && i.link.mapKind) && (
+        <Text style={[type.caption, styles.muted]}>
+          ‘지도’는 지도 정보가 있는 장소 항목에만 보여요. 누르면 대상 상세의 위치 카드로 가요.
+        </Text>
+      )}
+      {afterItems}
+      {hasInfo && (
+        <View style={styles.card}>
+          <View style={styles.between}>
+            <Text style={[type.label, styles.muted, styles.grow]}>{problem ? '지금까지 정리된 정보' : '정리된 정보'}</Text>
+            {onEdit && <ActionText label="수정" pencil edit onPress={() => onEdit(null)} />}
+          </View>
+          {descriptiveTitle && (
+            <InfoRow label="제목">
+              <View style={styles.between}>
+                <Text style={[type.body, styles.grow, valueColor]} accessibilityLabel={`설명: ${descriptiveTitle.value}`}>
+                  {descriptiveTitle.value}
+                </Text>
+                {descriptiveTitle.basis === 'user' && <StatusBadge tone="neutral" label={BASIS.user} />}
+              </View>
+            </InfoRow>
+          )}
+          {summary && (
+            <InfoRow label="요약">
+              <Text style={[type.body, valueColor]}>{summary.value}</Text>
+            </InfoRow>
+          )}
+          {(classifications.length > 0 || problem) && (
+            <InfoRow label="분류">
+              <Text style={[type.body, valueColor]}>
+                {classifications.length ? classifications.map((c) => c.value).join(' · ') : '아직 없음'}
+              </Text>
+            </InfoRow>
+          )}
+          {keywords.length > 0 && (
+            <InfoRow label="키워드">
+              <Text style={[type.body, valueColor]}>{keywords.map((k) => k.value).join(' · ')}</Text>
+            </InfoRow>
+          )}
+          {memo}
+          {bases.length > 0 && !problem && (
+            <View style={styles.basisRow}>
+              <Icon name="spark-16" color={colors.textMuted} />
+              <Text style={[type.caption, styles.muted, styles.grow]}>정리 근거 · {bases.join(', ')}</Text>
+            </View>
+          )}
+        </View>
+      )}
+      <ProposalCard
+        proposals={organization.proposals}
+        scope={{ values: [...keywords, ...classifications], single: { descriptive_title: descriptiveTitle, summary } }}
+        onDecide={onDecide}
+        pending={pending}
+      />
+      {items.map((item) => (
+        <ProposalCard
+          key={item.id}
+          item={item}
+          proposals={item.proposals}
+          scope={{
+            values: [...item.classifications, ...item.attributes],
+            single: { target_name: item.name, identity_unit: item.identityUnit },
+          }}
+          onDecide={onDecide}
+          pending={pending}
+        />
+      ))}
+    </>
   );
 }
 
@@ -309,173 +523,32 @@ export function LinkFailedBanner({ name, onRetry, onCancel }: { name: string; on
   );
 }
 
-/**
- * 자료 상세의 정리 내용. 설명형 제목은 확인된 이름처럼 보이지 않게 설명 문장으로 보여 준다.
- * onEdit·onDecide·onLink가 없으면(최근 본 사본) 읽기 전용이다.
- */
-export function OrganizationView({
-  organization,
-  onEdit,
-  onDecide,
-  onLink,
-  onEnrich,
-  linkWork,
-  pending,
-}: {
-  organization: Organization;
-  onEdit?: (itemId: string | null) => void;
-  onLink?: (itemId: string) => void;
-  /** 아직 알아보지 못한 항목의 ‘단서 더하기’ */
-  onEnrich?: (item: Item) => void;
-  /** 항목별 반영 중·반영 실패인 연결 결정. 기존 연결 옆에 그 상태를 붙인다. */
-  linkWork?: (itemId: string) => LinkWork | undefined;
-  onDecide?: Decide;
-  pending?: { itemId: string | null; failed: boolean } | null;
-}) {
-  const { descriptiveTitle, summary, keywords, classifications, items } = organization;
-  return (
-    <View style={styles.box}>
-      <View style={styles.row}>
-        <Text style={styles.label}>정리된 정보 · 자료 전체</Text>
-        {onEdit && <EditLink label="수정" onPress={() => onEdit(null)} />}
-      </View>
-      {descriptiveTitle && (
-        <View style={styles.row}>
-          <Text style={styles.description} accessibilityLabel={`설명: ${descriptiveTitle.value}`}>
-            {descriptiveTitle.value}
-          </Text>
-          {descriptiveTitle.basis === 'user' && <Text style={styles.mine}>{BASIS.user}</Text>}
-        </View>
-      )}
-      {summary && <Text style={styles.body}>{summary.value}</Text>}
-      {(keywords.length > 0 || classifications.length > 0) && (
-        <View style={styles.chips}>
-          {[...classifications, ...keywords].map((k) => (
-            <Text key={`${k.key}:${k.value}`} style={[styles.chip, k.basis === 'user' && styles.chipMine]}>
-              {k.key ? `${AXIS[k.key] ?? k.key} ` : ''}
-              {k.value}
-            </Text>
-          ))}
-        </View>
-      )}
-      <Proposals
-        itemId={null}
-        proposals={organization.proposals}
-        scope={{ values: [...keywords, ...classifications], single: { descriptive_title: descriptiveTitle, summary } }}
-        onDecide={onDecide}
-        pending={pending}
-      />
-      {items.map((item) => (
-        <View key={item.id} style={styles.item}>
-          <View style={styles.row}>
-            <Text style={styles.itemName}>
-              {item.name?.value || '이름을 확인하지 못한 대상'}
-              {item.identityUnit ? ` · ${item.identityUnit.value}` : ''}
-            </Text>
-            <Text style={styles.status}>{STATUS[item.status]}</Text>
-            {item.link?.state === 'linked' && item.link.targetId && item.link.mapKind && (
-              <MapShortcut targetId={item.link.targetId} />
-            )}
-          </View>
-          <LinkLine link={item.link} onLink={onLink && (() => onLink(item.id))} work={linkWork?.(item.id)?.state} />
-          {item.name && (
-            <Text style={styles.basis}>
-              이름 {BASIS[item.name.basis]}
-              {item.identityUnit ? ` · 구분 ${BASIS[item.identityUnit.basis]}` : ''}
-            </Text>
-          )}
-          {item.searchOutcome && <Text style={styles.search}>{SEARCH[item.searchOutcome]}</Text>}
-          <EvidenceLinks value={item.name} />
-          {item.reason ? <Text style={styles.reason}>{item.reason}</Text> : null}
-          {item.clues.some((c) => c.basis === 'user') && (
-            <Text style={styles.reason}>
-              내가 더한 단서 · {item.clues.filter((c) => c.basis === 'user').map((c) => c.text).join(', ')}
-            </Text>
-          )}
-          {[...item.classifications, ...item.attributes].map((v) => (
-            <View key={`${v.key}:${v.value}`}>
-              <View style={styles.row}>
-                <Text style={styles.value}>
-                  {AXIS[v.key] ?? v.key}: {v.value}
-                </Text>
-                <Basis value={v} />
-              </View>
-              <EvidenceLinks value={v} />
-            </View>
-          ))}
-          <Proposals
-            itemId={item.id}
-            proposals={item.proposals}
-            scope={{
-              values: [...item.classifications, ...item.attributes],
-              single: { target_name: item.name, identity_unit: item.identityUnit },
-            }}
-            onDecide={onDecide}
-            pending={pending}
-          />
-          {onEnrich && enrichable(item) && (
-            <EditLink label="단서 더하기" onPress={() => onEnrich(item)} />
-          )}
-          {onEdit && <EditLink label="항목 정보 수정" onPress={() => onEdit(item.id)} />}
-        </View>
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  box: {
-    gap: 8,
-    backgroundColor: colors.bgPage,
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 16,
-  },
-  label: { fontSize: 13, fontWeight: '700', color: colors.textMuted },
-  description: { fontSize: 17, color: colors.textPrimary, fontStyle: 'italic', lineHeight: 24, flexShrink: 1 },
-  body: { fontSize: 15, color: colors.textPrimary, lineHeight: 22 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: {
-    fontSize: 13,
-    color: colors.actionPrimary,
-    backgroundColor: colors.statusInfoBg,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    overflow: 'hidden',
-  },
-  item: { gap: 4, borderTopColor: colors.borderSubtle, borderTopWidth: 1, paddingTop: 10, marginTop: 4 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  itemName: { fontSize: 16, fontWeight: '600', color: colors.textPrimary, flexShrink: 1 },
-  status: { fontSize: 12, fontWeight: '600', color: colors.textMuted },
-  reason: { fontSize: 13, color: colors.textMuted },
-  value: { fontSize: 14, color: colors.textPrimary, flexShrink: 1 },
-  basis: { fontSize: 11, color: colors.textMuted },
-  location: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    backgroundColor: colors.statusNeutralBg,
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    overflow: 'hidden',
-  },
-  search: { fontSize: 12, fontWeight: '600', color: colors.actionPrimary },
-  links: { gap: 2 },
-  mine: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.actionPrimary,
-    backgroundColor: colors.statusInfoBg,
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    overflow: 'hidden',
-  },
-  chipMine: { borderColor: colors.actionPrimary, borderWidth: 1 },
-  linkRow: { gap: 2 },
+  /** 흰 카드(D10 131:1490·B2 120:1098·B7 121:1106은 테두리 없음; 같은 상태를 두 번 그린 시안은 새 프레임을 따른다) */
+  card: { backgroundColor: colors.bgPage, borderRadius: radius.card, padding: space.s14, gap: space.s8 },
+  primary: { color: colors.textPrimary },
+  muted: { color: colors.textMuted },
+  grow: { flex: 1 },
+  self: { alignSelf: 'flex-start' },
+  between: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  divider: { height: size.border, backgroundColor: colors.borderSubtle },
+  itemWrap: { gap: space.s8 },
+  item: { gap: space.s6 },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: space.s10, paddingVertical: space.s4 },
+  itemMain: { flex: 1, gap: space.s2 },
+  factRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
+  factLabel: { width: size.labelColumnXL },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s6 },
+  links: { gap: space.s2 },
+  action: { flexDirection: 'row', alignItems: 'center', gap: space.s4 },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s6 },
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
+  infoLabel: { width: size.labelColumnWide },
+  basisRow: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
+  proposalSlot: { gap: space.s8 },
+  proposalBox: { backgroundColor: colors.bgCard, borderRadius: radius.input, padding: space.s12, gap: space.s8 },
+  actions: { flexDirection: 'row', gap: space.s8 },
+  // 연결 반영 실패(J)는 G6에서 맞춘다.
   failedBox: { backgroundColor: colors.statusDangerBg, borderRadius: 12, padding: 14, gap: 6 },
   failedTitle: { fontSize: 15, fontWeight: '600', color: colors.statusDangerText },
   failedBody: { fontSize: 12, color: colors.statusDangerText },
@@ -484,40 +557,4 @@ const styles = StyleSheet.create({
   failedRetryText: { color: colors.textOnAction, fontSize: 15, fontWeight: '600' },
   failedCancel: { flex: 1, height: 44, borderRadius: 10, backgroundColor: colors.bgPage, borderColor: colors.borderSubtle, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   failedCancelText: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
-  applying: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.actionPrimary, backgroundColor: colors.statusInfoBg, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
-  applyFailed: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '600', color: colors.statusDangerText, backgroundColor: colors.statusDangerBg, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, overflow: 'hidden' },
-  linkText: { fontSize: 13, fontWeight: '600', color: colors.actionPrimary },
-  confirm: {
-    alignSelf: 'flex-start',
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    backgroundColor: colors.statusWarnBg,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    overflow: 'hidden',
-  },
-  editLink: { fontSize: 13, fontWeight: '600', color: colors.actionPrimary },
-  proposal: { gap: 6, backgroundColor: colors.bgGround, borderRadius: 10, padding: 12, marginTop: 4 },
-  proposalRow: { gap: 2 },
-  proposed: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
-  actions: { flexDirection: 'row', gap: 8, marginTop: 4 },
-  keep: {
-    flex: 1,
-    alignItems: 'center',
-    borderColor: colors.borderSubtle,
-    borderWidth: 1,
-    backgroundColor: colors.bgPage,
-    borderRadius: 10,
-    paddingVertical: 12,
-  },
-  keepText: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
-  apply: { flex: 1, alignItems: 'center', backgroundColor: colors.actionPrimary, borderRadius: 10, paddingVertical: 12 },
-  applyText: { fontSize: 15, fontWeight: '600', color: colors.textOnAction },
-  dimmed: { opacity: 0.5 },
-  failed: { fontSize: 13, color: colors.statusDangerText },
-  link: { fontSize: 12, color: colors.actionPrimary, textDecorationLine: 'underline' },
-  mapChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.statusInfoBg, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 4 },
-  mapChipText: { fontSize: 13, fontWeight: '600', color: colors.actionPrimary },
 });
