@@ -12,7 +12,7 @@ const ago = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOStr
 /** 루트 레이아웃이 그리는 짧은 알림. 확인 화면에서는 Fixture의 notice로 띄운다. */
 function FixtureNotice() {
   const text = useFixture()?.notice;
-  return text ? <NoticeToast text={text} /> : null;
+  return text ? <NoticeToast text={text} aboveTabs /> : null;
 }
 
 /** 탭 화면은 탭 바와 ‘＋ 저장’을 함께 그린다(앱의 (tabs)/_layout과 같은 배치). 알림은 루트 레이아웃처럼 맨 위에 그린다. */

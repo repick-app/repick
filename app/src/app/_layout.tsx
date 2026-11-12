@@ -2,11 +2,12 @@ import { Inter_800ExtraBold } from '@expo-google-fonts/inter';
 import { NotoSansKR_400Regular, NotoSansKR_500Medium, NotoSansKR_700Bold } from '@expo-google-fonts/noto-sans-kr';
 import { useFonts } from 'expo-font';
 import { addNetworkStateListener } from 'expo-network';
-import { Stack, router } from 'expo-router';
+import { Stack, router, useSegments } from 'expo-router';
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 import { StatusBar } from 'expo-status-bar';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isOnline, session, store } from '../core/expo';
 import type { SessionState } from '../core/session';
 import { useFixture } from '../fixture';
@@ -33,6 +34,7 @@ export default function RootLayout() {
 function App() {
   const [state, setState] = useState<SessionState | 'loading'>('loading');
   const { hasShareIntent } = useShareIntentContext();
+  const segments = useSegments();
   // 글꼴은 번들에 들어 있다. 불러오기 전에는 그리지 않고, 실패하면 시스템 글꼴로라도 연다.
   const [fontsLoaded, fontError] = useFonts({
     NotoSansKR_400Regular,
@@ -138,15 +140,19 @@ function App() {
         {/* 같은 id라 새 링크는 화면을 쌓지 않고 이 화면의 프레임만 바꾼다(이전 프레임의 열린 시트가 남지 않게). */}
         <Stack.Screen name="design/[frame]" dangerouslySingular={() => 'design'} />
       </Stack>
-      {notice && <NoticeToast text={notice} />}
+      {notice && <NoticeToast text={notice} aboveTabs={segments[0] === '(tabs)'} />}
     </AuthState.Provider>
   );
 }
 
-/** 짧은 알림(B9 121:1155 ‘알림’). 하단 탭 위 18에 뜬다. */
-export function NoticeToast({ text }: { text: string }) {
+/**
+ * 짧은 알림(B9 121:1155 ‘알림’). 탭 화면에서는 시안대로 하단 탭 위 18에 뜬다.
+ * 탭이 없는 화면은 아래 고정 버튼을 덮지 않게 예전처럼 위쪽 안전 영역 아래에 뜬다.
+ */
+export function NoticeToast({ text, aboveTabs }: { text: string; aboveTabs: boolean }) {
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.notice} pointerEvents="none">
+    <View style={[styles.notice, aboveTabs ? styles.aboveTabs : { top: insets.top }]} pointerEvents="none">
       <Text style={[type.label, styles.noticeText]} accessibilityLiveRegion="polite">
         {text}
       </Text>
@@ -159,7 +165,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: space.s16,
     right: space.s16,
-    bottom: size.tabBar + space.s18,
     minHeight: size.button,
     justifyContent: 'center',
     paddingHorizontal: space.s16,
@@ -167,5 +172,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.textPrimary,
     borderRadius: radius.card,
   },
+  aboveTabs: { bottom: size.tabBar + space.s18 },
   noticeText: { color: colors.bgPage },
 });
