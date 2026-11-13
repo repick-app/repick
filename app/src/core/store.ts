@@ -1297,6 +1297,19 @@ export function createStore({
       notify();
     },
 
+    /** [로컬 시연 전용 — 커밋 금지] 보관함 목적 그룹(AI). 못 읽으면 `unavailable`이다. */
+    async materialGroups(): Promise<{ groups: { name: string; materialIds: string[]; reason: string }[] } | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      try {
+        const response = await fetch(`${baseUrl}/api/material-groups`, { headers: authHeader(session.token) });
+        if (!response.ok) return 'unavailable';
+        return await response.json();
+      } catch {
+        return 'unavailable';
+      }
+    },
+
     /** 대상 탭 목록. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */
     async targets(query: { sort?: 'recent' | 'name' | 'count'; kind?: string; q?: string }): Promise<TargetList | 'unavailable'> {
       const session = await auth.current();

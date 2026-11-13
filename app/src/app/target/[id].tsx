@@ -11,6 +11,7 @@ import { BottomSheet, Button, StatusBadge } from '../../design';
 import { useFixture } from '../../fixture';
 import { Icon } from '../../icons';
 import { BASIS } from '../../organization';
+import { TargetNextSteps } from '../../targetActions';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 
 type Field = TargetDetail['names'];
@@ -168,6 +169,14 @@ export default function Target() {
                 <Text style={[type.body, styles.muted]}>{target.kinds.values.map((k) => k.value).join(' · ')}</Text>
               )}
             </View>
+            {/* [로컬 시연 전용] 진행 상태 + 종류별 바로가기 */}
+            <TargetNextSteps
+              id={id}
+              targetType={target.targetType}
+              name={target.name ?? null}
+              address={target.attributes.find((a) => a.key === '주소')?.values[0]?.value ?? null}
+              unsure={target.names.conflict}
+            />
             {share && <ShareRow page={share} open={() => router.push({ pathname: '/target-share/[id]', params: { id } })} />}
             {map && <LocationCard key={map.current?.id ?? 'none'} targetId={id} targetName={target.name ?? null} map={map} onChange={setMap} />}
             {target.materials.length === 0 && (

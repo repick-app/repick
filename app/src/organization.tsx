@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Band, Button, Chip, StatusBadge } from './design';
 import { Icon } from './icons';
@@ -213,6 +213,44 @@ function ActionText({ label, onPress, pencil, edit }: { label: string; onPress: 
   );
 }
 
+// [로컬 시연 전용 — 커밋 금지] 대상 요약 카드: 핵심 정보 최대 3줄(이름표 + 값), 나머지는 ‘자세한 정보’로 접는다.
+const KEY_FACTS: [string[], string][] = [
+  [['주소'], '주소'],
+  [['영업시간'], '영업'],
+  [['전화번호', '전화'], '전화'],
+  [['할인가', '가격'], '가격'],
+  [['배송'], '배송'],
+  [['평'], '평'],
+  [['특징'], '특징'],
+  [['판매처'], '판매처'],
+  [['색상'], '색상'],
+];
+
+function summarize(item: Item, kind?: string) {
+  const name = item.name?.value ?? '';
+  const region = item.classifications.find((c) => c.key === 'region')?.value;
+  const seller = item.attributes.find((a) => a.key === '판매처')?.value;
+  const unit = item.identityUnit?.value;
+  // 구분 단위가 이름에 들어 있거나 주소처럼 다른 값과 겹치면 이름 줄에 다시 쓰지 않는다.
+  const unitShown = unit && !name.includes(unit) && !item.attributes.some((a) => a.value.includes(unit)) ? unit : undefined;
+  const title = [name || '이름을 확인하지 못한 대상', unitShown].filter(Boolean).join(' · ');
+  const sub = [kind, region ?? seller].filter(Boolean).join(' · ');
+  const used = new Set<string>();
+  const facts: { label: string; value: string }[] = [];
+  for (const [keys, label] of KEY_FACTS) {
+    if (facts.length >= 3) break;
+    const a = item.attributes.find((x) => keys.includes(x.key) && !used.has(`${x.key}:${x.value}`));
+    if (!a || a.value === name || (label === '판매처' && sub.includes(a.value))) continue;
+    used.add(`${a.key}:${a.value}`);
+    facts.push({ label, value: a.value });
+  }
+  const more = [
+    ...item.attributes.filter((a) => !used.has(`${a.key}:${a.value}`) && !(a.key === '판매처' && sub.includes(a.value))),
+    ...item.classifications.filter((c) => c.key !== 'kind' && c.key !== 'region'),
+  ].map((v) => ({ label: AXIS[v.key] ?? v.key, value: v.value }));
+  return { title, sub, facts, more };
+}
+
 /**
  * 대상 항목 한 줄(D 33:106, D10 131:1482). 이름(종류 · 이름) + 연결 설명, 누르면 대상 상세(연결됨) 또는 연결 비교로 간다.
  * 이름을 알아내지 못한 항목은 알아낸 값을 표로 보인다(G 33:242).
@@ -233,7 +271,9 @@ function ItemRow({
   work?: LinkWork['state'];
 }) {
   const kind = item.classifications.find((c) => c.key === 'kind')?.value;
-  const title = [kind, item.name?.value || '이름을 확인하지 못한 대상', item.identityUnit?.value].filter(Boolean).join(' · ');
+  const [open2, setOpen2] = useState(false);
+  const sum = summarize(item, kind);
+  const titleOld = [kind, item.name?.value || '이름을 확인하지 못한 대상', item.identityUnit?.value].filter(Boolean).join(' · ');
   const link = item.link;
   const linked = link?.state === 'linked' && link.targetId ? link.targetId : null;
   const open = work
@@ -245,6 +285,8 @@ function ItemRow({
         : undefined;
   const badge = work ? null : linkBadge(link);
   const facts = !item.name && item.status === 'undeterminable';
+  const summary = !facts && !readOnly;
+  const title = summary ? sum.title : titleOld;
   const values = [...item.classifications, ...item.attributes];
   // 이름 앞에 쓴 종류는 값 칩에서 뺀다(D 33:108 기준. N1은 칩에도 종류가 있다).
   const chips = values.filter((v) => !(v.key === 'kind' && v.value === kind));
@@ -265,7 +307,8 @@ function ItemRow({
       {!facts && (
       <View style={styles.itemRow}>
         <View style={styles.itemMain}>
-          <Text style={[type.bodyStrong, styles.primary]}>{title}</Text>
+          <Text style={[summary ? type.heading : type.bodyStrong, styles.primary]}>{title}</Text>
+          {summary && !!sum.sub && <Text style={[type.caption, styles.muted]}>{sum.sub}</Text>}
           {/* 누르는 곳은 연결 설명 줄뿐이다(이름 줄은 누르지 않는다). 연결 확인·보류는 아래 배지가 연결 비교로 간다. */}
           {linked ? (
             <Pressable
@@ -302,7 +345,27 @@ function ItemRow({
         ) : (
           <StatusBadge tone="warn" label={badge} />
         ))}
-      {facts
+      {summary && sum.facts.map((f) => (
+        <View key={f.label} style={styles.factRow}>
+          <Text style={[type.caption, styles.muted, { width: size.labelColumnWide }]}>{f.label}</Text>
+          <Text style={[type.body, styles.grow, styles.primary]}>{f.value}</Text>
+        </View>
+      ))}
+      {summary && (sum.more.length > 0 || !!item.reason) && (
+        <Pressable onPress={() => setOpen2(!open2)} accessibilityRole="button" hitSlop={8} style={styles.action}>
+          <Text style={[type.label, styles.muted]}>
+            {open2 ? '자세한 정보 접기' : `자세한 정보${sum.more.length ? ` ${sum.more.length}개` : ''}`}
+          </Text>
+          <Icon name="down" color={colors.textMuted} size={size.icon14} />
+        </Pressable>
+      )}
+      {summary && open2 && sum.more.map((f) => (
+        <View key={`${f.label}:${f.value}`} style={styles.factRow}>
+          <Text style={[type.caption, styles.muted, { width: size.labelColumnWide }]}>{f.label}</Text>
+          <Text style={[type.caption, styles.grow, { color: colors.textSecondary }]}>{f.value}</Text>
+        </View>
+      ))}
+      {summary ? null : facts
         ? rows.map((r) => (
             <View key={r.key} style={styles.factRow}>
               <Text style={[type.caption, styles.muted, styles.factLabel]}>{AXIS[r.key] ?? r.key}</Text>
@@ -334,7 +397,7 @@ function ItemRow({
       {values.map((v) => (
         <EvidenceLinks key={`${v.key}:${v.value}`} value={v} />
       ))}
-      {item.reason ? (
+      {item.reason && (!summary || open2) ? (
         <Text style={[type.caption, { color: facts ? colors.statusWarnText : colors.textMuted }]}>{item.reason}</Text>
       ) : null}
       {item.clues.some((c) => c.basis === 'user') && (

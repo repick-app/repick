@@ -5,12 +5,15 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ActionBar, RangeRow, toggled, useAddToBundle } from '../../bundles';
 import { store } from '../../core/expo';
 import { useDeleteMaterials } from '../../deletion';
-import { Button } from '../../design';
+import { Button, Chip } from '../../design';
 import { useFixture, useScreenParams } from '../../fixture';
 import {
   BudgetBanner,
   type Card,
+  CompactRow,
+  dayGroup,
   MaterialCard,
+  TARGET_TYPE,
   OfflineBanner,
   QuickTerms,
   SearchBar,
@@ -18,6 +21,8 @@ import {
   useMaterials,
 } from '../../materials';
 import { NarrowButton } from '../../narrow';
+import { groupBy, type GroupView, usePurposeGroups } from '../../grouping';
+import { Icon } from '../../icons';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { useHideSave } from './_layout';
 
@@ -81,6 +86,33 @@ export default function Library() {
   }
 
   const visible = hits && hits !== 'unavailable' ? hits : cards;
+  // [로컬 시연 전용 — 커밋 금지] 종류 걸러 보기 + 날짜별 묶음 목록
+  const [filter, setFilter] = useState('all');
+  const count = (f: string) => cards.filter((c) => match(c, f)).length;
+  const match = (c: Card, f: string) =>
+    f === 'all' || (f === 'pending' ? !!c.badge : f === 'etc' ? !c.badge && !(c.targetType && c.targetType in TYPE_FILTERS) : c.targetType === f);
+  // [로컬 시연 전용] 그룹 보기: 최근(날짜) | 목적(AI) | 지역 | 종류
+  const [view, setView] = useState<GroupView>('recent');
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const purpose = usePurposeGroups(view === 'purpose', cards);
+  let groups: { name: string; cards: Card[]; note?: string }[] = [];
+  if (view === 'recent') {
+    for (const c of cards.filter((c) => match(c, filter))) {
+      const name = dayGroup(c.savedAt);
+      if (groups.at(-1)?.name === name) groups.at(-1)!.cards.push(c);
+      else groups.push({ name, cards: [c] });
+    }
+  } else if (view === 'purpose') {
+    groups = purpose.groups;
+  } else {
+    groups = groupBy(view, cards);
+  }
+  const filters = [
+    { key: 'all', label: `전체 ${cards.length}` },
+    ...Object.keys(TYPE_FILTERS).map((k) => ({ key: k, label: `${TARGET_TYPE[k]} ${count(k)}` })),
+    { key: 'etc', label: `기타 ${count('etc')}` },
+    { key: 'pending', label: `정리 중 ${count('pending')}` },
+  ].filter((f) => f.key === 'all' || f.key === filter || !f.label.endsWith(' 0'));
   // 지워졌거나 목록에서 빠진 자료는 선택에서도 뺀다.
   const present = new Set(cards.map((c) => c.id));
   const chosen = selected ? [...selected].filter((id) => present.has(id) || found.current.has(id)) : [];
@@ -96,15 +128,40 @@ export default function Library() {
 
   return (
     <SafeAreaView style={styles.screen} edges={[]}>
-      <FlatList
-        data={selected && hits === 'unavailable' ? [] : visible}
-        keyExtractor={(card) => card.id}
+      <FlatList<Card | { name: string; cards: Card[] }>
+        data={selected ? (hits === 'unavailable' ? [] : visible) : groups}
+        keyExtractor={(row) => ('id' in row ? row.id : `g:${row.name}`)}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) =>
-          selected ? (
-            <MaterialCard card={item} selected={selected.has(item.id)} onPress={() => toggle(item.id)} />
+          'id' in item ? (
+            <MaterialCard card={item} selected={selected?.has(item.id)} onPress={selected ? () => toggle(item.id) : undefined} />
           ) : (
-            <MaterialCard card={item} />
+            <View style={styles.group}>
+              <Pressable
+                style={styles.groupHead}
+                onPress={() => view !== 'recent' && setClosed((s) => toggled(s, item.name) ?? new Set())}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: !closed.has(item.name) }}
+              >
+                <Text style={[view === 'recent' ? type.label : type.bodyStrong, view === 'recent' ? styles.muted : styles.title]}>
+                  {item.name} · {item.cards.length}
+                </Text>
+                {view !== 'recent' && (
+                  <View style={closed.has(item.name) ? undefined : styles.up}>
+                    <Icon name="down" color={colors.textSecondary} size={size.icon18} />
+                  </View>
+                )}
+              </Pressable>
+              {'note' in item && typeof item.note === 'string' && item.note ? <Text style={[type.caption, styles.secondary]}>{item.note}</Text> : null}
+              {!closed.has(item.name) && <View style={styles.groupCard}>
+                {item.cards.map((c, i) => (
+                  <View key={c.id}>
+                    {i > 0 && <View style={styles.divider} />}
+                    <CompactRow card={c} />
+                  </View>
+                ))}
+              </View>}
+            </View>
           )
         }
         ListHeaderComponent={
@@ -170,10 +227,55 @@ export default function Library() {
               </View>
               <QuickTerms title="내 보관함에서 자주 나온 말" variant="library" />
               {cards.length > 0 && (
-                <View style={styles.recent}>
-                  <Text style={[type.heading, styles.title]}>최근 저장</Text>
-                  <Text style={[type.caption, styles.muted]}>자료 {cards.length}</Text>
-                </View>
+                <>
+                  <View style={styles.recent}>
+                    <Text style={[type.heading, styles.title]}>최근 저장</Text>
+                    <Text style={[type.caption, styles.muted]}>자료 {cards.length}</Text>
+                  </View>
+                  <View style={styles.views}>
+                    {(
+                      [
+                        ['recent', '최근'],
+                        ['purpose', '목적'],
+                        ['region', '지역'],
+                        ['kind', '종류'],
+                      ] as const
+                    ).map(([k, label]) => (
+                      <Pressable
+                        key={k}
+                        style={[styles.viewTab, view === k && styles.viewTabOn]}
+                        onPress={() => setView(k)}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: view === k }}
+                      >
+                        <Text style={[view === k ? type.bodyStrong : type.body, view === k ? styles.text : styles.secondary]}>
+                          {label}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  {view === 'purpose' && (
+                    <Text style={[type.caption, styles.muted]}>
+                      {purpose.state === 'loading'
+                        ? 'AI가 저장한 목적별로 묶는 중이에요…'
+                        : purpose.state === 'unavailable'
+                          ? '연결되면 목적별로 묶어 볼 수 있어요.'
+                          : 'AI 추정 · 한 자료가 여러 그룹에 들어갈 수 있어요'}
+                    </Text>
+                  )}
+                  {view === 'recent' && <View style={styles.filters}>
+                    {filters.map((f) => (
+                      <Chip
+                        key={f.key}
+                        compact
+                        variant={filter === f.key ? 'selected' : 'card'}
+                        label={f.label}
+                        onPress={() => setFilter(f.key)}
+                        accessibilityState={{ selected: filter === f.key }}
+                      />
+                    ))}
+                  </View>}
+                </>
               )}
             </View>
           )
@@ -210,7 +312,25 @@ export default function Library() {
   );
 }
 
+
+const TYPE_FILTERS = { place: true, product: true, content: true };
+
 const styles = StyleSheet.create({
+  group: { gap: space.s6 },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  up: { transform: [{ rotate: '180deg' }] },
+  views: {
+    flexDirection: 'row',
+    backgroundColor: colors.statusNeutralBg,
+    borderRadius: radius.control,
+    padding: space.s4,
+    gap: space.s4,
+  },
+  viewTab: { flex: 1, alignItems: 'center', paddingVertical: space.s8, borderRadius: radius.thumb },
+  viewTabOn: { backgroundColor: colors.bgPage },
+  groupCard: { backgroundColor: colors.bgPage, borderRadius: radius.card, paddingHorizontal: space.s14, paddingVertical: space.s4 },
+  divider: { height: size.border, backgroundColor: colors.borderSubtle },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s6 },
   screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { paddingHorizontal: space.s16, paddingBottom: 160, gap: space.s14 },
   head: { gap: space.s14 },

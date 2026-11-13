@@ -259,6 +259,7 @@ export default function MaterialDetail() {
   const insets = useSafeAreaInsets();
   // 사진은 제 비율로 보인다(시안의 미리보기 높이는 사진마다 다르다).
   const [ratio, setRatio] = useState(3 / 4);
+  const [fullImage, setFullImage] = useState(false);
   const [detail, setDetail] = useState<Detail | null>(fixture?.detail ?? null);
   const [menuOpen, setMenuOpen] = useState(fixture?.materialMenu?.open ?? false);
   const [photosResult, setPhotosResult] = useState<'saved' | 'failed' | null>(fixture?.materialMenu?.toast ?? null);
@@ -511,13 +512,19 @@ export default function MaterialDetail() {
             {detail.processing === 'processing' && !band && <Text style={[type.caption, styles.muted]}>저장됨 · 정리 중</Text>}
             {detail.snapshot.kind === 'image' &&
               (detail.image ? (
-                <Image
-                  source={detail.image}
-                  style={[styles.preview, { aspectRatio: ratio }]}
-                  resizeMode="cover"
-                  onLoad={(e) => setRatio(e.nativeEvent.source.width / e.nativeEvent.source.height)}
-                  accessibilityLabel="저장한 사진"
-                />
+                // [로컬 시연 전용 — 커밋 금지] 정리 결과가 있으면 원본은 짧은 미리보기로 접어 결과가 첫 화면에 보이게 한다.
+                <Pressable onPress={() => setFullImage(!fullImage)} accessibilityRole="button" accessibilityLabel={fullImage ? '원본 접기' : '원본 전체 보기'}>
+                  <Image
+                    source={detail.image}
+                    style={[styles.preview, detail.snapshot.organization && !fullImage ? { height: 200 } : { aspectRatio: ratio }]}
+                    resizeMode="cover"
+                    onLoad={(e) => setRatio(e.nativeEvent.source.width / e.nativeEvent.source.height)}
+                    accessibilityLabel="저장한 사진"
+                  />
+                  {detail.snapshot.organization && (
+                    <Text style={[type.caption, styles.muted, { marginTop: space.s6 }]}>{fullImage ? '원본 접기' : '원본 전체 보기'}</Text>
+                  )}
+                </Pressable>
               ) : (
                 <View style={[styles.preview, styles.placeholder]} />
               ))}
