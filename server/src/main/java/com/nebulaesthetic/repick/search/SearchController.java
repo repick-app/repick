@@ -14,9 +14,11 @@ class SearchController {
 
     private final SearchService search;
     private final NarrowService narrow;
+    private final WordSearch words;
 
-    SearchController(SearchService search, NarrowService narrow) {
+    SearchController(SearchService search, NarrowService narrow, WordSearch words) {
         this.search = search;
+        this.words = words;
         this.narrow = narrow;
     }
 
@@ -26,7 +28,8 @@ class SearchController {
 
     @GetMapping("/api/search")
     SearchResult search(CurrentAccount account, @RequestParam(defaultValue = "") String q) {
-        return new SearchResult(q.strip(), search.search(account, q), search.scope());
+        // 여러 낱말 검색(WordSearch). 스위치가 꺼져 있거나 낱말이 하나면 기존 검색 결과 그대로다.
+        return new SearchResult(q.strip(), words.search(account, q), search.scope());
     }
 
     record QuickTerms(List<String> terms) {
