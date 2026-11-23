@@ -2,9 +2,11 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Band, Button, Chip, StatusBadge } from './design';
+import { features } from './features';
 import { Icon } from './icons';
 import type { LinkWork, Organization, Proposal } from './core/store';
 import { enrichable } from './enrich';
+import { SimpleInfoCard } from './simpleInfo';
 import { colors, radius, size, space, type } from './ui';
 
 type Value = NonNullable<Organization['descriptiveTitle']>;
@@ -203,7 +205,7 @@ function linkBadge(link: Item['link']) {
 }
 
 /** 항목 행동 줄의 글자 단추(N1 57:738): 앞 단추는 연필 + action/primary, 뒤는 text/secondary */
-function ActionText({ label, onPress, pencil, edit }: { label: string; onPress: () => void; pencil?: boolean; edit?: boolean }) {
+export function ActionText({ label, onPress, pencil, edit }: { label: string; onPress: () => void; pencil?: boolean; edit?: boolean }) {
   return (
     // edit: 예전 ‘✎ …’ 수정 링크였던 단추라 접근성 이름을 그대로 둔다.
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={edit ? `✎ ${label}` : undefined} hitSlop={8} style={styles.action}>
@@ -301,6 +303,9 @@ function ItemRow({
   if (onLink && !work && link?.state === 'linked' && !link.needsConfirmation) actions.push({ label: '다른 대상에 연결', onPress: onLink });
   if (onLink && !work && link?.state === 'no_match') actions.push({ label: '대상에 연결', onPress: onLink });
   if (onEnrich) actions.push({ label: '단서 더하기', onPress: onEnrich, edit: true });
+  // 단순한 화면(features.simpleUi): ‘자세한 정보’가 있는 대상은 수정·연결 버튼을 편 뒤에만 보인다(단서 더하기는 늘 보인다).
+  const foldable = features.simpleUi && summary && (sum.more.length > 0 || !!item.reason);
+  const shownActions = foldable && !open2 ? actions.filter((a) => a.label === '단서 더하기') : actions;
 
   return (
     <View style={styles.item}>
@@ -354,7 +359,7 @@ function ItemRow({
       {summary && (sum.more.length > 0 || !!item.reason) && (
         <Pressable onPress={() => setOpen2(!open2)} accessibilityRole="button" hitSlop={8} style={styles.action}>
           <Text style={[type.label, styles.muted]}>
-            {open2 ? '자세한 정보 접기' : `자세한 정보${sum.more.length ? ` ${sum.more.length}개` : ''}`}
+            {open2 ? '자세한 정보 접기' : `자세한 정보${sum.more.length ? ` ${sum.more.length}개` : ''}${foldable && actions.length > shownActions.length ? ' · 수정' : ''}`}
           </Text>
           <Icon name="down" color={colors.textMuted} size={size.icon14} />
         </Pressable>
@@ -405,9 +410,9 @@ function ItemRow({
           내가 더한 단서 · {item.clues.filter((c) => c.basis === 'user').map((c) => c.text).join(', ')}
         </Text>
       )}
-      {actions.length > 0 && (
+      {shownActions.length > 0 && (
         <View style={styles.actionRow}>
-          {actions.map((a, i) => (
+          {shownActions.map((a, i) => (
             <View key={a.label} style={styles.actionRow}>
               {i > 0 && <Text style={[type.label, styles.muted]}>·</Text>}
               <ActionText {...a} />
@@ -497,13 +502,25 @@ export function OrganizationView({
           ))}
         </View>
       )}
-      {items.some((i) => i.link?.state === 'linked' && i.link.targetId && i.link.mapKind) && (
+      {!features.simpleUi && items.some((i) => i.link?.state === 'linked' && i.link.targetId && i.link.mapKind) && (
         <Text style={[type.caption, styles.muted]}>
           ‘지도’는 지도 정보가 있는 장소 항목에만 보여요. 누르면 대상 상세의 위치 카드로 가요.
         </Text>
       )}
       {afterItems}
-      {hasInfo && (
+      {/* 단순한 화면: 제목·요약·메모만 보이고 나머지는 ‘자세히 · 수정’으로 편다(처리 문제 상태는 원래 카드). */}
+      {hasInfo && features.simpleUi && !problem && (
+        <SimpleInfoCard
+          title={descriptiveTitle}
+          summary={summary}
+          classifications={classifications}
+          keywords={keywords}
+          memo={memo}
+          bases={bases}
+          onEdit={onEdit && (() => onEdit(null))}
+        />
+      )}
+      {hasInfo && !(features.simpleUi && !problem) && (
         <View style={styles.card}>
           <View style={styles.between}>
             <Text style={[type.label, styles.muted, styles.grow]}>{problem ? '지금까지 정리된 정보' : '정리된 정보'}</Text>

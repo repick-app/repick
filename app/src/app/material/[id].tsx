@@ -7,6 +7,7 @@ import { store } from '../../core/expo';
 import type { BundleRef, Detail, Kind, Organization } from '../../core/store';
 import { Band, Button, StatusBadge } from '../../design';
 import { useFixture } from '../../fixture';
+import { features } from '../../features';
 import { Icon, type IconName } from '../../icons';
 import { useDeleteMaterials } from '../../deletion';
 import { EnrichSheet, PhotoLocation, SupplementCards, enrichBand } from '../../enrich';
@@ -617,7 +618,10 @@ export default function MaterialDetail() {
             )}
             {detail.snapshot.kind === 'text' && (
               <>
-                <Text style={[type.heading, styles.primary]}>{detail.snapshot.title}</Text>
+                {/* 단순한 화면: 정리된 정보 카드에 제목이 있으면 같은 제목을 한 번 더 쓰지 않는다. */}
+                {!(features.simpleUi && detail.snapshot.organization) && (
+                  <Text style={[type.heading, styles.primary]}>{detail.snapshot.title}</Text>
+                )}
                 <Text style={[type.label, styles.muted]}>원본 텍스트</Text>
                 <Text style={[type.body, styles.primary, styles.card]} selectable>
                   {detail.snapshot.text}
