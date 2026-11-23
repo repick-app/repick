@@ -4,12 +4,15 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { browseChips, type Group } from './core/groups';
 import { Chip, SectionHeader } from './design';
 import { useFacets } from './facets';
+import { features } from './features';
 import { GroupRows } from './groupRows';
 import { type Card, dayGroup } from './materials';
 import { colors, radius, space, type } from './ui';
 
 /** ‘전체’에서 홈에 바로 보일 자료 수. 넘는 자료는 보관함에서 본다. */
 const SHOWN = 30;
+/** 단순한 화면에서 보일 거르기 칩 수(‘전체’ 빼고) */
+const SIMPLE_CHIPS = 4;
 
 /**
  * 기능 ‘홈에서 바로 보기’(features.homeBrowse): 홈을 열면 저장한 자료가 촘촘한 목록으로 바로 보이고,
@@ -20,7 +23,8 @@ const SHOWN = 30;
  */
 export function HomeBrowse({ cards }: { cards: Card[] }) {
   const facets = useFacets(true, cards.filter((c) => c.badge).length);
-  const chips = browseChips(cards, facets);
+  // 단순한 화면(features.simpleUi): 칩은 화면 너비에 들어오는 만큼만(넷), ‘보관함에서 보기’ 링크는 뺀다(하단 탭에 있다).
+  const chips = browseChips(cards, facets, features.simpleUi ? SIMPLE_CHIPS : undefined);
   const [selected, setSelected] = useState<string | null>(null);
   const chip = chips.find((c) => c.key === selected) ?? null;
 
@@ -38,7 +42,11 @@ export function HomeBrowse({ cards }: { cards: Card[] }) {
 
   return (
     <View style={styles.browse}>
-      <SectionHeader title="저장한 자료" link="보관함에서 보기" onLink={() => router.navigate('/library')} />
+      <SectionHeader
+        title="저장한 자료"
+        link={features.simpleUi ? undefined : '보관함에서 보기'}
+        onLink={() => router.navigate('/library')}
+      />
       {chips.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           <Chip

@@ -9,6 +9,7 @@ import type { Group } from '../../core/groups';
 import { useDeleteMaterials } from '../../deletion';
 import { Button, Chip } from '../../design';
 import { useFacets } from '../../facets';
+import { features } from '../../features';
 import { useFixture, useScreenParams } from '../../fixture';
 import { GroupRows } from '../../groupRows';
 import { LIBRARY_VIEWS, type LibraryView, usesFacets, viewGroups } from '../../groupViews';
@@ -29,6 +30,7 @@ import { usePurposeGroups } from '../../grouping';
 import { Icon } from '../../icons';
 import { LibrarySwitch } from '../../librarySwitch';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
+import { ViewPicker } from '../../viewPicker';
 import { useHideSave } from './_layout';
 
 export default function Library() {
@@ -227,11 +229,28 @@ export default function Library() {
                 <View style={styles.searchField}>
                   <SearchBar variant="library" />
                 </View>
-                <NarrowButton onPress={() => router.push({ pathname: '/search', params: { narrow: '1' } })} />
+                {/* 단순한 화면(features.simpleUi): 좁혀 찾기와 자주 나온 말은 검색 칸을 누르면 나오는 다시 찾기 화면에 있다. */}
+                {!features.simpleUi && (
+                  <NarrowButton onPress={() => router.push({ pathname: '/search', params: { narrow: '1' } })} />
+                )}
               </View>
-              <QuickTerms title="내 보관함에서 자주 나온 말" variant="library" />
+              {!features.simpleUi && <QuickTerms title="내 보관함에서 자주 나온 말" variant="library" />}
               {cards.length > 0 && (
                 <>
+                  {/* 단순한 화면: 보기 탭 다섯 개와 거르기 칩을 ‘보기’ 버튼 하나(아래 시트)로 모은다. */}
+                  {features.simpleUi && (
+                    <ViewPicker
+                      count={cards.length}
+                      views={LIBRARY_VIEWS}
+                      view={view}
+                      onView={(k) => setView(k as LibraryView)}
+                      filters={filters}
+                      filter={filter}
+                      onFilter={setFilter}
+                    />
+                  )}
+                  {!features.simpleUi && (
+                    <>
                   <View style={styles.recent}>
                     <Text style={[type.heading, styles.title]}>최근 저장</Text>
                     <Text style={[type.caption, styles.muted]}>자료 {cards.length}</Text>
@@ -251,6 +270,8 @@ export default function Library() {
                       </Pressable>
                     ))}
                   </View>
+                    </>
+                  )}
                   {view === 'purpose' && (
                     <Text style={[type.caption, styles.muted]}>
                       {purpose.state === 'loading'
@@ -260,7 +281,7 @@ export default function Library() {
                           : 'AI 추정 · 한 자료가 여러 그룹에 들어갈 수 있어요'}
                     </Text>
                   )}
-                  {view === 'recent' && <View style={styles.filters}>
+                  {!features.simpleUi && view === 'recent' && <View style={styles.filters}>
                     {filters.map((f) => (
                       <Chip
                         key={f.key}

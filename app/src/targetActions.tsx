@@ -3,6 +3,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
+import { features } from './features';
 import { Chip } from './design';
 import { colors, space, type } from './ui';
 
@@ -103,6 +104,8 @@ export function TargetNextSteps({
   unsure?: boolean;
 }) {
   const [progress, setProgress] = useState<Progress>(null);
+  // 단순한 화면(features.simpleUi): 바로가기는 첫 번째만 보이고 나머지는 ‘다른 곳’을 눌러 편다.
+  const [more, setMore] = useState(false);
   useEffect(() => {
     let current = true;
     void readProgress(id).then((p) => current && setProgress(p));
@@ -145,7 +148,7 @@ export function TargetNextSteps({
             {unsure ? '바로 찾아보기 · 이름 확인 전이라 결과가 다를 수 있어요' : '바로 찾아보기'}
           </Text>
           <View style={styles.row}>
-            {actions.map((a) => (
+            {(features.simpleUi && !more ? actions.slice(0, 1) : actions).map((a) => (
               <Chip
                 key={a.label}
                 compact
@@ -155,6 +158,9 @@ export function TargetNextSteps({
                 onPress={() => void Linking.openURL(a.url)}
               />
             ))}
+            {features.simpleUi && !more && actions.length > 1 && (
+              <Chip compact variant="card" label={`다른 곳 ${actions.length - 1}`} onPress={() => setMore(true)} />
+            )}
           </View>
         </>
       )}

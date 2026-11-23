@@ -75,14 +75,17 @@ export default function Home() {
         <View style={styles.search}>
           <SearchBar />
         </View>
-        <Pressable
-          style={styles.narrow}
-          onPress={() => router.push({ pathname: '/search', params: { narrow: '1' } })}
-          accessibilityRole="button"
-          accessibilityLabel="좁혀 찾기"
-        >
-          <Icon name="sliders" color={colors.textPrimary} size={size.iconSmall} />
-        </Pressable>
+        {/* 단순한 화면(features.simpleUi): 좁혀 찾기는 검색 칸을 누르면 나오는 다시 찾기 화면에 있다. */}
+        {!features.simpleUi && (
+          <Pressable
+            style={styles.narrow}
+            onPress={() => router.push({ pathname: '/search', params: { narrow: '1' } })}
+            accessibilityRole="button"
+            accessibilityLabel="좁혀 찾기"
+          >
+            <Icon name="sliders" color={colors.textPrimary} size={size.iconSmall} />
+          </Pressable>
+        )}
       </View>
       {/* 바로 보기의 칩이 같은 자리 일을 하므로(눌러서 좁히기) 자주 나온 말은 겹치지 않게 뺀다. */}
       {!browse && <QuickTerms title="내 보관함에서 자주 나온 말" />}
