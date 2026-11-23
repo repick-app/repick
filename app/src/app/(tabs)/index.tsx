@@ -4,6 +4,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReauthNotice } from '../../account';
 import { freshSuggestions, useBundles, useSuggestions } from '../../bundles';
 import { Logo, SectionHeader } from '../../design';
+import { features } from '../../features';
+import { HomeBrowse } from '../../homeBrowse';
+import { useFixture } from '../../fixture';
 import { Icon } from '../../icons';
 import {
   BudgetBanner,
@@ -27,6 +30,7 @@ const FREQUENT = 2;
 export default function Home() {
   const insets = useSafeAreaInsets();
   const cards = useMaterials();
+  const fixture = useFixture();
   const reauth = useAuthState() === 'reauth_required';
   const review = useReview();
   const hasReview = review && review !== 'unavailable' && (review.materials.length > 0 || review.suggestionProblems > 0);
@@ -38,6 +42,9 @@ export default function Home() {
   const frequent = Array.isArray(bundles)
     ? bundles.filter((b) => b.openCount > 0).sort((a, b) => b.openCount - a.openCount).slice(0, FREQUENT)
     : [];
+  // 홈에서 바로 보기(features.homeBrowse): 저장한 자료를 촘촘한 목록과 한 번 누르는 칩으로 보인다.
+  // 재로그인 필요일 때와 고정 데이터 화면은 원래 모습 그대로다.
+  const browse = features.homeBrowse && !reauth && !fixture && cards.length > 0;
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}>
       <View style={styles.header}>
@@ -77,7 +84,8 @@ export default function Home() {
           <Icon name="sliders" color={colors.textPrimary} size={size.iconSmall} />
         </Pressable>
       </View>
-      <QuickTerms title="내 보관함에서 자주 나온 말" />
+      {/* 바로 보기의 칩이 같은 자리 일을 하므로(눌러서 좁히기) 자주 나온 말은 겹치지 않게 뺀다. */}
+      {!browse && <QuickTerms title="내 보관함에서 자주 나온 말" />}
       {frequent.length > 0 && (
         <>
           <SectionHeader title="자주 여는 묶음" link="묶음 전체" onLink={() => router.navigate('/collections')} />
@@ -106,7 +114,9 @@ export default function Home() {
           <Text style={[type.label, { color: colors.actionPrimary }]}>보기</Text>
         </Pressable>
       )}
-      {cards.length ? (
+      {browse ? (
+        <HomeBrowse cards={cards} />
+      ) : cards.length ? (
         <>
           <SectionHeader title="방금 저장" link="보관함에서 보기" onLink={() => router.navigate('/library')} />
           <View style={styles.cards}>

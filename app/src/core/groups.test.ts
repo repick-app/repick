@@ -1,4 +1,5 @@
 import {
+  browseChips,
   type Facet,
   foldTargets,
   groupByKind,
@@ -155,4 +156,30 @@ test('정리 값이 없으면 접지 않는다', () => {
     { card: { id: 'a' }, more: [] },
     { card: { id: 'b' }, more: [] },
   ]);
+});
+
+test('홈의 거르기 칩은 자료가 둘 이상인 종류·지역 그룹을 많은 순으로 준다', () => {
+  const chips = browseChips(
+    cards('a', 'b', 'c', 'd', 'e'),
+    index(
+      facet('a', { kinds: ['음식점'], regions: [{ name: '일본 후쿠오카', parent: null }] }),
+      facet('b', { kinds: ['라멘집'], regions: [{ name: '일본 오사카', parent: null }] }),
+      facet('c', { kinds: ['음식점'], regions: [{ name: '일본 후쿠오카 텐진', parent: null }] }),
+      facet('d', { kinds: ['레더 재킷'] }),
+      facet('e'),
+    ),
+  );
+  // 자료가 하나뿐인 그룹(패션)과 ‘없음’ 그룹(지역 없음·대상 없음)은 칩으로 내지 않는다. 같은 수면 종류가 먼저다.
+  expect(chips.map((c) => `${c.key}=${c.group.cards.map((x) => x.id).join(',')}`)).toEqual(['kind:음식점=a,b,c', 'region:일본=a,b,c']);
+  // 지역 칩의 그룹은 작은 지역으로 나뉜다.
+  expect(chips[1].group.sections?.map((s) => s.name)).toEqual(['후쿠오카', '오사카']);
+});
+
+test('정리 값이 없으면 칩이 없고, 개수를 넘으면 자른다', () => {
+  expect(browseChips(cards('a', 'b'), null)).toEqual([]);
+  const many = index(
+    facet('a', { kinds: ['음식점'], regions: [{ name: '일본 후쿠오카', parent: null }] }),
+    facet('b', { kinds: ['음식점'], regions: [{ name: '일본 오사카', parent: null }] }),
+  );
+  expect(browseChips(cards('a', 'b'), many, 1).map((c) => c.key)).toEqual(['kind:음식점']);
 });

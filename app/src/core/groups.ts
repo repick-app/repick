@@ -201,3 +201,22 @@ export function foldTargets<C extends GroupCard>(cards: C[], facets: FacetIndex 
   }
   return rows;
 }
+
+/** 홈에서 한 번 눌러 거르는 칩 하나(종류·지역 그룹) */
+export type BrowseChip<C> = { key: string; label: string; group: Group<C> };
+
+/**
+ * 홈의 거르기 칩: 자료가 둘 이상인 종류·지역 그룹을 자료가 많은 순으로 준다(‘없음’ 그룹은 뺀다).
+ * 사용자가 따로 고르거나 만들지 않아도 자기 보관함에 많은 것부터 나온다. 정리 값이 없으면 칩도 없다.
+ */
+export function browseChips<C extends GroupCard>(cards: C[], facets: FacetIndex | null, limit = 8): BrowseChip<C>[] {
+  if (!facets) return [];
+  const kinds = facets.kindGroups.length ? groupByKind(cards, facets) : [];
+  return [
+    ...kinds.map((group) => ({ key: `kind:${group.name}`, label: group.name, group })),
+    ...groupByRegion(cards, facets).map((group) => ({ key: `region:${group.name}`, label: group.name, group })),
+  ]
+    .filter((chip) => !LAST.has(chip.label) && chip.group.cards.length >= 2)
+    .sort((a, b) => b.group.cards.length - a.group.cards.length)
+    .slice(0, limit);
+}
