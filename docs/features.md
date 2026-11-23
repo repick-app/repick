@@ -24,3 +24,4 @@
 | 큰 종류: 정리할 때 대상마다 정해 둔 큰 종류(음식점·숙소·패션…) 하나를 종류 분류로 함께 넣는다. 목록은 `repick.broad-kinds` | `broad-kinds` | — | `analysis/BroadKinds.java` | 스위치 토대 |
 | 자료별 정리 값 API: 자료마다 분류값(지역은 상위 포함)·출처·연결된 대상·들어 있는 묶음을 한 번에 준다(`GET /api/material-facets`, 읽기 전용) | `material-facets` | — | `facet/MaterialFacets.java` | 큰 종류가 켜져 있으면 큰 종류 목록도 준다 |
 | 묶어 보기 두 단계: 보관함 ‘지역’ 보기는 시·도 > 시·군·구, 나라 > 도시로, ‘종류’ 보기는 큰 종류로 묶는다 | `material-facets` (종류는 `broad-kinds`도) | `groupFacets` | `app/src/core/groups.ts`(+test), `groupViews.ts`, `groupRows.tsx`, `facets.ts` | 자료별 정리 값 API. 서버 값이 없으면 예전 낱말 규칙으로 묶는다 |
+| 출처 보기: 보관함 묶어 보기에 ‘출처’(작성자·채널, 없으면 링크의 사이트)를 더한다 | `material-facets` | `sourceView` | `app/src/core/groups.ts`의 `groupBySource`, `groupViews.ts`의 한 줄 | 묶어 보기 두 단계 |

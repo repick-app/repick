@@ -1,4 +1,4 @@
-import { type Facet, groupByKind, groupByRegion, indexFacets, kindGroupsOf, regionLevels } from './groups';
+import { type Facet, groupByKind, groupByRegion, groupBySource, indexFacets, kindGroupsOf, regionLevels } from './groups';
 
 const KINDS = ['음식점', '술집·바', '매장·쇼핑', '패션', '뷰티'];
 const facet = (id: string, over: Partial<Facet> = {}): Facet => ({
@@ -104,5 +104,18 @@ test('종류로 묶으면 큰 종류 그룹 아래에 자세한 종류를 적고
     { name: '뷰티', ids: 'f', note: '마스크팩' },
     { name: '그 밖의 종류', ids: 'c' },
     { name: '대상 없음', ids: 'd' },
+  ]);
+});
+
+test('출처로 묶으면 같은 작성자·채널·사이트끼리 모으고 출처 없는 자료는 맨 뒤에 둔다', () => {
+  const groups = groupBySource(
+    cards('a', 'b', 'c', 'd', 'e'),
+    index(facet('a'), facet('b', { source: '네이버 블로그' }), facet('c', { source: 'youtube.com' }), facet('d', { source: '네이버 블로그' })),
+  );
+  expect(shape(groups)).toEqual([
+    { name: '네이버 블로그', ids: 'b,d' },
+    { name: 'youtube.com', ids: 'c' },
+    // 정리 값이 없는 자료(e)도 ‘출처 없음’에 들어간다.
+    { name: '출처 없음', ids: 'a,e' },
   ]);
 });

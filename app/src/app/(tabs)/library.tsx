@@ -10,7 +10,7 @@ import { Button, Chip } from '../../design';
 import { useFacets } from '../../facets';
 import { useFixture, useScreenParams } from '../../fixture';
 import { GroupRows } from '../../groupRows';
-import { facetGroups, LIBRARY_VIEWS, type LibraryView, usesFacets } from '../../groupViews';
+import { LIBRARY_VIEWS, type LibraryView, usesFacets, viewGroups } from '../../groupViews';
 import {
   BudgetBanner,
   type Card,
@@ -24,7 +24,7 @@ import {
   useMaterials,
 } from '../../materials';
 import { NarrowButton } from '../../narrow';
-import { groupBy, usePurposeGroups } from '../../grouping';
+import { usePurposeGroups } from '../../grouping';
 import { Icon } from '../../icons';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { useHideSave } from './_layout';
@@ -110,7 +110,7 @@ export default function Library() {
   } else if (view === 'purpose') {
     groups = purpose.groups;
   } else {
-    groups = facetGroups(view, cards, facets) ?? groupBy(view, cards);
+    groups = viewGroups(view, cards, facets);
   }
   const filters = [
     { key: 'all', label: `전체 ${cards.length}` },

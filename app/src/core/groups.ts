@@ -71,7 +71,8 @@ const KIND_HINTS: [string, RegExp][] = [
 export const NO_REGION = '지역 없음';
 export const NO_TARGET = '대상 없음';
 export const OTHER_KIND = '그 밖의 종류';
-const LAST = new Set([NO_REGION, NO_TARGET, OTHER_KIND]);
+export const NO_SOURCE = '출처 없음';
+const LAST = new Set([NO_REGION, NO_TARGET, OTHER_KIND, NO_SOURCE]);
 
 /** 이 자료가 들어갈 큰 종류들. 모델이 고른 큰 종류가 먼저이고, 없으면 자세한 종류의 낱말로 고른다. */
 export function kindGroupsOf(kinds: string[], kindGroups: string[]): string[] {
@@ -157,5 +158,12 @@ export function groupByKind<C extends GroupCard>(cards: C[], facets: FacetIndex)
       }
     }
   }
+  return finish(map, false);
+}
+
+/** 출처로 묶기: 자료에서 읽은 작성자·채널, 없으면 링크의 사이트 주소. 둘 다 없으면 ‘출처 없음’. */
+export function groupBySource<C extends GroupCard>(cards: C[], facets: FacetIndex): Group<C>[] {
+  const map = new Map<string, Bucket<C>>();
+  for (const card of cards) put(map, facets.byId.get(card.id)?.source?.trim() || NO_SOURCE, card);
   return finish(map, false);
 }

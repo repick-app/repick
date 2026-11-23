@@ -9,4 +9,6 @@
 export const features = {
   /** 보관함 묶어 보기가 서버의 자료별 정리 값을 쓴다: 지역은 두 단계(시·도 > 시·군·구, 나라 > 도시), 종류는 큰 종류 */
   groupFacets: true,
+  /** 보관함 묶어 보기에 ‘출처’ 보기(작성자·채널·사이트별) */
+  sourceView: true,
 };
