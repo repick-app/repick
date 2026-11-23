@@ -225,6 +225,8 @@ export default function Library() {
               <OfflineBanner />
               <BudgetBanner cards={cards} />
               <AgentReport cards={cards} />
+              {/* 겹치는 기능 줄이기(features.lean): 검색은 홈에 있다(둘 다 같은 다시 찾기 화면을 연다). */}
+              {!features.lean && (
               <View style={styles.searchRow}>
                 <View style={styles.searchField}>
                   <SearchBar variant="library" />
@@ -234,6 +236,7 @@ export default function Library() {
                   <NarrowButton onPress={() => router.push({ pathname: '/search', params: { narrow: '1' } })} />
                 )}
               </View>
+              )}
               {!features.simpleUi && <QuickTerms title="내 보관함에서 자주 나온 말" variant="library" />}
               {cards.length > 0 && (
                 <>
@@ -244,7 +247,8 @@ export default function Library() {
                       views={LIBRARY_VIEWS}
                       view={view}
                       onView={(k) => setView(k as LibraryView)}
-                      filters={filters}
+                      // 겹치는 기능 줄이기: 장소·상품으로 거르기는 ‘종류별’ 보기와 겹쳐 뺀다.
+                      filters={features.lean ? [] : filters}
                       filter={filter}
                       onFilter={setFilter}
                     />

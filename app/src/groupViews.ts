@@ -21,7 +21,8 @@ type ViewDef = {
 
 const VIEWS: ViewDef[] = [
   { key: 'recent', label: '최근', on: true },
-  { key: 'purpose', label: '목적', on: true },
+  // 겹치는 기능 줄이기(features.lean): 목적별로 모으는 일은 묶음(사용자가 만드는 목적별 묶음·묶음 제안)과 겹쳐 뺀다.
+  { key: 'purpose', label: '목적', on: !features.lean },
   {
     key: 'region',
     label: '지역',

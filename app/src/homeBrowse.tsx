@@ -11,6 +11,8 @@ import { colors, radius, space, type } from './ui';
 
 /** ‘전체’에서 홈에 바로 보일 자료 수. 넘는 자료는 보관함에서 본다. */
 const SHOWN = 30;
+/** 겹치는 기능 줄이기(features.lean): 홈은 최근 것만 훑어보고 전체는 보관함에서 본다. */
+const LEAN_SHOWN = 10;
 /** 단순한 화면에서 보일 거르기 칩 수(‘전체’ 빼고) */
 const SIMPLE_CHIPS = 4;
 
@@ -27,18 +29,19 @@ export function HomeBrowse({ cards }: { cards: Card[] }) {
   const chips = browseChips(cards, facets, features.simpleUi ? SIMPLE_CHIPS : undefined);
   const [selected, setSelected] = useState<string | null>(null);
   const chip = chips.find((c) => c.key === selected) ?? null;
+  const limit = features.lean ? LEAN_SHOWN : SHOWN;
 
   let groups: Group<Card>[] = [];
   if (chip) {
     groups = [chip.group];
   } else {
-    for (const card of cards.slice(0, SHOWN)) {
+    for (const card of cards.slice(0, limit)) {
       const name = dayGroup(card.savedAt);
       if (groups.at(-1)?.name === name) groups.at(-1)!.cards.push(card);
       else groups.push({ name, cards: [card] });
     }
   }
-  const more = chip ? 0 : cards.length - SHOWN;
+  const more = chip ? 0 : cards.length - limit;
 
   return (
     <View style={styles.browse}>

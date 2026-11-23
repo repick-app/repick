@@ -6,6 +6,7 @@ import { BundleRow, NameForm, freshSuggestions, useBundles, useSuggestions } fro
 import { store } from '../../core/expo';
 import { objectParticle } from '../../core/korean';
 import type { SuggestionList } from '../../core/store';
+import { features } from '../../features';
 import { LibrarySwitch } from '../../librarySwitch';
 import { colors, radius, screenTop, space, type } from '../../ui';
 
@@ -63,6 +64,8 @@ export default function Collections() {
           onCancel={() => setCreating(false)}
         />
       )}
+      {/* 겹치는 기능 줄이기(features.lean): 묶음 제안은 홈의 AI 제안 카드 한 곳에서 본다. */}
+      {!(features.lean && features.aiCard) && (
       <Pressable
         style={styles.suggestions}
         onPress={() => router.push('/suggestions')}
@@ -80,6 +83,7 @@ export default function Collections() {
           </Text>
         ))}
       </Pressable>
+      )}
       {bundles === 'unavailable' ? (
         <Text style={[type.body, styles.empty]}>연결되면 묶음을 볼 수 있어요.</Text>
       ) : bundles?.length === 0 ? (
