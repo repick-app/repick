@@ -97,7 +97,7 @@ export default function Library() {
   // [로컬 시연 전용] 그룹 보기: 최근(날짜) | 목적(AI) | 지역 | 종류
   const [view, setView] = useState<LibraryView>('recent');
   // 서버의 자료별 정리 값(지역 두 단계·큰 종류). 못 받으면 null이고 예전 낱말 규칙으로 묶는다.
-  const facets = useFacets(usesFacets);
+  const facets = useFacets(usesFacets, cards.filter((c) => c.badge).length);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const purpose = usePurposeGroups(view === 'purpose', cards);
   let groups: Group<Card>[] = [];

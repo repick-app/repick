@@ -2,6 +2,7 @@ import { useNetworkState } from 'expo-network';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useAutoRefresh } from './autoRefresh';
 import { isOnline, store } from './core/expo';
 import type { ImageRef, Kind, LocalMaterial, Processing, ReviewList, ServerMaterial } from './core/store';
 import { relativeDay } from './core/days';
@@ -92,6 +93,8 @@ export function useMaterials() {
       ].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt)),
     );
   }, []);
+  // 정리 중인 자료가 있으면 끝날 때까지 주기적으로 다시 읽는다(화면을 나갔다 오지 않아도 결과가 보인다).
+  useAutoRefresh(!fixture && cards.some((c) => c.badge === PROCESSING_BADGE.processing), refresh);
   useFocusEffect(
     useCallback(() => {
       if (fixture) return;

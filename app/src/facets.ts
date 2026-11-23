@@ -8,8 +8,9 @@ import { useFixture } from './fixture';
  * 보관함 묶어 보기에 쓰는 자료별 정리 값. 화면에 올 때와 자료가 바뀔 때 다시 읽는다.
  * 못 읽었거나 서버 기능(material-facets)이 꺼져 있으면 null이고, 화면은 예전 방식으로 동작한다.
  * 디자인 확인 화면(고정 데이터)에서는 읽지 않는다.
+ * version: 이 값이 바뀌면 다시 읽는다(예: 정리 중인 자료 수 — 정리가 끝난 자료의 값을 바로 받는다).
  */
-export function useFacets(active: boolean): FacetIndex | null {
+export function useFacets(active: boolean, version: number = 0): FacetIndex | null {
   const fixture = useFixture();
   const [facets, setFacets] = useState<FacetIndex | null>(null);
   useFocusEffect(
@@ -31,7 +32,7 @@ export function useFacets(active: boolean): FacetIndex | null {
         current = false;
         unsubscribe();
       };
-    }, [active, fixture]),
+    }, [active, fixture, version]),
   );
   return fixture ? null : facets;
 }

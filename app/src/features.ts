@@ -15,4 +15,6 @@ export const features = {
   foldTargets: true,
   /** 보관함 자료 줄 아래에 그 자료가 들어 있는 묶음 이름을 보인다 */
   bundleNames: true,
+  /** 정리 중인 자료가 있는 동안 목록을 주기적으로 다시 읽어, 정리가 끝나면 카드가 스스로 바뀐다 */
+  autoRefresh: true,
 };
