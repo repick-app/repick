@@ -11,7 +11,8 @@ import { colors, radius, space, type } from './ui';
  */
 export function useInboxSuggestions() {
   const suggestions = useSuggestions();
-  if (!features.inbox || !suggestions || suggestions === 'unavailable') return null;
+  // 기능 나누기(features.separate): 묶음 제안은 묶음 탭에서만 본다.
+  if (!features.inbox || features.separate || !suggestions || suggestions === 'unavailable') return null;
   const fresh = freshSuggestions(suggestions);
   return fresh.count > 0 ? fresh : null;
 }

@@ -1,6 +1,7 @@
 import { Tabs, router } from 'expo-router';
 import { createContext, useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { features } from '../../features';
 import { SaveButton, TabBar } from '../../tabBar';
 import { colors } from '../../ui';
 
@@ -32,7 +33,8 @@ export default function TabsLayout() {
           {/* 에이전트 탭은 features.agentStructure가 켜져 있을 때만 탭 바에 보인다(tabBar.tsx). */}
           <Tabs.Screen name="agent" options={{ title: '에이전트' }} />
         </Tabs>
-        {!saveHidden && <SaveButton onPress={() => router.push('/save')} />}
+        {/* 기능 나누기(features.separate): 저장은 홈의 ‘저장하는 방법’에서만 한다(다른 탭의 떠 있는 버튼을 뺀다). */}
+        {!saveHidden && !(features.separate && features.homeGuide) && <SaveButton onPress={() => router.push('/save')} />}
       </View>
     </HideSave.Provider>
   );

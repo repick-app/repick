@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './design';
 import { features } from './features';
 import { Icon, type IconName } from './icons';
+import { useBundleBadge } from './tabBadge';
 import { colors, size, space, type } from './ui';
 
 export type TabName = 'index' | 'library' | 'collections' | 'targets' | 'agent';
@@ -22,6 +23,8 @@ export function TabBar({ active, onPress }: { active: string; onPress: (name: Ta
   const tabs = features.agentStructure ? AGENT_TABS : features.hideTargets ? TABS.filter((t) => t.name !== 'targets') : TABS;
   // 대상·묶음 화면에 있을 때는 보관함 탭이 선택된 것으로 보인다.
   const current = features.agentStructure && (active === 'collections' || active === 'targets') ? 'library' : active;
+  // 기능 나누기(features.separate): 묶음 제안은 묶음 탭에서만 보이므로, 답할 제안이 있으면 묶음 탭에 점을 찍는다.
+  const bundleBadge = useBundleBadge(features.separate);
   return (
     <View style={styles.bar} accessibilityRole="tablist">
       {tabs.map((tab) => {
@@ -36,7 +39,10 @@ export function TabBar({ active, onPress }: { active: string; onPress: (name: Ta
             accessibilityLabel={tab.label}
             accessibilityState={{ selected }}
           >
-            <Icon name={tab.icon} color={color} size={size.icon} />
+            <View>
+              <Icon name={tab.icon} color={color} size={size.icon} />
+              {tab.name === 'collections' && bundleBadge && <View style={styles.badge} accessibilityLabel="새 제안 있음" />}
+            </View>
             <Text style={[tab.text, { color }]}>{tab.label}</Text>
           </Pressable>
         );
@@ -64,5 +70,14 @@ const styles = StyleSheet.create({
     borderTopColor: colors.borderSubtle,
   },
   tab: { alignItems: 'center', gap: space.s3 },
+  badge: {
+    position: 'absolute',
+    top: -space.s2,
+    right: -space.s4,
+    width: space.s8,
+    height: space.s8,
+    borderRadius: space.s4,
+    backgroundColor: colors.statusDangerText,
+  },
   save: { position: 'absolute', right: space.s16, bottom: size.tabBar + space.s16 },
 });

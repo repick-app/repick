@@ -65,7 +65,7 @@ export default function Collections() {
         />
       )}
       {/* 겹치는 기능 줄이기(features.lean): 묶음 제안은 홈의 AI 제안 카드 한 곳에서 본다. */}
-      {!(features.lean && features.aiCard) && (
+      {!(features.lean && features.aiCard && !features.separate) && (
       <Pressable
         style={styles.suggestions}
         onPress={() => router.push('/suggestions')}

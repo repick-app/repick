@@ -228,7 +228,7 @@ export default function Library() {
               <LibrarySwitch current="library" />
               <OfflineBanner />
               <BudgetBanner cards={cards} />
-              <AgentReport cards={cards} />
+              {!features.separate && <AgentReport cards={cards} />}
               {/* 겹치는 기능 줄이기(features.lean): 검색은 홈에 있다(둘 다 같은 다시 찾기 화면을 연다). */}
               {!features.lean && (
               <View style={styles.searchRow}>

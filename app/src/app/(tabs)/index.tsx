@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReauthNotice } from '../../account';
+import { AgentReport } from '../../agentReport';
 import { AiSuggestions } from '../../aiSuggestions';
 import { freshSuggestions, useBundles, useSuggestions } from '../../bundles';
 import { Logo, SectionHeader } from '../../design';
@@ -108,7 +109,8 @@ export default function Home() {
       </View>
       {/* 바로 보기의 칩이 같은 자리 일을 하므로(눌러서 좁히기) 자주 나온 말은 겹치지 않게 뺀다. */}
       {!browse && <QuickTerms title="내 보관함에서 자주 나온 말" />}
-      {frequent.length > 0 && (
+      {/* 기능 나누기(features.separate): 묶음은 묶음 탭에서만 본다. */}
+      {!features.separate && frequent.length > 0 && (
         <>
           <SectionHeader title="자주 여는 묶음" link="묶음 전체" onLink={() => router.navigate('/collections')} />
           <View style={styles.frequent}>
@@ -128,7 +130,10 @@ export default function Home() {
           </View>
         </>
       )}
-      {aiCard && !reauth && <AiSuggestions review={review} suggestions={suggestions} />}
+      {/* 기능 나누기: 홈의 AI 제안은 정리 확인(확인할 내용)만. 묶음 제안은 묶음 탭에서 본다. */}
+      {aiCard && !reauth && <AiSuggestions review={review} suggestions={features.separate ? null : suggestions} />}
+      {/* 기능 나누기: 방금 정리한 자료 알림은 저장하는 곳(홈)에서 본다. */}
+      {features.separate && !reauth && !fixture && <AgentReport cards={cards} />}
       {!aiCard && fresh && fresh.count > 0 && (
         <Pressable style={styles.suggestion} onPress={() => router.push('/suggestions')} accessibilityRole="button">
           <Text style={[type.label, styles.suggestionText]} numberOfLines={1}>

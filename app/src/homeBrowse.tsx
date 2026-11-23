@@ -13,6 +13,8 @@ import { colors, radius, space, type } from './ui';
 const SHOWN = 30;
 /** 겹치는 기능 줄이기(features.lean): 홈은 최근 것만 훑어보고 전체는 보관함에서 본다. */
 const LEAN_SHOWN = 10;
+/** 기능 나누기(features.separate): 홈은 방금 저장한 것만 확인하고, 모아 보기(카테고리·거르기)는 보관함에서 한다. */
+const RECENT_SHOWN = 5;
 /** 단순한 화면에서 보일 거르기 칩 수(‘전체’ 빼고) */
 const SIMPLE_CHIPS = 4;
 
@@ -26,10 +28,10 @@ const SIMPLE_CHIPS = 4;
 export function HomeBrowse({ cards }: { cards: Card[] }) {
   const facets = useFacets(true, cards.filter((c) => c.badge).length);
   // 단순한 화면(features.simpleUi): 칩은 화면 너비에 들어오는 만큼만(넷), ‘보관함에서 보기’ 링크는 뺀다(하단 탭에 있다).
-  const chips = browseChips(cards, facets, features.simpleUi ? SIMPLE_CHIPS : undefined);
+  const chips = features.separate ? [] : browseChips(cards, facets, features.simpleUi ? SIMPLE_CHIPS : undefined);
   const [selected, setSelected] = useState<string | null>(null);
   const chip = chips.find((c) => c.key === selected) ?? null;
-  const limit = features.lean ? LEAN_SHOWN : SHOWN;
+  const limit = features.separate ? RECENT_SHOWN : features.lean ? LEAN_SHOWN : SHOWN;
 
   let groups: Group<Card>[] = [];
   if (chip) {
@@ -46,7 +48,7 @@ export function HomeBrowse({ cards }: { cards: Card[] }) {
   return (
     <View style={styles.browse}>
       <SectionHeader
-        title="저장한 자료"
+        title={features.separate ? '방금 저장한 자료' : '저장한 자료'}
         link={features.simpleUi ? undefined : '보관함에서 보기'}
         onLink={() => router.navigate('/library')}
       />
@@ -87,7 +89,9 @@ export function HomeBrowse({ cards }: { cards: Card[] }) {
       ))}
       {more > 0 && (
         <Pressable onPress={() => router.navigate('/library')} accessibilityRole="button" hitSlop={8}>
-          <Text style={[type.label, styles.link]}>보관함에서 나머지 {more}개 보기</Text>
+          <Text style={[type.label, styles.link]}>
+            {features.separate ? '보관함에서 카테고리별로 모두 보기' : `보관함에서 나머지 ${more}개 보기`}
+          </Text>
         </Pressable>
       )}
     </View>
