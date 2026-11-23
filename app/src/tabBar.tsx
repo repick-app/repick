@@ -18,7 +18,8 @@ const TABS: { name: TabName; label: string; icon: IconName; text: object }[] = [
 const AGENT_TABS: typeof TABS = [TABS[0], TABS[1], { name: 'agent', label: '에이전트', icon: 'spark', text: type.label }];
 
 export function TabBar({ active, onPress }: { active: string; onPress: (name: TabName) => void }) {
-  const tabs = features.agentStructure ? AGENT_TABS : TABS;
+  // 대상 탭 빼기(features.hideTargets): 하단 탭에서 ‘대상’을 뺀다. 대상 상세는 자료 상세·카테고리의 접힌 줄에서 연다.
+  const tabs = features.agentStructure ? AGENT_TABS : features.hideTargets ? TABS.filter((t) => t.name !== 'targets') : TABS;
   // 대상·묶음 화면에 있을 때는 보관함 탭이 선택된 것으로 보인다.
   const current = features.agentStructure && (active === 'collections' || active === 'targets') ? 'library' : active;
   return (
