@@ -1323,6 +1323,35 @@ export function createStore({
       }
     },
 
+    /** 내 정리 기준(features.myRules). 못 읽거나 서버 기능이 꺼져 있으면 `unavailable`이다. */
+    async agentRules(): Promise<{ rules: string; maxLength: number } | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      try {
+        const response = await fetch(`${baseUrl}/api/agent/rules`, { headers: authHeader(session.token) });
+        if (!response.ok) return 'unavailable';
+        return await response.json();
+      } catch {
+        return 'unavailable';
+      }
+    },
+
+    /** 내 정리 기준을 바꾼다(비우면 없앤다). 저장했으면 true */
+    async saveAgentRules(rules: string): Promise<boolean> {
+      const session = await auth.current();
+      if (!session) return false;
+      try {
+        const response = await fetch(`${baseUrl}/api/agent/rules`, {
+          method: 'PUT',
+          headers: { ...authHeader(session.token), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rules }),
+        });
+        return response.ok;
+      } catch {
+        return false;
+      }
+    },
+
     /** 대상 탭 목록. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */
     async targets(query: { sort?: 'recent' | 'name' | 'count'; kind?: string; q?: string }): Promise<TargetList | 'unavailable'> {
       const session = await auth.current();

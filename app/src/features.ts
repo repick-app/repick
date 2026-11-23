@@ -17,4 +17,6 @@ export const features = {
   bundleNames: true,
   /** 정리 중인 자료가 있는 동안 목록을 주기적으로 다시 읽어, 정리가 끝나면 카드가 스스로 바뀐다 */
   autoRefresh: true,
+  /** 설정에 ‘내 정리 기준’: AI가 정리할 때 따를 기준을 내 말로 적는다(서버 my-rules) */
+  myRules: true,
 };

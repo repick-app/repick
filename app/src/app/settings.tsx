@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LogoutSheet, OtherAccountBand, otherPending, providerLabel, useAccount } from '../account';
 import { store } from '../core/expo';
 import { Toggle } from '../design';
+import { features } from '../features';
 import { useFixture } from '../fixture';
 import { Icon, type IconName } from '../icons';
 import { colors, radius, screenTop, size, space, type } from '../ui';
@@ -79,6 +80,19 @@ export default function Settings() {
             <Row icon="clock" tone="neutral" title="보내지 못한 자료 없음" hint="이 계정의 자료는 모두 보냈어요" />
           )}
         </View>
+
+        {features.myRules && signedIn && (
+          <View style={styles.card}>
+            <Text style={[type.label, styles.cardLabel]}>정리</Text>
+            <Row
+              icon="spark"
+              tone="info"
+              title="내 정리 기준"
+              hint="AI가 정리할 때 따를 기준을 내 말로 적어요"
+              onPress={() => router.push('/agent-rules')}
+            />
+          </View>
+        )}
 
         {account && <OtherAccountBand count={otherPending(account)} />}
 
