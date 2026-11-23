@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReauthNotice } from '../../account';
+import { AiSuggestions } from '../../aiSuggestions';
 import { freshSuggestions, useBundles, useSuggestions } from '../../bundles';
 import { Logo, SectionHeader } from '../../design';
 import { features } from '../../features';
@@ -51,6 +52,8 @@ export default function Home() {
   // 목적과 저장 방법 보이기(features.homeGuide): 제목 아래 한 줄로 앱이 하는 일을, 검색 위에 저장하는 방법 다섯 가지를 보인다.
   // 저장 줄이 있는 동안 홈에서는 떠 있는 ‘＋ 저장’을 숨긴다(같은 일을 하는 버튼이 겹치지 않게). 고정 데이터 화면은 원래 홈이다.
   const guide = features.homeGuide && !fixture;
+  // AI 제안 카드(features.aiCard): 머리의 ‘확인할 내용’ 알약과 한 줄짜리 ‘묶음 제안’을 카드 하나로 모은다.
+  const aiCard = features.aiCard && !fixture;
   const hideSave = useHideSave();
   useFocusEffect(
     useCallback(() => {
@@ -63,7 +66,7 @@ export default function Home() {
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}>
       <View style={styles.header}>
         <Logo variant="home" />
-        {hasReview && (
+        {hasReview && !aiCard && (
           // 배지 수는 확인 필요 자료 수만(처리 문제는 목록에서만 보인다).
           <Pressable style={styles.reviewPill} onPress={() => router.push('/review')} accessibilityRole="button">
             <Text style={[type.label, { color: colors.statusWarnText }]}>
@@ -125,7 +128,8 @@ export default function Home() {
           </View>
         </>
       )}
-      {fresh && fresh.count > 0 && (
+      {aiCard && !reauth && <AiSuggestions review={review} suggestions={suggestions} />}
+      {!aiCard && fresh && fresh.count > 0 && (
         <Pressable style={styles.suggestion} onPress={() => router.push('/suggestions')} accessibilityRole="button">
           <Text style={[type.label, styles.suggestionText]} numberOfLines={1}>
             묶음 제안 {fresh.count} · {fresh.line}
