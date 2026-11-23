@@ -4,6 +4,7 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AgentReport } from '../../agentReport';
 import { ActionBar, RangeRow, toggled, useAddToBundle } from '../../bundles';
+import { CategoryGrid } from '../../categoryGrid';
 import { store } from '../../core/expo';
 import type { Group } from '../../core/groups';
 import { useDeleteMaterials } from '../../deletion';
@@ -99,7 +100,8 @@ export default function Library() {
   const match = (c: Card, f: string) =>
     f === 'all' || (f === 'pending' ? !!c.badge : f === 'etc' ? !c.badge && !(c.targetType && c.targetType in TYPE_FILTERS) : c.targetType === f);
   // [로컬 시연 전용] 그룹 보기: 최근(날짜) | 목적(AI) | 지역 | 종류
-  const [view, setView] = useState<LibraryView>('recent');
+  // 카테고리 보관함(features.categoryLibrary): 처음부터 종류 카테고리로 연다.
+  const [view, setView] = useState<LibraryView>(features.categoryLibrary ? 'kind' : 'recent');
   // 서버의 자료별 정리 값(지역 두 단계·큰 종류). 못 받으면 null이고 예전 낱말 규칙으로 묶는다.
   const facets = useFacets(usesFacets, cards.filter((c) => c.badge).length);
   const [closed, setClosed] = useState<Set<string>>(new Set());
@@ -116,6 +118,7 @@ export default function Library() {
   } else {
     groups = viewGroups(view, cards, facets);
   }
+  const categories = features.categoryLibrary && !selected && cards.length > 0 && view !== 'recent' && view !== 'purpose';
   const filters = [
     { key: 'all', label: `전체 ${cards.length}` },
     ...Object.keys(TYPE_FILTERS).map((k) => ({ key: k, label: `${TARGET_TYPE[k]} ${count(k)}` })),
@@ -138,7 +141,8 @@ export default function Library() {
   return (
     <SafeAreaView style={styles.screen} edges={[]}>
       <FlatList<Card | Group<Card>>
-        data={selected ? (hits === 'unavailable' ? [] : visible) : groups}
+        // 카테고리 보관함: 그룹은 목록 대신 머리의 카테고리 타일로 보인다(날짜순·목적 보기는 목록 그대로).
+        data={selected ? (hits === 'unavailable' ? [] : visible) : categories ? [] : groups}
         keyExtractor={(row) => ('id' in row ? row.id : `g:${row.name}`)}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) =>
@@ -297,13 +301,16 @@ export default function Library() {
                       />
                     ))}
                   </View>}
+                  {categories && <CategoryGrid view={view} groups={groups} />}
                 </>
               )}
             </View>
           )
         }
         ListEmptyComponent={
-          <Text style={[type.body, styles.empty]}>{selected && hits ? '찾은 자료가 없어요.' : '저장한 자료가 여기에 모여요.'}</Text>
+          categories ? undefined : (
+            <Text style={[type.body, styles.empty]}>{selected && hits ? '찾은 자료가 없어요.' : '저장한 자료가 여기에 모여요.'}</Text>
+          )
         }
         contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}
       />

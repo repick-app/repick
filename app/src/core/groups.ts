@@ -69,7 +69,7 @@ const KIND_HINTS: [string, RegExp][] = [
 ];
 
 export const NO_REGION = '지역 없음';
-export const NO_TARGET = '대상 없음';
+export const NO_TARGET = '종류 없음';
 export const OTHER_KIND = '그 밖의 종류';
 export const NO_SOURCE = '출처 없음';
 const LAST = new Set([NO_REGION, NO_TARGET, OTHER_KIND, NO_SOURCE]);

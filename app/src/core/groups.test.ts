@@ -90,7 +90,7 @@ test('큰 종류는 모델이 고른 값이 먼저이고, 없으면 자세한 �
   expect(kindGroupsOf(['의류 매장'], KINDS)).toEqual(['매장·쇼핑']);
   expect(kindGroupsOf(['바·술집', '이자카야'], KINDS)).toEqual(['술집·바']);
   expect(kindGroupsOf(['커뮤니티'], KINDS)).toEqual(['그 밖의 종류']);
-  expect(kindGroupsOf([], KINDS)).toEqual(['대상 없음']);
+  expect(kindGroupsOf([], KINDS)).toEqual(['종류 없음']);
   // 큰 종류 목록에 없는 이름으로는 고르지 않는다.
   expect(kindGroupsOf(['조리도구'], KINDS)).toEqual(['그 밖의 종류']);
 });
@@ -113,7 +113,7 @@ test('종류로 묶으면 큰 종류 그룹 아래에 자세한 종류를 적고
     { name: '패션', ids: 'e', note: '레더 재킷' },
     { name: '뷰티', ids: 'f', note: '마스크팩' },
     { name: '그 밖의 종류', ids: 'c' },
-    { name: '대상 없음', ids: 'd' },
+    { name: '종류 없음', ids: 'd' },
   ]);
 });
 
@@ -169,7 +169,7 @@ test('홈의 거르기 칩은 자료가 둘 이상인 종류·지역 그룹을 �
       facet('e'),
     ),
   );
-  // 자료가 하나뿐인 그룹(패션)과 ‘없음’ 그룹(지역 없음·대상 없음)은 칩으로 내지 않는다. 같은 수면 종류가 먼저다.
+  // 자료가 하나뿐인 그룹(패션)과 ‘없음’ 그룹(지역 없음·종류 없음)은 칩으로 내지 않는다. 같은 수면 종류가 먼저다.
   expect(chips.map((c) => `${c.key}=${c.group.cards.map((x) => x.id).join(',')}`)).toEqual(['kind:음식점=a,b,c', 'region:일본=a,b,c']);
   // 지역 칩의 그룹은 작은 지역으로 나뉜다.
   expect(chips[1].group.sections?.map((s) => s.name)).toEqual(['후쿠오카', '오사카']);
