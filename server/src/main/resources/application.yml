@@ -22,7 +22,9 @@ logging:
 repick:
   # 기능 스위치. false로 두면 그 기능만 꺼지고 나머지는 그대로 동작한다(실행할 때 --repick.features.<이름>=false로도 끈다).
   # 기능마다 스위치·파일·커밋은 docs/features.md에 있다. 앱 쪽 스위치는 app/src/features.ts다.
-  features: {}
+  features:
+    # 정리할 때 이 보관함의 기존 분류값을 모델에 보여 주고 같은 뜻이면 그 값을 다시 쓰게 한다.
+    class-vocabulary: true
   auth:
     session-ttl: 90d
     # 소셜 로그인 nonce(서버가 로그인마다 주는 일회용 값)의 유효 시간
