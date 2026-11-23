@@ -38,10 +38,18 @@
 | `94c42a3` | 정리 결과 자동 갱신: 정리 중인 자료가 있는 동안 목록을 4초마다 다시 읽어, 끝나면 카드가 스스로 바뀐다 | — | `autoRefresh` | `app/src/autoRefresh.ts` | — |
 | `dd2e641` | 내 정리 기준: 설정에서 내 말로 적은 기준(500자)을 정리할 때마다 따른다(`GET`·`PUT /api/agent/rules`, 표 `agent_rules`) | `my-rules` | `myRules` | `analysis/MyRules.java`, `V24__agent_rules.sql`, `app/src/app/agent-rules.tsx` | 스위치 토대 |
 | `26ce515` | 고친 것 배우기: 사용자가 분류를 직접 고친 최근 예(10개)를 다음 정리에 보여 준다 | `learn-corrections` | — | `analysis/LearnedCorrections.java`, `LearnedCorrectionsTest.java` | 스위치 토대 |
+| `cae6f4a` | 말하듯 적어도 찾기: 낱말 그대로는 못 찾았을 때 끝의 조사를 떼고 한 번 더 찾는다(모델을 쓰지 않는다) | `spoken-query` | — | `search/SpokenQuery.java`, `SpokenQueryTest.java`, `WordSearch.java`의 연결 | 여러 낱말 검색 |
+| `e250758` | 어디서나 한마디 메모: 사진 저장·공유 저장에 ‘메모 덧붙이기’ 칸을 두고, 사진·글 자료의 메모를 정리 단서로 쓴다 | `memo-clue` | `memoAnywhere` | `analysis/UserMemo.java`, `app/src/memoField.tsx` | 스위치 토대 |
+| `59408cf` | 방금 정리 알림: 보관함을 보는 동안 정리가 끝난 자료를 ‘방금 정리했어요’ 띠로 알린다 | — | `agentReport` | `app/src/agentReport.tsx` | 정리 결과 자동 갱신 |
+| `37cb9b8` | 물어볼 것 한곳에: ‘확인할 내용’ 화면에서 묶음 제안도 함께 보인다 | — | `inbox` | `app/src/inbox.tsx` | — |
+| `fc4d2d9` | 다음 행동 스위치: 시연용 대상 바로가기·진행 상태(`429b092`)를 켜고 끈다 | — | `nextSteps` | `app/src/targetActions.tsx`(기존) | — |
 
 ## 남은 조건
 
 - 앱 화면 변경(묶어 보기 두 단계·출처·접기·묶음 이름)은 Figma 프레임 없이 시연용 그룹 보기(`429b092`) 위에 더했다. `dev`에 넣기 전에 시안이 필요하다.
 - 설정 화면의 ‘정리’ 카드와 ‘내 정리 기준’ 입력 화면(`dd2e641`)도 Figma 프레임이 없다.
+- 사진 저장 화면·공유 시트의 메모 칸(`e250758`), 보관함의 ‘방금 정리했어요’ 띠(`59408cf`), 확인할 내용 화면의 묶음 제안(`37cb9b8`)도 Figma 프레임이 없다.
+- 메모 단서(`memo-clue`)는 시스템 프롬프트에 붙어 입력 지문에 들어가지 않는다. 메모를 나중에 고쳐도 다시 정리하지 않는다.
+- 말로 묻고 답하기(모델이 답하는 자연어 검색)는 넣지 않았다. ‘자연어 검색 미채택’ 결정을 다시 열어야 하고, 지금 구조에서는 그 모델 호출이 AI 비용 상한 계산에 잡히지 않는다.
 - `dd2e641`은 DB 마이그레이션 V24(`agent_rules`)를 더한다. 스위치를 꺼도 표는 남는다. 커밋을 되돌려도 이미 적용된 DB는 그대로 뜨지만(뒤 번호 마이그레이션은 무시된다), 다른 V24가 생기면 번호를 맞춰야 한다.
-- 서버 테스트 가운데 `ClassVocabularyTest`는 Docker가 없는 PC에서는 돌지 않는다(Testcontainers). `WordSearchTest`·`MyRulesTest`·`LearnedCorrectionsTest`는 DB 없이 돈다.
+- 서버 테스트 가운데 `ClassVocabularyTest`는 Docker가 없는 PC에서는 돌지 않는다(Testcontainers). `WordSearchTest`·`SpokenQueryTest`·`MyRulesTest`·`LearnedCorrectionsTest`는 DB 없이 돈다.
