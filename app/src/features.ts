@@ -25,4 +25,6 @@ export const features = {
   agentReport: true,
   /** ‘확인할 내용’ 화면에서 묶음 제안도 함께 보인다 */
   inbox: true,
+  /** 대상 상세의 다음 행동: 진행 상태(가고 싶어요·가 봤어요)와 종류별 바로가기(지도·쇼핑·검색). 시연용으로 먼저 들어온 기능의 스위치 */
+  nextSteps: true,
 };
