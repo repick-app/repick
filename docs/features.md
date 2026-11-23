@@ -34,8 +34,14 @@
 | `5131de2` | 출처 보기: 보관함 묶어 보기에 ‘출처’(작성자·채널, 없으면 링크의 사이트)를 더한다 | `material-facets` | `sourceView` | `groups.ts`의 `groupBySource`, `groupViews.ts`의 한 줄 | 묶어 보기 두 단계 |
 | `cc9221a` | 같은 대상 접기: 묶어 보기(최근 제외)에서 같은 대상에 연결된 자료 여러 개를 한 줄로 접는다. 누르면 그 대상으로 간다 | `material-facets` | `foldTargets` | `groups.ts`의 `foldTargets`, `groupRows.tsx`의 `FoldedRow` | 묶어 보기 두 단계 |
 | `c0f3c93` | 묶음 이름 보이기: 보관함 자료 줄 아래에 그 자료가 들어 있는 묶음 이름을 보인다 | `material-facets` | `bundleNames` | `groupRows.tsx`의 `BundleNames` | 묶어 보기 두 단계 |
+| `2450dff` | 여러 낱말 검색: 검색어의 낱말이 서로 다른 칸(지역·종류 등)에 있어도 찾는다. 전체 일치 → 모든 낱말 일치 → 가장 많은 낱말 일치 순 | `multi-word-search` | — | `search/WordSearch.java`, `WordSearchTest.java` | — |
+| `94c42a3` | 정리 결과 자동 갱신: 정리 중인 자료가 있는 동안 목록을 4초마다 다시 읽어, 끝나면 카드가 스스로 바뀐다 | — | `autoRefresh` | `app/src/autoRefresh.ts` | — |
+| `dd2e641` | 내 정리 기준: 설정에서 내 말로 적은 기준(500자)을 정리할 때마다 따른다(`GET`·`PUT /api/agent/rules`, 표 `agent_rules`) | `my-rules` | `myRules` | `analysis/MyRules.java`, `V24__agent_rules.sql`, `app/src/app/agent-rules.tsx` | 스위치 토대 |
+| `26ce515` | 고친 것 배우기: 사용자가 분류를 직접 고친 최근 예(10개)를 다음 정리에 보여 준다 | `learn-corrections` | — | `analysis/LearnedCorrections.java`, `LearnedCorrectionsTest.java` | 스위치 토대 |
 
 ## 남은 조건
 
 - 앱 화면 변경(묶어 보기 두 단계·출처·접기·묶음 이름)은 Figma 프레임 없이 시연용 그룹 보기(`429b092`) 위에 더했다. `dev`에 넣기 전에 시안이 필요하다.
-- 서버 테스트(`ClassVocabularyTest`)는 Docker가 없는 PC에서는 돌지 않는다(Testcontainers).
+- 설정 화면의 ‘정리’ 카드와 ‘내 정리 기준’ 입력 화면(`dd2e641`)도 Figma 프레임이 없다.
+- `dd2e641`은 DB 마이그레이션 V24(`agent_rules`)를 더한다. 스위치를 꺼도 표는 남는다. 커밋을 되돌려도 이미 적용된 DB는 그대로 뜨지만(뒤 번호 마이그레이션은 무시된다), 다른 V24가 생기면 번호를 맞춰야 한다.
+- 서버 테스트 가운데 `ClassVocabularyTest`는 Docker가 없는 PC에서는 돌지 않는다(Testcontainers). `WordSearchTest`·`MyRulesTest`·`LearnedCorrectionsTest`는 DB 없이 돈다.
