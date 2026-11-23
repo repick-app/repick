@@ -36,12 +36,14 @@ class OrganizeMaterial {
     private final BundleSuggestions suggestions;
     private final Clock clock;
     private final AnalysisProperties props;
+    private final PromptAddons addons;
     private final String system = resource("analysis/prompt-v1.txt");
     private final String schema = resource("analysis/schema-v1.json");
 
     OrganizeMaterial(AnalysisInput input, ClaudeGateway gateway, ResultApplier applier, JobQueue queue,
                      AnalysisRuns runs, LinkFetchStep linkFetch, SearchSupplement search, LinkMaterial linker,
-                     MapInfos maps, BundleSuggestions suggestions, Clock clock, AnalysisProperties props) {
+                     MapInfos maps, BundleSuggestions suggestions, Clock clock, AnalysisProperties props,
+                     PromptAddons addons) {
         this.input = input;
         this.gateway = gateway;
         this.applier = applier;
@@ -54,6 +56,7 @@ class OrganizeMaterial {
         this.suggestions = suggestions;
         this.clock = clock;
         this.props = props;
+        this.addons = addons;
     }
 
     void run(JobQueue.Job job, String owner) {
@@ -76,19 +79,22 @@ class OrganizeMaterial {
             return;
         }
         AnalysisInput.Prepared prepared;
+        PromptAddons.Applied addon;
         try {
             var found = input.prepare(job.materialId());
             if (found.isEmpty()) {
                 queue.finish(job, owner, "cancelled");
                 return;
             }
-            prepared = found.get();
+            // 켜져 있는 프롬프트 덧붙임(PromptAddon). 무엇을 붙였는지는 실행 기록의 입력 변환에 남는다.
+            addon = addons.forMaterial(job.accountId(), job.materialId());
+            prepared = addon.noted(found.get());
         } catch (AnalysisInput.Unusable e) {
             fail(job, owner, ClaudeGateway.ErrorClass.PERMANENT, e.getMessage());
             return;
         }
         var startedAt = clock.instant();
-        var request = new ClaudeGateway.ExtractRequest(props.model(), props.maxTokens(), system, schema,
+        var request = new ClaudeGateway.ExtractRequest(props.model(), props.maxTokens(), system + addon.text(), schema,
                 prepared.images(), prepared.text());
         ClaudeGateway.Extraction extraction;
         try {

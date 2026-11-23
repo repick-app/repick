@@ -20,6 +20,9 @@ logging:
 
 # 시작값. 실제 운영 수치는 정하지 않았다(명세 #43 ‘수치를 정하지 않은 설정값’).
 repick:
+  # 기능 스위치. false로 두면 그 기능만 꺼지고 나머지는 그대로 동작한다(실행할 때 --repick.features.<이름>=false로도 끈다).
+  # 기능마다 스위치·파일·커밋은 docs/features.md에 있다. 앱 쪽 스위치는 app/src/features.ts다.
+  features: {}
   auth:
     session-ttl: 90d
     # 소셜 로그인 nonce(서버가 로그인마다 주는 일회용 값)의 유효 시간

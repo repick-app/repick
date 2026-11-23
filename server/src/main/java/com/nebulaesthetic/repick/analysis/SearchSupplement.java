@@ -39,16 +39,19 @@ class SearchSupplement {
     private final JdbcClient db;
     private final Clock clock;
     private final AnalysisProperties props;
+    private final PromptAddons addons;
     private final String b1System = resource("analysis/prompt-b1-v1.txt");
     private final String b2System = resource("analysis/prompt-b2-v1.txt");
     private final String b2Schema = resource("analysis/schema-b2-v1.json");
 
-    SearchSupplement(ClaudeGateway gateway, AnalysisRuns runs, JdbcClient db, Clock clock, AnalysisProperties props) {
+    SearchSupplement(ClaudeGateway gateway, AnalysisRuns runs, JdbcClient db, Clock clock, AnalysisProperties props,
+                     PromptAddons addons) {
         this.gateway = gateway;
         this.runs = runs;
         this.db = db;
         this.clock = clock;
         this.props = props;
+        this.addons = addons;
     }
 
     /** 항목별 검색 결과 구분, 그 항목이 인용한 근거, 검색 전(A) 항목 */
@@ -94,7 +97,9 @@ class SearchSupplement {
         startedAt = clock.instant();
         ClaudeGateway.Extraction b2;
         try {
-            b2 = gateway.extract(new ClaudeGateway.ExtractRequest(props.model(), props.maxTokens(), b2System, b2Schema,
+            b2 = gateway.extract(new ClaudeGateway.ExtractRequest(props.model(), props.maxTokens(),
+                    // B2도 정리를 다시 쓰므로 정리 A와 같은 덧붙임을 붙인다.
+                    b2System + addons.forMaterial(job.accountId(), job.materialId()).text(), b2Schema,
                     prepared.images(), text));
         } catch (ClaudeGateway.GatewayException e) {
             runs.record(job, "B2", call(B2_PROMPT_VERSION, B2_SCHEMA_VERSION, prepared, e.partial), startedAt,

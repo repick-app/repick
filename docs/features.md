@@ -1,0 +1,22 @@
+# 기능 스위치
+
+정리 방식 개선 기능을 하나씩 켜고 끄거나 되돌릴 수 있게 나눈 목록이다. 기능 하나는 **스위치 한 줄 + 자기 파일 + 기존 코드의 연결 한두 줄 + 커밋 하나**로 이루어진다.
+
+## 끄기·되돌리기
+
+| 하고 싶은 일 | 방법 |
+|---|---|
+| 서버 기능을 잠깐 끈다 | `server/src/main/resources/application.yml`의 `repick.features.<이름>`을 `false`로, 또는 실행할 때 `--repick.features.<이름>=false` |
+| 앱 기능을 잠깐 끈다 | `app/src/features.ts`의 값을 `false`로 |
+| 기능을 아주 없앤다 | 아래 표의 커밋을 `git revert <커밋>` (기능끼리 의존이 있으면 표의 ‘필요’ 칸을 먼저 본다) |
+
+## 더하기
+
+- **정리 프롬프트에 규칙을 더하는 기능**: `server/.../analysis/`에 `PromptAddon`을 구현한 `@Component` 파일 하나를 만들고 `@ConditionalOnProperty("repick.features.<이름>")`를 단다. 정리 코드(`OrganizeMaterial`·`SearchSupplement`)는 고치지 않는다. 붙인 내용은 실행 기록(`analysis_runs.input_transform.prompt_addons`)에 남는다.
+- **보관함 묶어 보기에 보기를 더하는 기능**: `app/src/groupViews.ts`의 목록에 한 줄을 더한다(보관함 화면은 고치지 않는다).
+- **그 밖의 앱 기능**: `app/src/features.ts`에 한 줄을 더하고 새 파일에 만든 뒤, 기존 화면에는 `features.<이름>`으로 감싼 연결만 넣는다.
+
+## 목록
+
+| 기능 | 서버 스위치 | 앱 스위치 | 파일 | 필요 |
+|---|---|---|---|---|
