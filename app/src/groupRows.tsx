@@ -41,9 +41,26 @@ function Rows({ cards, facets, fold }: { cards: Card[] } & Props) {
         <View key={row.card.id}>
           {i > 0 && <View style={styles.divider} />}
           {row.target ? <FoldedRow row={row} target={row.target} /> : <CompactRow card={row.card} />}
+          {features.bundleNames && <BundleNames names={bundleNames(row, facets)} />}
         </View>
       ))}
     </View>
+  );
+}
+
+/** 이 줄의 자료가 들어 있는 묶음 이름(접은 줄은 접힌 자료 모두의 묶음) */
+function bundleNames(row: Row<Card>, facets?: FacetIndex | null) {
+  const cards = [row.card, ...row.more];
+  return [...new Set(cards.flatMap((c) => facets?.byId.get(c.id)?.bundles.map((b) => b.name) ?? []))];
+}
+
+/** 자료 줄 아래의 묶음 이름 한 줄. 들어 있는 묶음이 없으면 보이지 않는다. */
+function BundleNames({ names }: { names: string[] }) {
+  if (!names.length) return null;
+  return (
+    <Text style={[type.caption, styles.bundles]} numberOfLines={1} accessibilityLabel={`묶음 ${names.join(', ')}`}>
+      묶음 · {names.join(' · ')}
+    </Text>
   );
 }
 
@@ -97,5 +114,7 @@ const styles = StyleSheet.create({
   },
   body: { flex: 1, gap: space.s2 },
   name: { color: colors.textPrimary },
+  // 썸네일(52)과 간격만큼 들여 자료 이름과 줄을 맞추고, 자료 줄의 아래 여백 안으로 올려 붙인다.
+  bundles: { color: colors.statusInfoText, marginLeft: 52 + space.s12, marginTop: -space.s6, paddingBottom: space.s10 },
   detail: { color: colors.textMuted },
 });
