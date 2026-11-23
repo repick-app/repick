@@ -1,9 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Button } from './design';
+import { features } from './features';
 import { Icon, type IconName } from './icons';
 import { colors, size, space, type } from './ui';
 
-export type TabName = 'index' | 'library' | 'collections' | 'targets';
+export type TabName = 'index' | 'library' | 'collections' | 'targets' | 'agent';
 
 // repick/하단 탭 · 4개(47:425). 홈·보관함 글자는 Label, 묶음·대상 글자는 Caption이다(시안 그대로).
 const TABS: { name: TabName; label: string; icon: IconName; text: object }[] = [
@@ -13,11 +14,17 @@ const TABS: { name: TabName; label: string; icon: IconName; text: object }[] = [
   { name: 'targets', label: '대상', icon: 'target-tab', text: type.caption },
 ];
 
+// 에이전트 구조(features.agentStructure): 홈·보관함·에이전트 셋. 대상·묶음은 보관함 안 전환(librarySwitch.tsx)으로 간다.
+const AGENT_TABS: typeof TABS = [TABS[0], TABS[1], { name: 'agent', label: '에이전트', icon: 'spark', text: type.label }];
+
 export function TabBar({ active, onPress }: { active: string; onPress: (name: TabName) => void }) {
+  const tabs = features.agentStructure ? AGENT_TABS : TABS;
+  // 대상·묶음 화면에 있을 때는 보관함 탭이 선택된 것으로 보인다.
+  const current = features.agentStructure && (active === 'collections' || active === 'targets') ? 'library' : active;
   return (
     <View style={styles.bar} accessibilityRole="tablist">
-      {TABS.map((tab) => {
-        const selected = tab.name === active;
+      {tabs.map((tab) => {
+        const selected = tab.name === current;
         const color = selected ? colors.actionPrimary : colors.textMuted;
         return (
           <Pressable

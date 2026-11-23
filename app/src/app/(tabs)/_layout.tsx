@@ -29,6 +29,8 @@ export default function TabsLayout() {
           <Tabs.Screen name="library" options={{ title: '보관함' }} />
           <Tabs.Screen name="collections" options={{ title: '묶음' }} />
           <Tabs.Screen name="targets" options={{ title: '대상' }} />
+          {/* 에이전트 탭은 features.agentStructure가 켜져 있을 때만 탭 바에 보인다(tabBar.tsx). */}
+          <Tabs.Screen name="agent" options={{ title: '에이전트' }} />
         </Tabs>
         {!saveHidden && <SaveButton onPress={() => router.push('/save')} />}
       </View>

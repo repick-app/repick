@@ -27,6 +27,7 @@ import {
 import { NarrowButton } from '../../narrow';
 import { usePurposeGroups } from '../../grouping';
 import { Icon } from '../../icons';
+import { LibrarySwitch } from '../../librarySwitch';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { useHideSave } from './_layout';
 
@@ -218,6 +219,7 @@ export default function Library() {
                   </Pressable>
                 )}
               </View>
+              <LibrarySwitch current="library" />
               <OfflineBanner />
               <BudgetBanner cards={cards} />
               <AgentReport cards={cards} />

@@ -7,6 +7,7 @@ import type { TargetCard, TargetList } from '../../core/store';
 import { BottomSheet, Button, Chip, TargetCard as TargetCardView, type Tone } from '../../design';
 import { useFixture } from '../../fixture';
 import { Icon } from '../../icons';
+import { LibrarySwitch } from '../../librarySwitch';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { type Progress, useProgressMap } from '../../targetActions';
 
@@ -119,6 +120,7 @@ export default function Targets() {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={[type.title, styles.text]}>대상</Text>
+        <LibrarySwitch current="targets" />
         {nothingYet ? (
           <>
             <View style={styles.noneTop} />

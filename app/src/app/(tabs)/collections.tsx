@@ -6,6 +6,7 @@ import { BundleRow, NameForm, freshSuggestions, useBundles, useSuggestions } fro
 import { store } from '../../core/expo';
 import { objectParticle } from '../../core/korean';
 import type { SuggestionList } from '../../core/store';
+import { LibrarySwitch } from '../../librarySwitch';
 import { colors, radius, screenTop, space, type } from '../../ui';
 
 /** 제안 상자의 한 줄씩(Figma M1 52:534·52:535): 새 목적 질문, 추가 후보가 있는 묶음 */
@@ -49,6 +50,7 @@ export default function Collections() {
           </Pressable>
         )}
       </View>
+      <LibrarySwitch current="collections" />
       {creating && (
         <NameForm
           label="새 묶음"
