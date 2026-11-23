@@ -1,4 +1,4 @@
-import { categoryEmoji, categoryPreview } from './categories';
+import { bundleEmoji, categoryEmoji, categoryPreview } from './categories';
 
 test('카테고리 그림은 종류의 낱말, 나라, 기준으로 고른다', () => {
   expect(categoryEmoji('kind', '음식점')).toBe('🍜');
@@ -20,4 +20,11 @@ test('타일 설명은 작은 묶음 이름, 그룹 설명, 자료 이름 순으
   expect(categoryPreview({ sections: [{ name: '후쿠오카' }, { name: '오사카' }], note: '무시', cards })).toBe('후쿠오카 · 오사카');
   expect(categoryPreview({ note: '라멘집 · 우동집', cards })).toBe('라멘집 · 우동집');
   expect(categoryPreview({ cards })).toBe('르템플 · 메모 첫 줄');
+});
+
+test('묶음 그림은 이름의 낱말로 고르고 맞는 낱말이 없으면 서류철이다', () => {
+  expect(bundleEmoji('후쿠오카 여행')).toBe('✈️');
+  expect(bundleEmoji('엄마 생일 선물')).toBe('🎁');
+  expect(bundleEmoji('살 것')).toBe('🛍️');
+  expect(bundleEmoji('2026 정리')).toBe('🗂️');
 });

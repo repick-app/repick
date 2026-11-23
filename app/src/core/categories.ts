@@ -47,3 +47,21 @@ export function categoryPreview(group: { note?: string; sections?: { name: strin
     .filter(Boolean)
     .join(' · ');
 }
+
+// 묶음 이름의 낱말로 고르는 그림(사용자가 지은 이름이라 맞는 낱말이 없으면 서류철)
+const BUNDLE_EMOJI: [RegExp, string][] = [
+  [/여행|휴가|출장/, '✈️'],
+  [/맛집|식당|먹|술|카페/, '🍽️'],
+  [/선물|기념일|생일/, '🎁'],
+  [/쇼핑|살 것|위시|구매/, '🛍️'],
+  [/데이트/, '💕'],
+  [/이사|집|인테리어/, '🏠'],
+  [/공부|수업|시험|논문|과제/, '📚'],
+  [/운동|건강/, '🏃'],
+  [/결혼|웨딩/, '💍'],
+];
+
+/** 묶음 타일의 그림 */
+export function bundleEmoji(name: string): string {
+  return BUNDLE_EMOJI.find(([re]) => re.test(name))?.[1] ?? '🗂️';
+}

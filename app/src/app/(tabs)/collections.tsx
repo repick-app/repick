@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BundleShowcase } from '../../bundleShowcase';
 import { BundleRow, NameForm, freshSuggestions, useBundles, useSuggestions } from '../../bundles';
 import { store } from '../../core/expo';
 import { objectParticle } from '../../core/korean';
@@ -65,7 +66,7 @@ export default function Collections() {
         />
       )}
       {/* 겹치는 기능 줄이기(features.lean): 묶음 제안은 홈의 AI 제안 카드 한 곳에서 본다. */}
-      {!(features.lean && features.aiCard && !features.separate) && (
+      {!(features.lean && features.aiCard && !features.separate) && !features.bundleShowcase && (
       <Pressable
         style={styles.suggestions}
         onPress={() => router.push('/suggestions')}
@@ -86,6 +87,14 @@ export default function Collections() {
       )}
       {bundles === 'unavailable' ? (
         <Text style={[type.body, styles.empty]}>연결되면 묶음을 볼 수 있어요.</Text>
+      ) : features.bundleShowcase && bundles ? (
+        // 묶음 쇼케이스: 타일로 보인다. 묶음 제안은 기능을 나눴을 때(separate) 또는 홈에 제안 카드가 없을 때 이 탭에서 보인다.
+        <BundleShowcase
+          bundles={bundles}
+          suggestions={features.separate || !features.aiCard ? ready : null}
+          onOpen={open}
+          onCreate={() => setCreating(true)}
+        />
       ) : bundles?.length === 0 ? (
         <Text style={[type.body, styles.empty]}>{'아직 묶음이 없어요.\n‘＋ 새 묶음’으로 이름만 정해 만들어 보세요.'}</Text>
       ) : (
