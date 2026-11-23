@@ -1,4 +1,5 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReauthNotice } from '../../account';
@@ -19,8 +20,10 @@ import {
   useMaterials,
   useReview,
 } from '../../materials';
+import { FirstGuide, PURPOSE, SaveWays } from '../../saveWays';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { useAuthState } from '../_layout';
+import { useHideSave } from './_layout';
 
 const JUST_SAVED = 5;
 // 시안(50:489)은 자주 여는 묶음 두 개를 한 줄에 나눠 놓는다.
@@ -45,6 +48,17 @@ export default function Home() {
   // 홈에서 바로 보기(features.homeBrowse): 저장한 자료를 촘촘한 목록과 한 번 누르는 칩으로 보인다.
   // 재로그인 필요일 때와 고정 데이터 화면은 원래 모습 그대로다.
   const browse = features.homeBrowse && !reauth && !fixture && cards.length > 0;
+  // 목적과 저장 방법 보이기(features.homeGuide): 제목 아래 한 줄로 앱이 하는 일을, 검색 위에 저장하는 방법 다섯 가지를 보인다.
+  // 저장 줄이 있는 동안 홈에서는 떠 있는 ‘＋ 저장’을 숨긴다(같은 일을 하는 버튼이 겹치지 않게). 고정 데이터 화면은 원래 홈이다.
+  const guide = features.homeGuide && !fixture;
+  const hideSave = useHideSave();
+  useFocusEffect(
+    useCallback(() => {
+      if (!guide) return;
+      hideSave(true);
+      return () => hideSave(false);
+    }, [guide, hideSave]),
+  );
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}>
       <View style={styles.header}>
@@ -71,6 +85,8 @@ export default function Home() {
       <OfflineBanner />
       <BudgetBanner cards={cards} />
       <Text style={[type.title, styles.text]}>무엇을 다시 찾을까요?</Text>
+      {guide && <Text style={[type.caption, styles.purpose]}>{PURPOSE}</Text>}
+      {guide && !reauth && <SaveWays />}
       <View style={styles.searchTools}>
         <View style={styles.search}>
           <SearchBar />
@@ -132,11 +148,14 @@ export default function Home() {
         </>
       ) : (
         // 재인증 필요면 서버 자료가 숨겨져 있을 뿐이라 ‘저장한 자료가 없어요’라고 하지 않는다.
-        !reauth && (
+        !reauth &&
+        (guide ? (
+          <FirstGuide />
+        ) : (
           <Text style={[type.body, styles.muted, styles.empty]}>
             {'아직 저장한 자료가 없어요.\n‘+ 저장’으로 첫 자료를 남겨 보세요.'}
           </Text>
-        )
+        ))
       )}
     </ScrollView>
   );
@@ -171,6 +190,8 @@ const styles = StyleSheet.create({
   },
   text: { color: colors.textPrimary },
   muted: { color: colors.textMuted },
+  // 제목 바로 아래에 붙인다(홈 요소 사이 간격 18을 줄인다).
+  purpose: { color: colors.textSecondary, marginTop: -space.s10 },
   searchTools: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s8 },
   search: { flex: 1 },
   narrow: {

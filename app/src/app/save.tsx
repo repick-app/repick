@@ -1,9 +1,11 @@
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../design';
+import { features } from '../features';
 import type { IconName } from '../icons';
 import { pickPhotos } from '../photos';
 import { OptionRow } from '../saving';
+import { SHARE_TIP } from '../saveWays';
 import { colors, radius, size, space, type } from '../ui';
 
 type Option = { title: string; name: string; body: string; icon: IconName; onPress: () => void };
@@ -33,6 +35,8 @@ export default function SaveSheet() {
           무엇을 저장할까요?
         </Text>
         <Text style={[type.caption, styles.muted]}>저장하면 바로 보관함에 남고, 정리는 이어서 진행돼요.</Text>
+        {/* 목적과 저장 방법 보이기(features.homeGuide): 화면에 없던 ‘다른 앱에서 공유’를 한 줄로 알린다. */}
+        {features.homeGuide && <Text style={[type.caption, styles.muted]}>{SHARE_TIP}</Text>}
       </View>
       {options.map((option) => (
         <OptionRow key={option.title} {...option} />
