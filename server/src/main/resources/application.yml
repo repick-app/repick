@@ -27,6 +27,8 @@ repick:
     class-vocabulary: true
     # 정리할 때 대상마다 아래 broad-kinds 목록에서 큰 종류 하나를 종류 분류로 함께 넣게 한다.
     broad-kinds: true
+    # 보관함을 묶어 보는 데 쓰는 자료별 값(분류·출처·대상·묶음)을 주는 읽기 전용 API(/api/material-facets).
+    material-facets: true
   # 큰 종류 목록(쉼표로 구분). 보관함 ‘종류’로 묶어 보기의 그룹 이름이 된다. 바꾸면 그 뒤에 정리되는 자료부터 적용된다.
   broad-kinds: 음식점, 카페·디저트, 술집·바, 숙소, 관광·명소, 매장·쇼핑, 패션, 뷰티, 식품, 생활·주방, 가전·디지털, 책·글, 영상·음악, 행사·공연
   auth:

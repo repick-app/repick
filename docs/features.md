@@ -22,3 +22,4 @@
 |---|---|---|---|---|
 | 기존 분류값 다시 쓰기: 정리할 때 보관함의 기존 종류·주제·지역 값을 모델에 보여 줘 같은 뜻의 값이 흩어지지 않게 한다 | `class-vocabulary` | — | `analysis/ClassVocabulary.java`, `ClassVocabularyTest.java` | 스위치 토대 |
 | 큰 종류: 정리할 때 대상마다 정해 둔 큰 종류(음식점·숙소·패션…) 하나를 종류 분류로 함께 넣는다. 목록은 `repick.broad-kinds` | `broad-kinds` | — | `analysis/BroadKinds.java` | 스위치 토대 |
+| 자료별 정리 값 API: 자료마다 분류값(지역은 상위 포함)·출처·연결된 대상·들어 있는 묶음을 한 번에 준다(`GET /api/material-facets`, 읽기 전용) | `material-facets` | — | `facet/MaterialFacets.java` | 큰 종류가 켜져 있으면 큰 종류 목록도 준다 |
