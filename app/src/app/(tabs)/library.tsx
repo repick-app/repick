@@ -159,7 +159,7 @@ export default function Library() {
               </Pressable>
               {'note' in item && typeof item.note === 'string' && item.note ? <Text style={[type.caption, styles.secondary]}>{item.note}</Text> : null}
               {!closed.has(item.name) && <View style={styles.groupCard}>
-                <GroupRows group={item} />
+                <GroupRows group={item} facets={facets} fold={view !== 'recent'} />
               </View>}
             </View>
           )

@@ -11,4 +11,6 @@ export const features = {
   groupFacets: true,
   /** 보관함 묶어 보기에 ‘출처’ 보기(작성자·채널·사이트별) */
   sourceView: true,
+  /** 묶어 보기(최근 제외)에서 같은 대상의 자료 여러 개를 한 줄로 접는다. 누르면 그 대상으로 간다. */
+  foldTargets: true,
 };

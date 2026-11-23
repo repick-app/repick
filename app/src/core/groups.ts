@@ -167,3 +167,37 @@ export function groupBySource<C extends GroupCard>(cards: C[], facets: FacetInde
   for (const card of cards) put(map, facets.byId.get(card.id)?.source?.trim() || NO_SOURCE, card);
   return finish(map, false);
 }
+
+/** 목록의 한 줄. target이 있으면 같은 대상의 자료 여러 개를 접은 줄이다(card는 그 가운데 맨 앞 자료, more는 나머지). */
+export type Row<C> = { card: C; more: C[]; target?: { id: string; name: string | null } };
+
+/**
+ * 같은 대상에 연결된 자료가 이 목록에 둘 이상이면 한 줄로 접는다. 접은 줄은 그 가운데 맨 앞 자료의 자리에 둔다.
+ * 자료에 대상이 여럿이면 첫 대상(먼저 나온 항목)으로 접는다. 정리 값이 없으면 접지 않는다.
+ */
+export function foldTargets<C extends GroupCard>(cards: C[], facets: FacetIndex | null): Row<C>[] {
+  const target = (card: C) => facets?.byId.get(card.id)?.targets[0];
+  const counts = new Map<string, number>();
+  for (const card of cards) {
+    const t = target(card);
+    if (t) counts.set(t.id, (counts.get(t.id) ?? 0) + 1);
+  }
+  const rows: Row<C>[] = [];
+  const folded = new Map<string, Row<C>>();
+  for (const card of cards) {
+    const t = target(card);
+    if (!t || counts.get(t.id)! < 2) {
+      rows.push({ card, more: [] });
+      continue;
+    }
+    const row = folded.get(t.id);
+    if (row) {
+      row.more.push(card);
+    } else {
+      const first: Row<C> = { card, more: [], target: t };
+      folded.set(t.id, first);
+      rows.push(first);
+    }
+  }
+  return rows;
+}

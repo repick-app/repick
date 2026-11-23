@@ -1,4 +1,13 @@
-import { type Facet, groupByKind, groupByRegion, groupBySource, indexFacets, kindGroupsOf, regionLevels } from './groups';
+import {
+  type Facet,
+  foldTargets,
+  groupByKind,
+  groupByRegion,
+  groupBySource,
+  indexFacets,
+  kindGroupsOf,
+  regionLevels,
+} from './groups';
 
 const KINDS = ['음식점', '술집·바', '매장·쇼핑', '패션', '뷰티'];
 const facet = (id: string, over: Partial<Facet> = {}): Facet => ({
@@ -117,5 +126,33 @@ test('출처로 묶으면 같은 작성자·채널·사이트끼리 모으고 �
     { name: 'youtube.com', ids: 'c' },
     // 정리 값이 없는 자료(e)도 ‘출처 없음’에 들어간다.
     { name: '출처 없음', ids: 'a,e' },
+  ]);
+});
+
+test('같은 대상의 자료가 둘 이상이면 맨 앞 자료의 자리에 한 줄로 접는다', () => {
+  const t = (id: string) => ({ id, name: `대상 ${id}` });
+  const rows = foldTargets(
+    cards('a', 'b', 'c', 'd', 'e'),
+    index(
+      facet('a', { targets: [t('x')] }),
+      facet('b', { targets: [t('y')] }),
+      // 대상이 여럿이면 첫 대상으로 접는다.
+      facet('c', { targets: [t('x'), t('y')] }),
+      facet('d'),
+      facet('e', { targets: [t('x')] }),
+    ),
+  );
+  expect(rows.map((r) => [r.card.id, r.more.map((c) => c.id).join(','), r.target?.name ?? null])).toEqual([
+    ['a', 'c,e', '대상 x'],
+    // 이 목록에 하나뿐인 대상은 접지 않는다.
+    ['b', '', null],
+    ['d', '', null],
+  ]);
+});
+
+test('정리 값이 없으면 접지 않는다', () => {
+  expect(foldTargets(cards('a', 'b'), null)).toEqual([
+    { card: { id: 'a' }, more: [] },
+    { card: { id: 'b' }, more: [] },
   ]);
 });

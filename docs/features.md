@@ -25,3 +25,4 @@
 | 자료별 정리 값 API: 자료마다 분류값(지역은 상위 포함)·출처·연결된 대상·들어 있는 묶음을 한 번에 준다(`GET /api/material-facets`, 읽기 전용) | `material-facets` | — | `facet/MaterialFacets.java` | 큰 종류가 켜져 있으면 큰 종류 목록도 준다 |
 | 묶어 보기 두 단계: 보관함 ‘지역’ 보기는 시·도 > 시·군·구, 나라 > 도시로, ‘종류’ 보기는 큰 종류로 묶는다 | `material-facets` (종류는 `broad-kinds`도) | `groupFacets` | `app/src/core/groups.ts`(+test), `groupViews.ts`, `groupRows.tsx`, `facets.ts` | 자료별 정리 값 API. 서버 값이 없으면 예전 낱말 규칙으로 묶는다 |
 | 출처 보기: 보관함 묶어 보기에 ‘출처’(작성자·채널, 없으면 링크의 사이트)를 더한다 | `material-facets` | `sourceView` | `app/src/core/groups.ts`의 `groupBySource`, `groupViews.ts`의 한 줄 | 묶어 보기 두 단계 |
+| 같은 대상 접기: 묶어 보기(최근 제외)에서 같은 대상에 연결된 자료 여러 개를 한 줄로 접는다. 누르면 그 대상으로 간다 | `material-facets` | `foldTargets` | `app/src/core/groups.ts`의 `foldTargets`, `groupRows.tsx`의 `FoldedRow` | 묶어 보기 두 단계 |
