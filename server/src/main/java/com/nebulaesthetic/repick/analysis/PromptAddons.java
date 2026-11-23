@@ -2,6 +2,7 @@ package com.nebulaesthetic.repick.analysis;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -17,8 +18,9 @@ class PromptAddons {
 
     private final List<PromptAddon> addons;
 
-    PromptAddons(List<PromptAddon> addons) {
-        this.addons = addons;
+    // 덧붙임 기능이 모두 꺼져 있으면 빈 목록이다(ObjectProvider가 아니면 빈이 하나도 없을 때 서버가 시작되지 않는다).
+    PromptAddons(ObjectProvider<PromptAddon> addons) {
+        this.addons = addons.orderedStream().toList();
     }
 
     /** text: 시스템 프롬프트 뒤에 그대로 붙일 글(없으면 빈 문자열). notes: 덧붙임 이름 → 실행 기록에 남길 값 */
