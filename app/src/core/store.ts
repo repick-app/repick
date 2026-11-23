@@ -88,6 +88,8 @@ export type NewMaterial =
       locationEnabled: boolean;
       /** 보완 사진이면 원래 항목. 별도 자료로 저장되고, 서버가 받으면 그 항목을 다시 알아본다. */
       supplementForItemId?: string;
+      /** 저장하며 덧붙인 한마디(features.memoAnywhere). 서버가 정리할 때 단서로 쓴다. */
+      memo?: string;
     };
 
 /** 저장 전에 거절하거나 기기에 쓰지 못한 이유 */
@@ -727,7 +729,7 @@ export function createStore({
             image?.location?.lat ?? null,
             image?.location?.lng ?? null,
             image?.locationEnabled ? 1 : 0,
-            (input.kind === 'link' ? input.memo?.trim() : null) || null,
+            (input.kind === 'text' ? null : input.memo?.trim()) || null,
             image?.sharedUrl ?? null,
             image?.sharedText ?? null,
             image?.supplementForItemId ?? null,

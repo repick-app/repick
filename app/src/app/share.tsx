@@ -7,7 +7,9 @@ import { store } from '../core/expo';
 import { planShare } from '../core/share';
 import { SaveError } from '../core/store';
 import { Band, Button, StatusBadge } from '../design';
+import { features } from '../features';
 import { useFixture } from '../fixture';
+import { MemoField, withMemo } from '../memoField';
 import { Icon } from '../icons';
 import { useOnline } from '../materials';
 import { colors, radius, size, space, type } from '../ui';
@@ -33,6 +35,8 @@ export default function Share() {
   // 다시 시도할 때 이미 처리한 자료를 또 저장하지 않도록 처리한 수를 기억한다.
   const doneCount = useRef(0);
   const [tooLarge, setTooLarge] = useState(0);
+  // 받은 사진·링크에 붙는 한마디(글은 글 자체가 메모라 붙이지 않는다)
+  const [memo, setMemo] = useState('');
 
   useEffect(() => () => clearTimeout(closeTimer.current), []);
 
@@ -70,7 +74,7 @@ export default function Share() {
     try {
       for (const material of plan.materials.slice(doneCount.current)) {
         try {
-          await store.save(material);
+          await store.save(withMemo(material, memo));
         } catch (e) {
           // 너무 큰 사진은 다시 시도해도 안 되니 빼고 다음 것을 저장한다.
           if (!(e instanceof SaveError && e.reason === 'too_large')) throw e;
@@ -197,6 +201,11 @@ export default function Share() {
               <Text style={[type.caption, styles.muted, styles.fill]}>
                 사진마다 따로 저장돼요. 저장하면 보던 화면으로 돌아가고, 정리는 repick에서 이어서 해요.
               </Text>
+            )}
+            {features.memoAnywhere && plan.materials.some((m) => m.kind !== 'text') && (
+              <View style={styles.fill}>
+                <MemoField value={memo} onChange={setMemo} disabled={state === 'saving'} />
+              </View>
             )}
           </>
         )}

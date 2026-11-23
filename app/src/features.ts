@@ -19,4 +19,6 @@ export const features = {
   autoRefresh: true,
   /** 설정에 ‘내 정리 기준’: AI가 정리할 때 따를 기준을 내 말로 적는다(서버 my-rules) */
   myRules: true,
+  /** 사진 저장·공유 저장 화면에 ‘메모 덧붙이기’ 칸(링크 저장 화면과 같은 모양). 서버 memo-clue가 단서로 쓴다 */
+  memoAnywhere: true,
 };
