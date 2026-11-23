@@ -28,19 +28,31 @@ class WordSearch {
 
     private final SearchService search;
     private final boolean enabled;
+    private final boolean spoken;
 
-    WordSearch(SearchService search, @Value("${repick.features.multi-word-search:false}") boolean enabled) {
+    WordSearch(SearchService search, @Value("${repick.features.multi-word-search:false}") boolean enabled,
+               @Value("${repick.features.spoken-query:false}") boolean spoken) {
         this.search = search;
         this.enabled = enabled;
+        this.spoken = spoken;
     }
 
     List<SearchService.Hit> search(CurrentAccount account, String rawQuery) {
         var phrase = search.search(account, rawQuery);
-        var words = enabled ? words(rawQuery) : List.<String>of();
-        if (words.size() < 2) return phrase;
+        var words = words(rawQuery);
+        // 낱말 하나: 그대로는 못 찾았으면 조사를 뗀 말로 한 번 더 찾는다(‘르템플은’ → ‘르템플’).
+        if (spoken && words.size() == 1 && phrase.isEmpty()) return word(account, words.getFirst());
+        if (!enabled || words.size() < 2) return phrase;
         var perWord = new ArrayList<List<SearchService.Hit>>();
-        for (var word : words) perWord.add(search.search(account, word));
+        for (var word : words) perWord.add(word(account, word));
         return rank(phrase, perWord);
+    }
+
+    /** 낱말 하나로 찾는다. 기능 ‘말하듯 적어도 찾기’가 켜져 있고 아무것도 없으면 조사를 뗀 말로 다시 찾는다. */
+    private List<SearchService.Hit> word(CurrentAccount account, String word) {
+        var hits = search.search(account, word);
+        var stem = spoken && hits.isEmpty() ? SpokenQuery.stem(word) : null;
+        return stem == null ? hits : search.search(account, stem);
     }
 
     /** 검색어의 낱말(공백으로 나눔, 한 글자 낱말과 같은 낱말은 뺀다). */
