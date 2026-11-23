@@ -6,4 +6,7 @@
  * 더하기: ① 여기에 한 줄 ② 기능 파일을 새로 만든다 ③ 기존 화면에는 `features.<이름>`으로 감싼 연결만 넣는다.
  * 빼기: 스위치를 false로 둔다. 아주 없애려면 docs/features.md에 적힌 그 기능의 커밋을 되돌린다(git revert).
  */
-export const features = {};
+export const features = {
+  /** 보관함 묶어 보기가 서버의 자료별 정리 값을 쓴다: 지역은 두 단계(시·도 > 시·군·구, 나라 > 도시), 종류는 큰 종류 */
+  groupFacets: true,
+};

@@ -4,13 +4,16 @@ import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-na
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionBar, RangeRow, toggled, useAddToBundle } from '../../bundles';
 import { store } from '../../core/expo';
+import type { Group } from '../../core/groups';
 import { useDeleteMaterials } from '../../deletion';
 import { Button, Chip } from '../../design';
+import { useFacets } from '../../facets';
 import { useFixture, useScreenParams } from '../../fixture';
+import { GroupRows } from '../../groupRows';
+import { facetGroups, LIBRARY_VIEWS, type LibraryView, usesFacets } from '../../groupViews';
 import {
   BudgetBanner,
   type Card,
-  CompactRow,
   dayGroup,
   MaterialCard,
   TARGET_TYPE,
@@ -21,7 +24,7 @@ import {
   useMaterials,
 } from '../../materials';
 import { NarrowButton } from '../../narrow';
-import { groupBy, type GroupView, usePurposeGroups } from '../../grouping';
+import { groupBy, usePurposeGroups } from '../../grouping';
 import { Icon } from '../../icons';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { useHideSave } from './_layout';
@@ -92,10 +95,12 @@ export default function Library() {
   const match = (c: Card, f: string) =>
     f === 'all' || (f === 'pending' ? !!c.badge : f === 'etc' ? !c.badge && !(c.targetType && c.targetType in TYPE_FILTERS) : c.targetType === f);
   // [로컬 시연 전용] 그룹 보기: 최근(날짜) | 목적(AI) | 지역 | 종류
-  const [view, setView] = useState<GroupView>('recent');
+  const [view, setView] = useState<LibraryView>('recent');
+  // 서버의 자료별 정리 값(지역 두 단계·큰 종류). 못 받으면 null이고 예전 낱말 규칙으로 묶는다.
+  const facets = useFacets(usesFacets);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const purpose = usePurposeGroups(view === 'purpose', cards);
-  let groups: { name: string; cards: Card[]; note?: string }[] = [];
+  let groups: Group<Card>[] = [];
   if (view === 'recent') {
     for (const c of cards.filter((c) => match(c, filter))) {
       const name = dayGroup(c.savedAt);
@@ -105,7 +110,7 @@ export default function Library() {
   } else if (view === 'purpose') {
     groups = purpose.groups;
   } else {
-    groups = groupBy(view, cards);
+    groups = facetGroups(view, cards, facets) ?? groupBy(view, cards);
   }
   const filters = [
     { key: 'all', label: `전체 ${cards.length}` },
@@ -128,7 +133,7 @@ export default function Library() {
 
   return (
     <SafeAreaView style={styles.screen} edges={[]}>
-      <FlatList<Card | { name: string; cards: Card[] }>
+      <FlatList<Card | Group<Card>>
         data={selected ? (hits === 'unavailable' ? [] : visible) : groups}
         keyExtractor={(row) => ('id' in row ? row.id : `g:${row.name}`)}
         keyboardShouldPersistTaps="handled"
@@ -154,12 +159,7 @@ export default function Library() {
               </Pressable>
               {'note' in item && typeof item.note === 'string' && item.note ? <Text style={[type.caption, styles.secondary]}>{item.note}</Text> : null}
               {!closed.has(item.name) && <View style={styles.groupCard}>
-                {item.cards.map((c, i) => (
-                  <View key={c.id}>
-                    {i > 0 && <View style={styles.divider} />}
-                    <CompactRow card={c} />
-                  </View>
-                ))}
+                <GroupRows group={item} />
               </View>}
             </View>
           )
@@ -233,14 +233,7 @@ export default function Library() {
                     <Text style={[type.caption, styles.muted]}>자료 {cards.length}</Text>
                   </View>
                   <View style={styles.views}>
-                    {(
-                      [
-                        ['recent', '최근'],
-                        ['purpose', '목적'],
-                        ['region', '지역'],
-                        ['kind', '종류'],
-                      ] as const
-                    ).map(([k, label]) => (
+                    {LIBRARY_VIEWS.map(({ key: k, label }) => (
                       <Pressable
                         key={k}
                         style={[styles.viewTab, view === k && styles.viewTabOn]}
@@ -329,7 +322,6 @@ const styles = StyleSheet.create({
   viewTab: { flex: 1, alignItems: 'center', paddingVertical: space.s8, borderRadius: radius.thumb },
   viewTabOn: { backgroundColor: colors.bgPage },
   groupCard: { backgroundColor: colors.bgPage, borderRadius: radius.card, paddingHorizontal: space.s14, paddingVertical: space.s4 },
-  divider: { height: size.border, backgroundColor: colors.borderSubtle },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s6 },
   screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { paddingHorizontal: space.s16, paddingBottom: 160, gap: space.s14 },

@@ -1,0 +1,108 @@
+import { type Facet, groupByKind, groupByRegion, indexFacets, kindGroupsOf, regionLevels } from './groups';
+
+const KINDS = ['음식점', '술집·바', '매장·쇼핑', '패션', '뷰티'];
+const facet = (id: string, over: Partial<Facet> = {}): Facet => ({
+  id,
+  kinds: [],
+  topics: [],
+  regions: [],
+  source: null,
+  targets: [],
+  bundles: [],
+  ...over,
+});
+const cards = (...ids: string[]) => ids.map((id) => ({ id }));
+const index = (...materials: Facet[]) => indexFacets({ kindGroups: KINDS, materials });
+const shape = (groups: { name: string; cards: { id: string }[]; note?: string; sections?: { name: string; cards: { id: string }[] }[] }[]) =>
+  groups.map((g) => ({
+    name: g.name,
+    ids: g.cards.map((c) => c.id).join(','),
+    ...(g.note ? { note: g.note } : {}),
+    ...(g.sections ? { sections: g.sections.map((s) => `${s.name}:${s.cards.map((c) => c.id).join(',')}`) } : {}),
+  }));
+
+test('지역은 시·도 > 시·군·구, 나라 > 도시 두 단계로 읽는다', () => {
+  expect(regionLevels({ name: '중구', parent: '서울특별시' })).toEqual(['서울특별시', '중구']);
+  expect(regionLevels({ name: '서울특별시', parent: null })).toEqual(['서울특별시', null]);
+  expect(regionLevels({ name: '일본 후쿠오카 텐진', parent: null })).toEqual(['일본', '후쿠오카']);
+  expect(regionLevels({ name: '일본', parent: null })).toEqual(['일본', null]);
+  // 나라 목록에 없는 글은 나누지 않는다.
+  expect(regionLevels({ name: '홍대 앞', parent: null })).toEqual(['홍대 앞', null]);
+});
+
+test('지역으로 묶으면 큰 지역 안을 작은 지역으로 나누고 지역 없는 자료는 맨 뒤에 둔다', () => {
+  const groups = groupByRegion(
+    cards('a', 'b', 'c', 'd', 'e', 'f'),
+    index(
+      facet('a', { regions: [{ name: '중구', parent: '서울특별시' }] }),
+      facet('b', { regions: [{ name: '마포구', parent: '서울특별시' }] }),
+      facet('c', { regions: [{ name: '중구', parent: '서울특별시' }] }),
+      facet('d', { regions: [{ name: '일본 후쿠오카', parent: null }] }),
+      facet('e'),
+      facet('f', { regions: [{ name: '일본 후쿠오카 텐진', parent: null }] }),
+    ),
+  );
+  expect(shape(groups)).toEqual([
+    { name: '서울특별시', ids: 'a,b,c', sections: ['중구:a,c', '마포구:b'] },
+    // 작은 지역이 하나뿐이면 나누지 않고 이름만 적는다.
+    { name: '일본', ids: 'd,f', note: '후쿠오카' },
+    { name: '지역 없음', ids: 'e' },
+  ]);
+});
+
+test('큰 지역만 있는 자료는 ‘그 밖’에 모으고, 여러 지역을 가진 자료는 지역마다 들어간다', () => {
+  const groups = groupByRegion(
+    cards('a', 'b', 'c'),
+    index(
+      facet('a', { regions: [{ name: '서울특별시', parent: null }] }),
+      facet('b', { regions: [{ name: '중구', parent: '서울특별시' }, { name: '일본 오사카', parent: null }] }),
+      // 한 자료의 두 항목이 같은 지역이면 한 번만 들어간다.
+      facet('c', { regions: [{ name: '중구', parent: '서울특별시' }, { name: '중구', parent: '서울특별시' }] }),
+    ),
+  );
+  expect(shape(groups)).toEqual([
+    { name: '서울특별시', ids: 'a,b,c', sections: ['중구:b,c', '그 밖:a'] },
+    { name: '일본', ids: 'b', note: '오사카' },
+  ]);
+});
+
+test('정리 값이 없는 자료는 카드의 지역 글로 묶는다', () => {
+  const groups = groupByRegion([{ id: 'a', region: '일본 후쿠오카' }, { id: 'b' }], index());
+  expect(shape(groups)).toEqual([
+    { name: '일본', ids: 'a', note: '후쿠오카' },
+    { name: '지역 없음', ids: 'b' },
+  ]);
+});
+
+test('큰 종류는 모델이 고른 값이 먼저이고, 없으면 자세한 종류의 낱말로 고른다', () => {
+  expect(kindGroupsOf(['음식점', '타코야키 가게'], KINDS)).toEqual(['음식점']);
+  expect(kindGroupsOf(['라멘 체인'], KINDS)).toEqual(['음식점']);
+  expect(kindGroupsOf(['의류 매장'], KINDS)).toEqual(['매장·쇼핑']);
+  expect(kindGroupsOf(['바·술집', '이자카야'], KINDS)).toEqual(['술집·바']);
+  expect(kindGroupsOf(['커뮤니티'], KINDS)).toEqual(['그 밖의 종류']);
+  expect(kindGroupsOf([], KINDS)).toEqual(['대상 없음']);
+  // 큰 종류 목록에 없는 이름으로는 고르지 않는다.
+  expect(kindGroupsOf(['조리도구'], KINDS)).toEqual(['그 밖의 종류']);
+});
+
+test('종류로 묶으면 큰 종류 그룹 아래에 자세한 종류를 적고 ‘없음’ 그룹은 맨 뒤에 둔다', () => {
+  const groups = groupByKind(
+    cards('a', 'b', 'c', 'd', 'e', 'f'),
+    index(
+      facet('a', { kinds: ['음식점', '타코야키 가게'] }),
+      facet('b', { kinds: ['라멘집'] }),
+      facet('c', { kinds: ['커뮤니티'] }),
+      facet('d'),
+      facet('e', { kinds: ['레더 재킷'] }),
+      // 한 자료에 대상이 둘이면 큰 종류마다 들어가고, 자세한 종류는 자기 그룹 아래에만 적는다.
+      facet('f', { kinds: ['라멘 체인', '마스크팩'] }),
+    ),
+  );
+  expect(shape(groups)).toEqual([
+    { name: '음식점', ids: 'a,b,f', note: '타코야키 가게 · 라멘집 · 라멘 체인' },
+    { name: '패션', ids: 'e', note: '레더 재킷' },
+    { name: '뷰티', ids: 'f', note: '마스크팩' },
+    { name: '그 밖의 종류', ids: 'c' },
+    { name: '대상 없음', ids: 'd' },
+  ]);
+});

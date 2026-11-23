@@ -1310,6 +1310,19 @@ export function createStore({
       }
     },
 
+    /** 보관함 묶어 보기에 쓰는 자료별 정리 값(features.groupFacets). 못 읽거나 서버 기능이 꺼져 있으면 `unavailable`이다. */
+    async materialFacets(): Promise<import('./groups').Facets | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      try {
+        const response = await fetch(`${baseUrl}/api/material-facets`, { headers: authHeader(session.token) });
+        if (!response.ok) return 'unavailable';
+        return await response.json();
+      } catch {
+        return 'unavailable';
+      }
+    },
+
     /** 대상 탭 목록. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */
     async targets(query: { sort?: 'recent' | 'name' | 'count'; kind?: string; q?: string }): Promise<TargetList | 'unavailable'> {
       const session = await auth.current();
