@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReviewList } from '../core/store';
 import { StatusBadge } from '../design';
 import { Icon } from '../icons';
+import { InboxSuggestions, useInboxSuggestions } from '../inbox';
 import { useReview } from '../materials';
 import { colors, radius, screenTop, size, space, type } from '../ui';
 
@@ -122,6 +123,8 @@ export default function Review() {
   const of = (category: Task['category']) => entries.filter((e) => e.tasks.some((t) => t.category === category));
   const suggestionProblems = review && review !== 'unavailable' ? review.suggestionProblems : 0;
   const problems = of('problem');
+  // 묶음 제안도 이 화면에서 함께 보인다(features.inbox). 없거나 기능이 꺼져 있으면 null
+  const inbox = useInboxSuggestions();
 
   return (
     <View style={styles.screen}>
@@ -136,7 +139,7 @@ export default function Review() {
           <Text style={[type.body, styles.empty]}>불러오는 중…</Text>
         ) : review === 'unavailable' ? (
           <Text style={[type.body, styles.empty]}>연결되면 볼 수 있어요.</Text>
-        ) : entries.length === 0 && !suggestionProblems ? (
+        ) : entries.length === 0 && !suggestionProblems && !inbox ? (
           <Text style={[type.body, styles.empty]}>확인할 내용이 없어요.</Text>
         ) : (
           <>
@@ -152,6 +155,7 @@ export default function Review() {
                 <StatusBadge tone="danger" label="제안 문제" />
               </Pressable>
             )}
+            {inbox && <InboxSuggestions fresh={inbox} />}
           </>
         )}
       </ScrollView>

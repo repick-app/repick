@@ -23,4 +23,6 @@ export const features = {
   memoAnywhere: true,
   /** 보관함을 보는 동안 정리가 끝난 자료를 ‘방금 정리했어요’ 띠로 알린다(앱 안 표시, 푸시 아님) */
   agentReport: true,
+  /** ‘확인할 내용’ 화면에서 묶음 제안도 함께 보인다 */
+  inbox: true,
 };
