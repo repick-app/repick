@@ -21,4 +21,6 @@ export const features = {
   myRules: true,
   /** 사진 저장·공유 저장 화면에 ‘메모 덧붙이기’ 칸(링크 저장 화면과 같은 모양). 서버 memo-clue가 단서로 쓴다 */
   memoAnywhere: true,
+  /** 보관함을 보는 동안 정리가 끝난 자료를 ‘방금 정리했어요’ 띠로 알린다(앱 안 표시, 푸시 아님) */
+  agentReport: true,
 };

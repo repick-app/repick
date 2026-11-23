@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AgentReport } from '../../agentReport';
 import { ActionBar, RangeRow, toggled, useAddToBundle } from '../../bundles';
 import { store } from '../../core/expo';
 import type { Group } from '../../core/groups';
@@ -219,6 +220,7 @@ export default function Library() {
               </View>
               <OfflineBanner />
               <BudgetBanner cards={cards} />
+              <AgentReport cards={cards} />
               <View style={styles.searchRow}>
                 <View style={styles.searchField}>
                   <SearchBar variant="library" />

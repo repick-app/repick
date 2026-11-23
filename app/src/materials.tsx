@@ -29,7 +29,7 @@ export type Card = {
 };
 
 /** 서버 처리 상태의 카드 배지(명세의 배지 일곱 가지 중 서버 쪽) */
-const PROCESSING_BADGE: Record<Processing, string | undefined> = {
+export const PROCESSING_BADGE: Record<Processing, string | undefined> = {
   processing: '저장됨 · 정리 중',
   waiting_budget: '정리 대기',
   problem: '정리 문제',
