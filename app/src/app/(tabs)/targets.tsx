@@ -5,11 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { TargetCard, TargetList } from '../../core/store';
 import { BottomSheet, Button, Chip, TargetCard as TargetCardView, type Tone } from '../../design';
+import { features } from '../../features';
 import { useFixture } from '../../fixture';
 import { Icon } from '../../icons';
 import { LibrarySwitch } from '../../librarySwitch';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { type Progress, useProgressMap } from '../../targetActions';
+import { TargetSheetFilters, targetViewLabel } from '../../targetFilters';
 
 type Sort = 'recent' | 'name' | 'count';
 
@@ -152,7 +154,8 @@ export default function Targets() {
                 </Pressable>
               ) : null}
             </View>
-            {!q && data && data.kinds.length > 0 && (
+            {/* 단순한 화면(features.simpleUi): 종류·진행 상태 칩은 ‘보기’ 시트 안에 있다. */}
+            {!features.simpleUi && !q && data && data.kinds.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                 {[{ id: null, name: '전체' }, ...data.kinds].map((k) => (
                   <Chip
@@ -165,7 +168,7 @@ export default function Targets() {
                 ))}
               </ScrollView>
             )}
-            {!q && hasProgress && (
+            {!features.simpleUi && !q && hasProgress && (
               <View style={styles.stages}>
                 {(
                   [
@@ -197,7 +200,11 @@ export default function Targets() {
                   </Text>
                   {!q && (
                     <Pressable onPress={() => setSorting(true)} accessibilityRole="button" style={styles.row}>
-                      <Text style={[type.label, styles.text]}>{SORTS.find((s) => s.key === sort)?.label}</Text>
+                      <Text style={[type.label, styles.text]}>
+                        {features.simpleUi
+                          ? targetViewLabel(SORTS.find((s) => s.key === sort)?.label ?? '', data.kinds.find((k) => k.id === kind)?.name, stage)
+                          : SORTS.find((s) => s.key === sort)?.label}
+                      </Text>
                       <Icon name="down" color={colors.textPrimary} size={size.icon14} />
                     </Pressable>
                   )}
@@ -274,7 +281,7 @@ export default function Targets() {
           </>
         )}
       </ScrollView>
-      <BottomSheet visible={sorting} onClose={() => setSorting(false)} title="정렬">
+      <BottomSheet visible={sorting} onClose={() => setSorting(false)} title={features.simpleUi ? '보기' : '정렬'}>
         {SORTS.map((s) => (
           <Pressable
             key={s.key}
@@ -290,6 +297,30 @@ export default function Targets() {
             {s.key === sort && <Icon name="check-alt" color={colors.actionPrimary} size={size.iconSmall} />}
           </Pressable>
         ))}
+        {features.simpleUi && data && !q && (
+          <TargetSheetFilters
+            kinds={data.kinds}
+            kind={kind}
+            onKind={(id) => {
+              setKind(id);
+              setSorting(false);
+            }}
+            stage={stage}
+            onStage={(next) => {
+              setStage(next);
+              setSorting(false);
+            }}
+            stageCounts={
+              hasProgress
+                ? {
+                    all: data.targets.length,
+                    want: Object.values(progress).filter((p) => p === 'want').length,
+                    done: Object.values(progress).filter((p) => p === 'done').length,
+                  }
+                : undefined
+            }
+          />
+        )}
       </BottomSheet>
     </View>
   );
