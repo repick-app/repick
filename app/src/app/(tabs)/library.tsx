@@ -13,6 +13,7 @@ import { useFacets } from '../../facets';
 import { features } from '../../features';
 import { useFixture, useScreenParams } from '../../fixture';
 import { GroupRows } from '../../groupRows';
+import { BackToHome } from '../../homeShelves';
 import { LIBRARY_VIEWS, type LibraryView, usesFacets, viewGroups } from '../../groupViews';
 import {
   BudgetBanner,
@@ -101,7 +102,8 @@ export default function Library() {
     f === 'all' || (f === 'pending' ? !!c.badge : f === 'etc' ? !c.badge && !(c.targetType && c.targetType in TYPE_FILTERS) : c.targetType === f);
   // [로컬 시연 전용] 그룹 보기: 최근(날짜) | 목적(AI) | 지역 | 종류
   // 카테고리 보관함(features.categoryLibrary): 처음부터 종류 카테고리로 연다.
-  const [view, setView] = useState<LibraryView>(features.categoryLibrary ? 'kind' : 'recent');
+  // 한 화면(features.oneScreen): 카테고리는 홈에 있으므로 이 화면은 ‘전체 자료’(최근 저장순 목록과 선택)만 맡는다.
+  const [view, setView] = useState<LibraryView>(features.categoryLibrary && !features.oneScreen ? 'kind' : 'recent');
   // 서버의 자료별 정리 값(지역 두 단계·큰 종류). 못 받으면 null이고 예전 낱말 규칙으로 묶는다.
   const facets = useFacets(usesFacets, cards.filter((c) => c.badge).length);
   const [closed, setClosed] = useState<Set<string>>(new Set());
@@ -215,9 +217,10 @@ export default function Library() {
           ) : (
             // D1 130:1218 보관함 홈
             <View style={styles.head}>
+              {features.oneScreen && <BackToHome />}
               <View style={styles.header}>
                 <Text style={[type.title, styles.title]} accessibilityRole="header">
-                  보관함
+                  {features.oneScreen ? `전체 자료 ${cards.length}` : '보관함'}
                 </Text>
                 {cards.length > 0 && (
                   <Pressable onPress={() => setSelected(new Set())} accessibilityRole="button" hitSlop={8}>
@@ -245,7 +248,7 @@ export default function Library() {
               {cards.length > 0 && (
                 <>
                   {/* 단순한 화면: 보기 탭 다섯 개와 거르기 칩을 ‘보기’ 버튼 하나(아래 시트)로 모은다. */}
-                  {features.simpleUi && (
+                  {features.simpleUi && !features.oneScreen && (
                     <ViewPicker
                       count={cards.length}
                       views={LIBRARY_VIEWS}

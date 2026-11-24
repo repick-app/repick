@@ -10,6 +10,7 @@ import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isOnline, session, store } from '../core/expo';
 import type { SessionState } from '../core/session';
+import { features } from '../features';
 import { useFixture } from '../fixture';
 import { colors, radius, size, space, type } from '../ui';
 
@@ -140,7 +141,7 @@ function App() {
         {/* 같은 id라 새 링크는 화면을 쌓지 않고 이 화면의 프레임만 바꾼다(이전 프레임의 열린 시트가 남지 않게). */}
         <Stack.Screen name="design/[frame]" dangerouslySingular={() => 'design'} />
       </Stack>
-      {notice && <NoticeToast text={notice} aboveTabs={segments[0] === '(tabs)'} />}
+      {notice && <NoticeToast text={notice} aboveTabs={segments[0] === '(tabs)' && !features.oneScreen} />}
     </AuthState.Provider>
   );
 }

@@ -8,6 +8,7 @@ import { store } from '../../core/expo';
 import { objectParticle } from '../../core/korean';
 import type { SuggestionList } from '../../core/store';
 import { features } from '../../features';
+import { BackToHome } from '../../homeShelves';
 import { LibrarySwitch } from '../../librarySwitch';
 import { colors, radius, screenTop, space, type } from '../../ui';
 
@@ -42,6 +43,7 @@ export default function Collections() {
       contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}
       keyboardShouldPersistTaps="handled"
     >
+      {features.oneScreen && <BackToHome />}
       <View style={styles.row}>
         <Text style={[type.heading, styles.title]} accessibilityRole="header">
           묶음

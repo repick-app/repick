@@ -28,7 +28,10 @@ export function ViewPicker({
   filters,
   filter,
   onFilter,
+  title,
 }: {
+  /** 왼쪽 제목. 없으면 ‘자료 N’ */
+  title?: string;
   count: number;
   views: Option[];
   view: string;
@@ -45,7 +48,7 @@ export function ViewPicker({
   return (
     <>
       <View style={styles.row}>
-        <Text style={[type.heading, styles.title]}>자료 {count}</Text>
+        <Text style={[type.heading, styles.title]}>{title ?? `자료 ${count}`}</Text>
         <Pressable
           style={styles.pick}
           onPress={() => setOpen(true)}

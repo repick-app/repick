@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../core/expo';
 import type { ConditionCandidates, NarrowHit, SearchField, SearchHit, ServerMaterial } from '../core/store';
 import type { components } from '../api/schema';
+import { features } from '../features';
 import { useFixture } from '../fixture';
 import { Icon } from '../icons';
 import { type Evidence, MaterialCard, QuickTerms, serverCard, useOnline } from '../materials';
@@ -254,7 +255,8 @@ export default function Search() {
                 {narrowing && (
                   <Tip onPress={clearConditions} label="조건 빼고 다시 찾기">· 좁혀 찾기 조건 ‘{filterLabels(filters).join(' · ')}’를 빼고 다시 찾기</Tip>
                 )}
-                {query.trim() !== '' && <Tip onPress={() => router.push('/targets')} label="대상 탭에서 찾기">· 같은 단어로 대상 탭에서 찾기</Tip>}
+                {/* 한 화면(features.oneScreen): 탭이 없으므로 ‘대상 탭’으로 보내는 줄을 뺀다. */}
+                {query.trim() !== '' && !features.oneScreen && <Tip onPress={() => router.push('/targets')} label="대상 탭에서 찾기">· 같은 단어로 대상 탭에서 찾기</Tip>}
                 {excludedCount > 0 && (
                   <Tip onPress={() => setShowExcluded(true)} label={`넣지 않은 자료 보기 · ${excludedCount}`}>· 다른 항목에만 맞아 넣지 않은 자료 {excludedCount}개 보기</Tip>
                 )}

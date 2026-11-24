@@ -9,6 +9,7 @@ import { freshSuggestions, useBundles, useSuggestions } from '../../bundles';
 import { Logo, SectionHeader } from '../../design';
 import { features } from '../../features';
 import { HomeBrowse } from '../../homeBrowse';
+import { HomeShelves } from '../../homeShelves';
 import { useFixture } from '../../fixture';
 import { Icon } from '../../icons';
 import {
@@ -55,6 +56,8 @@ export default function Home() {
   const guide = features.homeGuide && !fixture;
   // AI 제안 카드(features.aiCard): 머리의 ‘확인할 내용’ 알약과 한 줄짜리 ‘묶음 제안’을 카드 하나로 모은다.
   const aiCard = features.aiCard && !fixture;
+  // 한 화면(features.oneScreen): 하단 탭 없이 묶음·카테고리·최근 저장까지 홈에 차례로 놓는다. 재로그인 필요와 고정 데이터 화면은 원래 홈이다.
+  const one = features.oneScreen && !fixture && !reauth;
   const hideSave = useHideSave();
   useFocusEffect(
     useCallback(() => {
@@ -110,7 +113,7 @@ export default function Home() {
       {/* 바로 보기의 칩이 같은 자리 일을 하므로(눌러서 좁히기) 자주 나온 말은 겹치지 않게 뺀다. */}
       {!browse && <QuickTerms title="내 보관함에서 자주 나온 말" />}
       {/* 기능 나누기(features.separate): 묶음은 묶음 탭에서만 본다. */}
-      {!features.separate && frequent.length > 0 && (
+      {!features.separate && !one && frequent.length > 0 && (
         <>
           <SectionHeader title="자주 여는 묶음" link="묶음 전체" onLink={() => router.navigate('/collections')} />
           <View style={styles.frequent}>
@@ -133,7 +136,7 @@ export default function Home() {
       {/* 기능 나누기: 홈의 AI 제안은 정리 확인(확인할 내용)만. 묶음 제안은 묶음 탭에서 본다. */}
       {aiCard && !reauth && <AiSuggestions review={review} suggestions={features.separate ? null : suggestions} />}
       {/* 기능 나누기: 방금 정리한 자료 알림은 저장하는 곳(홈)에서 본다. */}
-      {features.separate && !reauth && !fixture && <AgentReport cards={cards} />}
+      {(features.separate || one) && !reauth && !fixture && <AgentReport cards={cards} />}
       {!aiCard && fresh && fresh.count > 0 && (
         <Pressable style={styles.suggestion} onPress={() => router.push('/suggestions')} accessibilityRole="button">
           <Text style={[type.label, styles.suggestionText]} numberOfLines={1}>
@@ -142,7 +145,9 @@ export default function Home() {
           <Text style={[type.label, { color: colors.actionPrimary }]}>보기</Text>
         </Pressable>
       )}
-      {browse ? (
+      {one ? (
+        <HomeShelves cards={cards} />
+      ) : browse ? (
         <HomeBrowse cards={cards} />
       ) : cards.length ? (
         <>

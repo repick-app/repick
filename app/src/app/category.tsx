@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { categoryEmoji } from '../core/categories';
 import { groupByRegion, type Section } from '../core/groups';
 import { useFacets } from '../facets';
+import { features } from '../features';
 import { GroupRows } from '../groupRows';
 import { type LibraryView, viewGroups } from '../groupViews';
 import { Icon } from '../icons';
@@ -39,7 +40,7 @@ export default function Category() {
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" style={styles.back} hitSlop={8}>
             <Icon name="back" color={colors.textPrimary} size={size.icon} />
-            <Text style={[type.heading, styles.primary]}>보관함</Text>
+            <Text style={[type.heading, styles.primary]}>{features.oneScreen ? '홈' : '보관함'}</Text>
           </Pressable>
         </View>
         <View style={styles.titleRow}>

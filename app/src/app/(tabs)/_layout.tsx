@@ -16,7 +16,8 @@ export default function TabsLayout() {
       <View style={styles.root}>
         <Tabs
           screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bgGround } }}
-          tabBar={({ state, navigateToTab }) => (
+          // 한 화면(features.oneScreen): 하단 탭을 그리지 않는다. 홈에서 다 하고, 다른 화면은 홈으로 돌아가는 줄을 둔다.
+          tabBar={({ state, navigateToTab }) => features.oneScreen ? null : (
             <TabBar
               active={state.routes[state.index].name}
               onPress={(name) => {
@@ -34,7 +35,7 @@ export default function TabsLayout() {
           <Tabs.Screen name="agent" options={{ title: '에이전트' }} />
         </Tabs>
         {/* 기능 나누기(features.separate): 저장은 홈의 ‘저장하는 방법’에서만 한다(다른 탭의 떠 있는 버튼을 뺀다). */}
-        {!saveHidden && !(features.separate && features.homeGuide) && <SaveButton onPress={() => router.push('/save')} />}
+        {!saveHidden && !(features.separate && features.homeGuide) && !features.oneScreen && <SaveButton onPress={() => router.push('/save')} />}
       </View>
     </HideSave.Provider>
   );
