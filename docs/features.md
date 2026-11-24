@@ -58,9 +58,11 @@
 | `772ea49` | (준비) 타일 모음: 카테고리 타일을 `tiles.tsx`로 빼서 보관함과 묶음 탭이 같은 모양을 쓴다 | — | — | `app/src/tiles.tsx`, `categoryGrid.tsx` | 카테고리 보관함 |
 | `ce4ccb1` | 기능 나누기: 홈 = 저장하고 찾기(방금 저장 5개·정리 확인), 보관함 = 카테고리로 모아 보기, 묶음 = 묶음과 묶음 제안. 저장은 홈에서만, 묶음 제안은 묶음 탭에서만(다른 탭에서는 묶음 탭의 점) | — | `separate` | `app/src/tabBadge.ts`, 홈·보관함·묶음 탭·`tabBar.tsx`·`inbox.tsx`·`homeBrowse.tsx`의 연결 | 목적과 저장 방법 보이기(저장 줄), AI 제안 카드 |
 | `c6a4b18` | 묶음 쇼케이스: 묶음 탭을 타일로 보인다(최근에 본 묶음은 크게, 담긴 자료 이름·그림). 묶음 제안은 옆으로 넘기는 카드, 묶음이 없으면 쓰는 법 | `material-facets`(자료 이름) | `bundleShowcase` | `app/src/bundleShowcase.tsx`, `core/categories.ts`의 `bundleEmoji` | 타일 모음 |
+| `56ba378` | 한 화면: 하단 탭을 없애고 홈에 차례로 놓는다(저장하는 방법 → 검색 → AI 제안 → 묶음 줄 → 카테고리 타일 → 최근 저장). 묶음은 홈에서 열고 만들고, 카테고리는 ‘종류별 ▾’로 지역별·출처별로 바꾼다. 보관함 화면은 ‘전체 자료’(최근 저장순, 선택)로 남는다 | `material-facets`(카테고리) | `oneScreen` | `app/src/homeShelves.tsx`, 홈·보관함·묶음 탭·`(tabs)/_layout.tsx`·`category.tsx`·`search.tsx`·`viewPicker.tsx`의 연결 | 카테고리 보관함, 타일 모음, AI 제안 카드, 목적과 저장 방법 보이기 |
 
 ## 남은 조건
 
+- **한 화면(`oneScreen`)은 ‘탭 넷(홈·보관함·묶음·대상)’ 결정과 하단 탭 시안(47:425)·홈 시안(50:438)과 다르다.** 켜져 있는 동안 `separate`는 쓰이지 않고(`features.ts` 맨 아래에서 끈다), 묶음 탭 화면(`bundleShowcase`)과 하단 탭의 점(`tabBadge.ts`)은 화면에서 닿지 않는다. `false`로 두면 탭 셋 + 기능 나누기로 돌아간다.
 - 기능 나누기(`separate`)는 앞의 기능 몇 개를 덮는다: 홈의 거르기 칩(`homeBrowse`), 홈 카드의 묶음 제안(`aiCard`), 보관함의 방금 정리 알림(`agentReport`), 확인할 내용의 묶음 제안(`inbox`), 다른 탭의 ‘＋ 저장’. `separate`를 끄면 모두 돌아온다.
 - 묶음 쇼케이스(`bundleShowcase`)는 묶음 탭 시안(M1)과 다르고 타일 그림은 그림 문자(이모지)다.
 - **대상 탭 빼기(`hideTargets`)는 ‘탭 넷(홈·보관함·묶음·대상)’ 결정과 하단 탭 시안(47:425)과 다르다.** 대상 이름으로 찾기·정렬은 화면에서 닿지 않는다. 결정을 유지하려면 `false`로 둔다.
