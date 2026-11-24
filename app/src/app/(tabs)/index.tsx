@@ -23,6 +23,7 @@ import {
   useMaterials,
   useReview,
 } from '../../materials';
+import { QuickNote } from '../../quickNote';
 import { FirstGuide, PURPOSE, SaveWays } from '../../saveWays';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { useAuthState } from '../_layout';
@@ -67,7 +68,12 @@ export default function Home() {
     }, [guide, hideSave]),
   );
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}
+      // 바로 적기: 자판이 떠 있어도 ‘맡기기’가 한 번에 눌리게 한다.
+      keyboardShouldPersistTaps="handled"
+    >
       <View style={styles.header}>
         <Logo variant="home" />
         {hasReview && !aiCard && (
@@ -93,7 +99,8 @@ export default function Home() {
       <BudgetBanner cards={cards} />
       <Text style={[type.title, styles.text]}>무엇을 다시 찾을까요?</Text>
       {guide && <Text style={[type.caption, styles.purpose]}>{PURPOSE}</Text>}
-      {guide && !reauth && <SaveWays />}
+      {/* 바로 적기(features.quickNote): 저장 줄 대신 적는 칸을 둔다. */}
+      {guide && !reauth && (features.quickNote ? <QuickNote /> : <SaveWays />)}
       <View style={styles.searchTools}>
         <View style={styles.search}>
           <SearchBar />

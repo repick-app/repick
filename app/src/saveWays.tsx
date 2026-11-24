@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BottomSheet } from './design';
+import { features } from './features';
 import { Icon, type IconName } from './icons';
 import { pickPhotos } from './photos';
 import { colors, radius, size, space, type } from './ui';
@@ -54,13 +55,20 @@ export function SaveWays() {
           </Pressable>
         ))}
       </View>
-      <BottomSheet visible={shareOpen} onClose={() => setShareOpen(false)} title="다른 앱에서 저장하기" dense>
-        <Step no="1" text="보고 있는 앱(인스타그램·지도·브라우저·사진첩 등)에서 공유 버튼을 눌러요." />
-        <Step no="2" text="앱 목록에서 repick을 골라요." />
-        <Step no="3" text="‘저장’을 누르면 끝이에요. 정리는 repick이 이어서 해요." />
-        <Text style={[type.caption, styles.muted]}>캡처한 화면은 사진첩에서 공유하거나, 홈의 ‘사진·캡처’로 가져올 수 있어요.</Text>
-      </BottomSheet>
+      <ShareHowSheet visible={shareOpen} onClose={() => setShareOpen(false)} />
     </View>
+  );
+}
+
+/** 다른 앱에서 공유로 저장하는 방법 세 단계(홈 저장 줄과 ‘바로 적기’가 함께 쓴다) */
+export function ShareHowSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  return (
+    <BottomSheet visible={visible} onClose={onClose} title="다른 앱에서 저장하기" dense>
+      <Step no="1" text="보고 있는 앱(인스타그램·지도·브라우저·사진첩 등)에서 공유 버튼을 눌러요." />
+      <Step no="2" text="앱 목록에서 repick을 골라요." />
+      <Step no="3" text="‘저장’을 누르면 끝이에요. 정리는 repick이 이어서 해요." />
+      <Text style={[type.caption, styles.muted]}>캡처한 화면은 사진첩에서 공유하거나, 홈의 ‘사진·캡처’로 가져올 수 있어요.</Text>
+    </BottomSheet>
   );
 }
 
@@ -72,7 +80,15 @@ export function FirstGuide() {
   return (
     <View style={styles.guide}>
       <Text style={[type.heading, styles.primary]}>이렇게 써요</Text>
-      <Step no="1" title="저장" text="위의 ‘저장하는 방법’이나 다른 앱의 공유 버튼으로 사진·링크·메모를 남겨요." />
+      <Step
+        no="1"
+        title="저장"
+        text={
+          features.quickNote
+            ? '위 칸에 메모·링크를 적어 맡기거나, 사진·촬영·다른 앱의 공유 버튼으로 남겨요.'
+            : '위의 ‘저장하는 방법’이나 다른 앱의 공유 버튼으로 사진·링크·메모를 남겨요.'
+        }
+      />
       <Step no="2" title="정리" text="무엇인지(이름·종류·지역) AI가 알아보고 정리해요. 따로 분류하지 않아도 돼요." />
       <Step no="3" title="다시 찾기" text="기억나는 단어로 찾거나, 종류·지역별로 모아서 봐요." />
     </View>
