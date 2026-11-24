@@ -4,6 +4,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { reportLine } from '../../agentReport';
 import { store } from '../../core/expo';
+import { features } from '../../features';
+import { BackToHome } from '../../homeShelves';
 import { Icon } from '../../icons';
 import { useInboxSuggestions } from '../../inbox';
 import { PROCESSING_BADGE, useMaterials, useReview } from '../../materials';
@@ -48,23 +50,28 @@ export default function Agent() {
   const processing = cards.filter((c) => c.badge === PROCESSING_BADGE.processing).length;
   // 배지가 없는 자료 = 정리가 끝난 자료(최근 저장순)
   const organized = cards.filter((c) => !c.badge).slice(0, RECENT);
+  // 홈에서 연 에이전트 화면(탭이 아닐 때): 정리 기준과 배운 것만 보인다.
+  const only = features.agentBrief && !features.agentStructure;
   const vocabulary = AXES.map(([axis, label]) => [label, learned?.vocabulary[axis] ?? []] as const).filter(([, names]) => names.length);
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}>
+      {/* 에이전트 한마디(features.agentBrief): 탭이 아니라 홈에서 여는 화면이라 돌아가는 줄을 두고, 홈·묶음 탭에 있는 것은 다시 보이지 않는다. */}
+      {only && <BackToHome />}
       <Text style={[type.title, styles.text]} accessibilityRole="header">
         에이전트
       </Text>
+      {only && <Text style={[type.caption, styles.secondary]}>정리할 때 따르는 기준과, 고친 것에서 배운 것이에요.</Text>}
 
-      <Section title="물어볼 것">
+      {!only && <Section title="물어볼 것">
         {reviewCount > 0 && (
           <Row title={`확인할 내용 ${reviewCount}`} detail="바꿀지, 같은 대상인지 확인해 주세요" onPress={() => router.push('/review')} />
         )}
         {inbox && <Row title={`묶음 제안 ${inbox.count}`} detail={inbox.line} onPress={() => router.push('/suggestions')} />}
         {reviewCount === 0 && !inbox && <Text style={[type.body, styles.muted]}>지금은 물어볼 것이 없어요.</Text>}
-      </Section>
+      </Section>}
 
-      <Section title="최근에 정리한 것" note={processing > 0 ? `정리 중 ${processing}건` : undefined}>
+      {!only && <Section title="최근에 정리한 것" note={processing > 0 ? `정리 중 ${processing}건` : undefined}>
         {organized.length === 0 && <Text style={[type.body, styles.muted]}>아직 정리한 자료가 없어요.</Text>}
         {organized.map((card) => (
           <Row
@@ -73,7 +80,7 @@ export default function Agent() {
             onPress={() => router.push({ pathname: '/material/[id]', params: { id: card.id } })}
           />
         ))}
-      </Section>
+      </Section>}
 
       <Section title="내 정리 기준">
         <Row

@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReauthNotice } from '../../account';
+import { AgentBrief } from '../../agentBrief';
 import { AgentReport } from '../../agentReport';
 import { AiSuggestions } from '../../aiSuggestions';
 import { freshSuggestions, useBundles, useSuggestions } from '../../bundles';
@@ -97,8 +98,15 @@ export default function Home() {
       {reauth && <ReauthNotice />}
       <OfflineBanner />
       <BudgetBanner cards={cards} />
-      <Text style={[type.title, styles.text]}>무엇을 다시 찾을까요?</Text>
-      {guide && <Text style={[type.caption, styles.purpose]}>{PURPOSE}</Text>}
+      {/* 에이전트 한마디(features.agentBrief): 제목과 앱 설명 자리에 에이전트가 맡고 있는 것과 하고 있는 일을 말한다. */}
+      {features.agentBrief && !fixture && !reauth ? (
+        <AgentBrief cards={cards} />
+      ) : (
+        <>
+          <Text style={[type.title, styles.text]}>무엇을 다시 찾을까요?</Text>
+          {guide && <Text style={[type.caption, styles.purpose]}>{PURPOSE}</Text>}
+        </>
+      )}
       {/* 바로 적기(features.quickNote): 저장 줄 대신 적는 칸을 둔다. */}
       {guide && !reauth && (features.quickNote ? <QuickNote /> : <SaveWays />)}
       <View style={styles.searchTools}>

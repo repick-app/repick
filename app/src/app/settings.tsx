@@ -81,7 +81,8 @@ export default function Settings() {
           )}
         </View>
 
-        {features.myRules && signedIn && (
+        {/* 에이전트 한마디(features.agentBrief): 내 정리 기준은 홈의 에이전트 화면에서 연다(같은 길을 두 곳에 두지 않는다). */}
+        {features.myRules && !features.agentBrief && signedIn && (
           <View style={styles.card}>
             <Text style={[type.label, styles.cardLabel]}>정리</Text>
             <Row
