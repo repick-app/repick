@@ -21,7 +21,7 @@ const options: Option[] = [
       if (await pickPhotos()) router.replace('/save-photos');
     },
   },
-  { title: '촬영하기', name: '촬영', body: '지금 보고 있는 것을 찍어 저장', icon: 'camera', onPress: () => router.replace('/camera') },
+  { title: '촬영하기', name: '촬영', body: word('지금 보고 있는 것을 찍어 맡기기', '지금 보고 있는 것을 찍어 저장'), icon: 'camera', onPress: () => router.replace('/camera') },
   { title: '링크 붙여넣기', name: '링크', body: '웹 페이지·영상 주소', icon: 'link', onPress: () => router.replace('/save-link') },
   { title: '텍스트 메모', name: '텍스트', body: '직접 적거나 붙여넣은 글', icon: 'text', onPress: () => router.replace('/save-text') },
 ];
