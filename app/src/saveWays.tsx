@@ -63,7 +63,7 @@ export function SaveWays() {
 /** 다른 앱에서 공유로 저장하는 방법 세 단계(홈 저장 줄과 ‘바로 적기’가 함께 쓴다) */
 export function ShareHowSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   return (
-    <BottomSheet visible={visible} onClose={onClose} title="다른 앱에서 저장하기" dense>
+    <BottomSheet visible={visible} onClose={onClose} title={features.agentWords ? '다른 앱에서 맡기기' : '다른 앱에서 저장하기'} dense>
       <Step no="1" text="보고 있는 앱(인스타그램·지도·브라우저·사진첩 등)에서 공유 버튼을 눌러요." />
       <Step no="2" text="앱 목록에서 repick을 골라요." />
       <Step no="3" text="‘저장’을 누르면 끝이에요. 정리는 repick이 이어서 해요." />
@@ -82,7 +82,7 @@ export function FirstGuide() {
       <Text style={[type.heading, styles.primary]}>이렇게 써요</Text>
       <Step
         no="1"
-        title="저장"
+        title={features.agentWords ? '맡기기' : '저장'}
         text={
           features.quickNote
             ? '위 칸에 메모·링크를 적어 맡기거나, 사진·촬영·다른 앱의 공유 버튼으로 남겨요.'

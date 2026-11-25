@@ -119,7 +119,17 @@ const HINT: Partial<Record<State, string>> = {
 
 /** 누르기 전에 무엇으로 저장할지 알려 준다. */
 const KIND_HINT = (note: NonNullable<ReturnType<typeof noteToMaterial>>) =>
-  note.kind === 'text' ? '메모로 저장해요' : note.memo ? '링크로 저장하고, 적은 글은 메모로 붙여요' : '링크로 저장해요';
+  features.agentWords
+    ? note.kind === 'text'
+      ? '메모로 맡아 둘게요'
+      : note.memo
+        ? '링크로 맡고, 적은 글은 메모로 붙여 둘게요'
+        : '링크로 맡아 둘게요'
+    : note.kind === 'text'
+      ? '메모로 저장해요'
+      : note.memo
+        ? '링크로 저장하고, 적은 글은 메모로 붙여요'
+        : '링크로 저장해요';
 
 function Tool({ icon, label, name, onPress }: { icon: IconName; label: string; name?: string; onPress: () => void | Promise<void> }) {
   return (

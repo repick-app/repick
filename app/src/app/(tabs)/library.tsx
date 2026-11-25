@@ -331,7 +331,7 @@ export default function Library() {
         }
         ListEmptyComponent={
           categories ? undefined : (
-            <Text style={[type.body, styles.empty]}>{selected && hits ? '찾은 자료가 없어요.' : '저장한 자료가 여기에 모여요.'}</Text>
+            <Text style={[type.body, styles.empty]}>{selected && hits ? '찾은 자료가 없어요.' : features.agentWords ? '맡긴 자료가 여기에 모여요.' : '저장한 자료가 여기에 모여요.'}</Text>
           )
         }
         contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}

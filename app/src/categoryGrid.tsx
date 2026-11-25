@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { categoryEmoji, categoryPreview } from './core/categories';
 import type { Group } from './core/groups';
 import type { Card } from './materials';
+import { features } from './features';
 import { TileGrid } from './tiles';
 
 /**
@@ -12,7 +13,7 @@ import { TileGrid } from './tiles';
 export function CategoryGrid({ view, groups }: { view: string; groups: Group<Card>[] }) {
   return (
     <TileGrid
-      heroNote="가장 많이 저장했어요"
+      heroNote={features.agentWords ? '가장 많이 맡기셨어요' : '가장 많이 저장했어요'}
       tiles={groups.map((group) => ({
         key: group.name,
         emoji: categoryEmoji(view, group.name),
