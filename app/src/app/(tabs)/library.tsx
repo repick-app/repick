@@ -34,6 +34,7 @@ import { LibraryBrief } from '../../libraryBrief';
 import { LibrarySwitch } from '../../librarySwitch';
 import type { Step } from '../../core/libraryTalk';
 import { TalkLibrary } from '../../talkLibrary';
+import { MemoTags, type TagView } from '../../memoTags';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { ViewPicker } from '../../viewPicker';
 import { useHideSave } from './_layout';
@@ -47,10 +48,16 @@ export default function Library() {
   const fx = useFixture();
   // 대화에서 주고받은 것. 고르기 화면에 다녀와도 남게 여기서 든다.
   const [steps, setSteps] = useState<Step[]>([]);
+  // 스마트 폴더·태그에서 열어 본 서랍(안쪽으로 좁혀 들어간 순서). 고르기 화면에 다녀와도 남게 여기서 든다.
+  const [stack, setStack] = useState<TagView[]>([]);
   // 대화에서 연 고르기 화면(only: 그 자료만 놓고 고른다). null이면 대화다.
   const [select, setSelect] = useState<{ only?: string[] } | null>(null);
   if (features.talkLibrary && !fx && !features.oneScreen && !pick && !select) {
     return <TalkLibrary steps={steps} onSteps={setSteps} onSelect={(only) => setSelect({ only })} />;
+  }
+  // 스마트 폴더와 태그(features.memoTags): 보관함은 메모 앱의 정리 화면이다(memoTags.tsx). 고르는 동안은 원래 보관함(선택 모드)을 그린다.
+  if (features.memoTags && !fx && !features.oneScreen && !pick && !select) {
+    return <MemoTags stack={stack} onStack={setStack} onSelect={(only) => setSelect({ only })} />;
   }
   return <ClassicLibrary start={select} onEnd={() => setSelect(null)} />;
 }
