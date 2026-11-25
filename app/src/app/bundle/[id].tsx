@@ -2,9 +2,11 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FinishAction, useFinished } from '../../bundleFinish';
 import { PlanCard, PlanList, PlanShare, planOf, useChecks } from '../../bundlePlan';
 import { ActionBar, BackHeader, FailureBand, NameForm, sheetStyles, toggled } from '../../bundles';
 import { checkKey } from '../../core/bundlePlan';
+import { relativeDay } from '../../core/days';
 import { store } from '../../core/expo';
 import type { BundleCandidate, BundleDetail } from '../../core/store';
 import { Button } from '../../design';
@@ -77,6 +79,7 @@ export default function Bundle() {
   const destroy = () =>
     run('묶음을 삭제하지 못했어요', async () => {
       await store.deleteBundle(id);
+      finish.set(id, false);
       router.back();
     });
 
@@ -84,6 +87,9 @@ export default function Bundle() {
   const cards = bundle && bundle !== 'unavailable' ? bundle.materials.map(serverCard) : [];
   const checks = useChecks(cards.map(checkKey));
   const plan = features.bundleChecklist && !fixture ? planOf(cards, checks.isDone) : null;
+  // 묶음 끝내기(features.bundleFinish): 끝낸 묶음은 머리 카드가 정리해 말하고 추가 후보 안내를 멈춘다.
+  const finish = useFinished([id]);
+  const finishedAt = features.bundleFinish && plan ? (finish.at[id] ?? null) : null;
 
   const top = { paddingTop: screenTop(insets.top) };
   if (bundle === null) return <View style={styles.screen} />;
@@ -146,6 +152,7 @@ export default function Bundle() {
           <View style={styles.row}>
             <Text style={[type.caption, styles.meta]}>
               자료 {count} · {bundle.origin === 'manual' ? '내가 만든 묶음' : '제안으로 만든 묶음'}
+              {finishedAt ? ` · ${relativeDay(finishedAt)} 끝냄` : ''}
             </Text>
             <Pressable
               onPress={() => router.navigate({ pathname: '/library', params: { pick: id } })}
@@ -156,7 +163,7 @@ export default function Bundle() {
             </Pressable>
           </View>
         )}
-        {plain && candidates.length > 0 && (
+        {plain && !finishedAt && candidates.length > 0 && (
           // 추가 후보 띠(Figma M9 진입): 고른 자료만 넣는다.
           <Pressable
             style={[styles.row, styles.candidates]}
@@ -169,7 +176,16 @@ export default function Bundle() {
           </Pressable>
         )}
         {plain && plan && count > 0 && (
-          <PlanCard plan={plan}>{features.bundleShare && <PlanShare name={bundle.name} plan={plan} isDone={checks.isDone} />}</PlanCard>
+          <PlanCard plan={plan} finished={!!finishedAt}>
+            {features.bundleShare && <PlanShare name={bundle.name} plan={plan} isDone={checks.isDone} />}
+            {features.bundleFinish && (
+              <FinishAction
+                finished={!!finishedAt}
+                ready={plan.counts.done >= plan.counts.total}
+                onChange={(on) => finish.set(id, on)}
+              />
+            )}
+          </PlanCard>
         )}
         {count === 0 ? (
           <Text style={[type.body, styles.empty]}>{'아직 담긴 자료가 없어요.\n‘＋ 자료 추가’로 보관함에서 골라 담아 보세요.'}</Text>
