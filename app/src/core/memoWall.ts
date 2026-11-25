@@ -88,3 +88,40 @@ export function wallColumns<T>(items: T[], weightOf: (item: T) => number, n = 2)
   }
   return columns;
 }
+
+/** 벽을 놓는 순서 */
+export type MemoSort = 'date' | 'name';
+
+/**
+ * 날짜 구획(features.memoDates): 맡긴 때가 같은 것끼리 묶는다(오늘·어제·이번 주·이번 달·그 전은 달마다).
+ * 구획은 처음 나온 순서, 구획 안은 받은 순서를 지킨다(받은 순서가 최근순이면 가까운 날이 위다).
+ */
+export function dateSections<T>(items: T[], dayOf: (item: T) => string): { name: string; items: T[] }[] {
+  const map = new Map<string, T[]>();
+  for (const item of items) {
+    const name = dayOf(item);
+    const list = map.get(name) ?? [];
+    map.set(name, list);
+    list.push(item);
+  }
+  return [...map.entries()].map(([name, list]) => ({ name, items: list }));
+}
+
+/** 이름순(가나다·ABC). 같은 이름은 받은 순서를 지킨다. */
+export function sortByName<T>(items: T[], nameOf: (item: T) => string): T[] {
+  return [...items].sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'ko'));
+}
+
+const KICKER: Record<string, string> = { place: '📍 장소', product: '🛍️ 상품', content: '🎬 콘텐츠' };
+
+/**
+ * 카드 맨 위의 종류 표시(features.memoKinds): 에이전트가 장소·상품·콘텐츠로 본 것은 그 말을,
+ * 아직 그렇게 정리되지 않은 링크는 어느 사이트인지를 적는다. 그 밖(글 메모·사진)은 비운다.
+ */
+export function memoKicker(memo: { kind: 'text' | 'link' | 'image'; targetType?: string; given?: string }): string {
+  const known = memo.targetType ? KICKER[memo.targetType] : undefined;
+  if (known) return known;
+  if (memo.kind !== 'link') return '';
+  const host = memo.given?.match(/^https?:\/\/(?:www\.)?([^/\s?#]+)/i)?.[1];
+  return host ? `🔗 ${host}` : '🔗 링크';
+}

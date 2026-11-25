@@ -1,4 +1,4 @@
-import { filterCounts, filterMemos, memoBody, memoWeight, PIN_LIMIT, splitPinned, togglePin, wallColumns } from './memoWall';
+import { dateSections, filterCounts, filterMemos, memoBody, memoKicker, memoWeight, PIN_LIMIT, sortByName, splitPinned, togglePin, wallColumns } from './memoWall';
 
 const memos = [
   { id: 'a', kind: 'text' as const, pending: false },
@@ -78,5 +78,43 @@ describe('wallColumns', () => {
     const base = { hasImage: false, title: '짧은 제목', body: '', tags: 0 };
     expect(memoWeight({ ...base, hasImage: true })).toBeGreaterThan(memoWeight(base));
     expect(memoWeight({ ...base, body: '한 줄\n두 줄\n세 줄' })).toBeGreaterThan(memoWeight(base));
+  });
+});
+
+describe('dateSections · sortByName', () => {
+  it('맡긴 때가 같은 것끼리 처음 나온 순서로 묶는다', () => {
+    const items = [
+      { id: 'a', day: '오늘' },
+      { id: 'b', day: '오늘' },
+      { id: 'c', day: '어제' },
+      { id: 'd', day: '이번 달' },
+    ];
+    expect(dateSections(items, (item) => item.day).map((s) => [s.name, s.items.map((i) => i.id)])).toEqual([
+      ['오늘', ['a', 'b']],
+      ['어제', ['c']],
+      ['이번 달', ['d']],
+    ]);
+  });
+
+  it('이름순으로 놓는다', () => {
+    expect(sortByName(['르템플', '온기', 'GU', '다이치노 우동'], (name) => name)).toEqual(['다이치노 우동', '르템플', '온기', 'GU'].sort((a, b) => a.localeCompare(b, 'ko')));
+    expect(sortByName(['나', '가', '다'], (name) => name)).toEqual(['가', '나', '다']);
+  });
+});
+
+describe('memoKicker', () => {
+  it('에이전트가 본 종류를 적는다', () => {
+    expect(memoKicker({ kind: 'text', targetType: 'place' })).toBe('📍 장소');
+    expect(memoKicker({ kind: 'image', targetType: 'product' })).toBe('🛍️ 상품');
+  });
+
+  it('정리되지 않은 링크는 사이트를 적는다', () => {
+    expect(memoKicker({ kind: 'link', given: 'https://www.example.com/a/b?c=1' })).toBe('🔗 example.com');
+    expect(memoKicker({ kind: 'link' })).toBe('🔗 링크');
+  });
+
+  it('글 메모와 사진은 비운다', () => {
+    expect(memoKicker({ kind: 'text' })).toBe('');
+    expect(memoKicker({ kind: 'image', targetType: 'info' })).toBe('');
   });
 });

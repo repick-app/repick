@@ -114,6 +114,8 @@ function App() {
           <Stack.Screen name="share" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' }} />
           <Stack.Screen name="save-text" options={{ presentation: 'modal' }} />
+          {/* 메모 쓰기(features.memoCompose): 메모 탭의 ‘＋ 새 메모’가 연다. */}
+          <Stack.Screen name="note" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save-link" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save-photos" options={{ presentation: 'modal' }} />
           <Stack.Screen name="camera" options={{ presentation: 'fullScreenModal' }} />

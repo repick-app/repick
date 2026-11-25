@@ -4,10 +4,11 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAddToBundle } from './bundles';
 import { relativeDay } from './core/days';
 import { type FacetIndex, kindGroupsOf, NO_TARGET, OTHER_KIND, regionLevels } from './core/groups';
-import { memoBody, memoWeight, splitPinned, wallColumns } from './core/memoWall';
+import { dateSections, memoBody, memoKicker, memoWeight, splitPinned, wallColumns } from './core/memoWall';
 import { useDeleteMaterials } from './deletion';
 import { BottomSheet, StatusBadge } from './design';
-import { badgeTone, type Card, cardTitle } from './materials';
+import { features } from './features';
+import { badgeTone, type Card, cardTitle, dayGroup } from './materials';
 import type { Pins } from './memoPins';
 import { colors, radius, size, space, type } from './ui';
 
@@ -15,7 +16,7 @@ import { colors, radius, size, space, type } from './ui';
 const TAGS = 3;
 const KIND = { text: '메모', link: '링크', image: '사진' } as const;
 
-const titleOf = (card: Card) => card.targets || cardTitle(card.preview, card.kind);
+export const titleOf = (card: Card) => card.targets || cardTitle(card.preview, card.kind);
 
 /** 에이전트가 붙인 태그: 큰 종류와 큰 지역(정리 값이 없으면 카드의 자세한 종류) */
 export function tagsOf(card: Card, facets: FacetIndex | null): string[] {
@@ -26,11 +27,18 @@ export function tagsOf(card: Card, facets: FacetIndex | null): string[] {
   return [...new Set([...kinds, ...regions])].slice(0, TAGS);
 }
 
-type Note = { card: Card; title: string; body: string; tags: string[] };
+type Note = { card: Card; title: string; body: string; tags: string[]; kicker: string };
 
 const noteOf = (card: Card, facets: FacetIndex | null): Note => {
   const title = titleOf(card);
-  return { card, title, body: card.kind === 'image' ? '' : memoBody(card.given, title), tags: tagsOf(card, facets) };
+  return {
+    card,
+    title,
+    body: card.kind === 'image' ? '' : memoBody(card.given, title),
+    tags: tagsOf(card, facets),
+    // 종류 표시(features.memoKinds): 장소·상품·콘텐츠, 정리되지 않은 링크의 사이트
+    kicker: features.memoKinds ? memoKicker({ kind: card.kind, targetType: card.targetType, given: card.given }) : '',
+  };
 };
 
 /**
@@ -38,21 +46,27 @@ const noteOf = (card: Card, facets: FacetIndex | null): Note => {
  * - 카드에는 사진, 에이전트가 붙인 이름, 내가 적은 글, 에이전트가 붙인 태그(#종류 #지역), 맡긴 때가 보인다.
  * - 고정한 메모는 ‘고정됨’으로 맨 위에 모인다. 카드를 길게 누르면 고정·묶음에 담기·지우기를 고른다(onHold).
  * - list면 한 줄씩 보인다(목록 보기).
+ * - dated면 고정하지 않은 메모를 맡긴 때로 나눠 구획 이름(오늘·어제·이번 주 …)을 단다(features.memoDates).
+ * - flat이면 고정을 따로 모으지 않고 받은 순서 그대로 놓는다(찾은 결과).
  */
 export function NoteWall({
   cards,
   facets,
   pins,
   list,
+  dated,
+  flat,
   onHold,
 }: {
   cards: Card[];
   facets: FacetIndex | null;
   pins: Pins;
   list?: boolean;
+  dated?: boolean;
+  flat?: boolean;
   onHold: (card: Card) => void;
 }) {
-  const { pinned, others } = splitPinned(cards, pins.pins);
+  const { pinned, others } = flat ? { pinned: [], others: cards } : splitPinned(cards, pins.pins);
   const part = (items: Card[]) => {
     const notes = items.map((card) => noteOf(card, facets));
     if (list) {
@@ -80,21 +94,35 @@ export function NoteWall({
       </View>
     );
   };
-  if (!pinned.length) return part(others);
+  const head = (text: string, first: boolean) => (
+    <Text style={[type.label, styles.muted, !first && styles.next]} accessibilityRole="header">
+      {text}
+    </Text>
+  );
+  // 날짜 구획: 맡긴 때가 같은 것끼리 이름을 달아 놓는다.
+  const sections = dated ? dateSections(others, (card) => dayGroup(card.savedAt)) : [];
+  if (!pinned.length && sections.length < 2) return part(others);
   return (
     <View style={styles.sections}>
-      <Text style={[type.label, styles.muted]} accessibilityRole="header">
-        고정됨 · {pinned.length}
-      </Text>
-      {part(pinned)}
-      {others.length > 0 && (
+      {pinned.length > 0 && (
         <>
-          <Text style={[type.label, styles.muted, styles.next]} accessibilityRole="header">
-            그 밖의 메모
-          </Text>
-          {part(others)}
+          {head(`고정됨 · ${pinned.length}`, true)}
+          {part(pinned)}
         </>
       )}
+      {dated
+        ? sections.map((section, i) => (
+            <View key={section.name} style={styles.sections}>
+              {head(`${section.name} · ${section.items.length}`, i === 0 && !pinned.length)}
+              {part(section.items)}
+            </View>
+          ))
+        : others.length > 0 && (
+            <>
+              {head('그 밖의 메모', false)}
+              {part(others)}
+            </>
+          )}
     </View>
   );
 }
@@ -121,7 +149,7 @@ function Foot({ note, pinned }: { note: Note; pinned: boolean }) {
 
 /** 벽의 카드 하나 */
 function NoteCard({ note, pinned, onHold }: { note: Note; pinned: boolean; onHold: (card: Card) => void }) {
-  const { card, title, body, tags } = note;
+  const { card, title, body, tags, kicker } = note;
   return (
     <Pressable
       style={styles.card}
@@ -129,11 +157,16 @@ function NoteCard({ note, pinned, onHold }: { note: Note; pinned: boolean; onHol
       onLongPress={() => onHold(card)}
       delayLongPress={350}
       accessibilityRole="button"
-      accessibilityLabel={[pinned ? '고정됨' : '', title, body, tags.map((t) => `태그 ${t}`).join(', ')].filter(Boolean).join(', ')}
+      accessibilityLabel={[pinned ? '고정됨' : '', kicker.replace(/^\S+\s/, ''), title, body, tags.map((t) => `태그 ${t}`).join(', ')].filter(Boolean).join(', ')}
       accessibilityHint={HOLD_HINT}
     >
       {card.image && <Image source={card.image} style={styles.image} accessibilityIgnoresInvertColors />}
       <View style={styles.inside}>
+        {kicker ? (
+          <Text style={[type.caption, styles.muted]} numberOfLines={1}>
+            {kicker}
+          </Text>
+        ) : null}
         <Text style={[type.bodyStrong, styles.primary]} numberOfLines={2}>
           {title}
         </Text>
