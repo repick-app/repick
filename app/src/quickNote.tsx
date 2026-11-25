@@ -3,8 +3,11 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { store } from './core/expo';
 import { noteToMaterial } from './core/quickNote';
+import { features } from './features';
+import { NoteAware } from './noteAware';
 import { SaveError } from './core/store';
 import { Icon, type IconName } from './icons';
+import type { Card } from './materials';
 import { pickPhotos } from './photos';
 import { ShareHowSheet } from './saveWays';
 import { DeviceFullSheet } from './saving';
@@ -22,7 +25,7 @@ type State = 'idle' | 'saved' | 'invalid' | 'failed' | 'device_full';
  * - 글로 적을 수 없는 것(사진·캡처, 촬영, 다른 앱에서 공유)은 칸 아래 버튼으로 한 번에 간다.
  * 홈의 ‘저장하는 방법’ 줄(SaveWays)을 대신한다. 저장 뒤의 정리와 알림은 원래 흐름 그대로다(정리 중 → 방금 정리했어요).
  */
-export function QuickNote() {
+export function QuickNote({ cards }: { cards?: Card[] }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<State>('idle');
@@ -62,7 +65,7 @@ export function QuickNote() {
           setText(value);
           if (state !== 'idle') setState('idle');
         }}
-        placeholder="기억해 둘 것을 적어 주세요 (메모·링크)"
+        placeholder={features.noteAware && cards ? '적어서 맡기거나, 찾을 것을 물어보세요' : '기억해 둘 것을 적어 주세요 (메모·링크)'}
         placeholderTextColor={colors.textMuted}
         multiline
         textAlignVertical="top"
@@ -77,6 +80,8 @@ export function QuickNote() {
           {hint}
         </Text>
       )}
+      {/* 맡길 때 알아보기(features.noteAware): 적는 동안 이미 맡아 둔 이름과 맞는 자료를 알린다. */}
+      {features.noteAware && cards && state !== 'saved' && <NoteAware text={text} cards={cards} />}
       <View style={styles.tools}>
         <Tool
           icon="image"

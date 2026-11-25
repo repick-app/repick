@@ -109,7 +109,7 @@ export default function Home() {
         </>
       )}
       {/* 바로 적기(features.quickNote): 저장 줄 대신 적는 칸을 둔다. */}
-      {guide && !reauth && (features.quickNote ? <QuickNote /> : <SaveWays />)}
+      {guide && !reauth && (features.quickNote ? <QuickNote cards={cards} /> : <SaveWays />)}
       <View style={styles.searchTools}>
         <View style={styles.search}>
           <SearchBar />
