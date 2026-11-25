@@ -30,6 +30,7 @@ import {
 import { NarrowButton } from '../../narrow';
 import { usePurposeGroups } from '../../grouping';
 import { Icon } from '../../icons';
+import { LibraryBrief } from '../../libraryBrief';
 import { LibrarySwitch } from '../../librarySwitch';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { ViewPicker } from '../../viewPicker';
@@ -54,8 +55,11 @@ export default function Library() {
   const found = useRef(new Set<string>(fixture?.hits?.map((c) => c.id)));
   // 늦게 온 이전 찾기 응답이 새 결과를 덮지 않게 마지막 요청만 반영한다.
   const searches = useRef(0);
+  // 보관함 한마디(features.libraryBrief)의 ‘묶음에 없는 자료 골라 담기’: 선택 모드의 목록을 이 자료로 좁힌다.
+  const [only, setOnly] = useState<Set<string> | null>(null);
   const end = () => {
     setSelected(null);
+    setOnly(null);
     setQuery('');
     setHits(null);
     found.current.clear();
@@ -95,7 +99,7 @@ export default function Library() {
     setHits(next);
   }
 
-  const visible = hits && hits !== 'unavailable' ? hits : cards;
+  const visible = hits && hits !== 'unavailable' ? hits : only ? cards.filter((c) => only.has(c.id)) : cards;
   // [로컬 시연 전용 — 커밋 금지] 종류 걸러 보기 + 날짜별 묶음 목록
   const [filter, setFilter] = useState('all');
   const count = (f: string) => cards.filter((c) => match(c, f)).length;
@@ -202,7 +206,7 @@ export default function Library() {
               />
               {hits === 'unavailable' && <Text style={[type.caption, styles.muted]}>연결되면 찾을 수 있어요.</Text>}
               <RangeRow
-                text={`${hits ? '현재 검색 결과' : '보관함'} ${hits === 'unavailable' ? 0 : visible.length}개 중 ${shownChosen}개`}
+                text={`${hits ? '현재 검색 결과' : only ? '묶음에 없는 자료' : '보관함'} ${hits === 'unavailable' ? 0 : visible.length}개 중 ${shownChosen}개`}
                 onAll={() => selectAll(true)}
                 onNone={() => selectAll(false)}
               />
@@ -233,6 +237,18 @@ export default function Library() {
               <OfflineBanner />
               <BudgetBanner cards={cards} />
               {!features.separate && <AgentReport cards={cards} />}
+              {features.libraryBrief && !fx && !features.oneScreen && (
+                <LibraryBrief
+                  cards={cards}
+                  groups={groups}
+                  view={view}
+                  facets={facets}
+                  onPick={(ids) => {
+                    setOnly(new Set(ids));
+                    setSelected(new Set());
+                  }}
+                />
+              )}
               {/* 겹치는 기능 줄이기(features.lean): 검색은 홈에 있다(둘 다 같은 다시 찾기 화면을 연다). */}
               {!features.lean && (
               <View style={styles.searchRow}>
@@ -251,6 +267,8 @@ export default function Library() {
                   {/* 단순한 화면: 보기 탭 다섯 개와 거르기 칩을 ‘보기’ 버튼 하나(아래 시트)로 모은다. */}
                   {features.simpleUi && !features.oneScreen && (
                     <ViewPicker
+                      // 보관함 한마디가 자료 수를 말하므로 이 줄은 카테고리 수를 적는다.
+                      title={features.libraryBrief && !fx && categories ? `카테고리 ${groups.length}` : undefined}
                       count={cards.length}
                       views={LIBRARY_VIEWS}
                       view={view}
