@@ -26,6 +26,7 @@ import {
   useReview,
 } from '../../materials';
 import { QuickNote } from '../../quickNote';
+import { Resurface } from '../../resurface';
 import { FirstGuide, PURPOSE, SaveWays } from '../../saveWays';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { useAuthState } from '../_layout';
@@ -154,6 +155,8 @@ export default function Home() {
       {/* 기능 나누기: 방금 정리한 자료 알림은 저장하는 곳(홈)에서 본다. */}
       {(features.separate || one) && !reauth && !fixture && <AgentReport cards={cards} />}
       {!reauth && !fixture && <AutoFileReport />}
+      {/* 다시 꺼내기(features.resurface): 맡긴 지 오래됐는데 아직 표시하지 않은 것을 에이전트가 먼저 꺼내 보인다. */}
+      {features.resurface && !reauth && !fixture && !one && <Resurface cards={cards} />}
       {!aiCard && fresh && fresh.count > 0 && (
         <Pressable style={styles.suggestion} onPress={() => router.push('/suggestions')} accessibilityRole="button">
           <Text style={[type.label, styles.suggestionText]} numberOfLines={1}>
