@@ -1,3 +1,4 @@
+import { word } from '../words';
 import { router } from 'expo-router';
 import { useShareIntentContext } from 'expo-share-intent';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -138,7 +139,7 @@ export default function Share() {
         <View style={[styles.handle, styles.handleWide]} />
         <View style={styles.header}>
           <Text style={[type.heading, styles.primaryText, styles.title]}>
-            repick에 저장
+            {word('repick에 맡기기', 'repick에 저장')}
           </Text>
           <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="닫기" hitSlop={8}>
             <Icon name="x-22" color={colors.textSecondary} size={size.icon22} />
@@ -218,9 +219,9 @@ export default function Share() {
           plan.materials.length > 0 && (
             <Button
               label={
-                images.length > 1 ? `${plan.refused > 0 ? '사진 ' : ''}${images.length}장 저장` : '저장'
+                images.length > 1 ? `${plan.refused > 0 ? '사진 ' : ''}${images.length}장 ${word('맡기기', '저장')}` : word('맡기기', '저장')
               }
-              accessibilityLabel={images.length > 1 ? `${images.length}장 저장` : '저장'}
+              accessibilityLabel={images.length > 1 ? `${images.length}장 ${word('맡기기', '저장')}` : word('맡기기', '저장')}
               disabled={state === 'saving'}
               onPress={save}
               style={styles.fill}

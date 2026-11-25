@@ -1,3 +1,4 @@
+import { word } from '../words';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -161,7 +162,7 @@ export default function Camera() {
               <SaveButtons label="다시 저장" onSave={save} />
             </>
           ) : (
-            <SaveButtons cancelLabel="다시 찍기" onCancel={retake} label="저장" onSave={save} disabled={busy} />
+            <SaveButtons cancelLabel="다시 찍기" onCancel={retake} label={word('맡기기', '저장')} onSave={save} disabled={busy} />
           )}
         </View>
         <DeviceFullSheet visible={failure === 'device_full'} onClose={() => setFailure(null)} />

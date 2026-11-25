@@ -1,3 +1,4 @@
+import { word } from './words';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -11,7 +12,7 @@ import { colors, radius, size, space, type } from './ui';
 export const PURPOSE = '캡처·사진·링크·메모를 저장해 두면 AI가 정리해요.\n기억나는 단어로 다시 찾으세요.';
 
 /** 다른 앱에서 공유로 저장하는 방법(저장 시트의 한 줄 안내) */
-export const SHARE_TIP = '다른 앱에서는 공유 버튼 → repick을 고르면 바로 저장돼요.';
+export const SHARE_TIP = word('다른 앱에서는 공유 버튼 → repick을 고르면 바로 맡길 수 있어요.', '다른 앱에서는 공유 버튼 → repick을 고르면 바로 저장돼요.');
 
 type Way = { key: string; label: string; icon: IconName; onPress: () => void };
 

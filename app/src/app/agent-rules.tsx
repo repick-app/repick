@@ -1,3 +1,4 @@
+import { word } from '../words';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, StyleSheet, Text, TextInput } from 'react-native';
@@ -68,7 +69,7 @@ export default function AgentRules() {
           row
           tone="info"
           icon="spark"
-          title="다음에 저장하는 자료부터 따라요"
+          title={word('다음에 맡기는 자료부터 따를게요', '다음에 저장하는 자료부터 따라요')}
           body="제목·키워드·분류를 어떤 말로 쓸지에만 쓰여요. 자료에 없는 내용을 지어내게 하지는 않아요."
         />
       </SaveScreen>

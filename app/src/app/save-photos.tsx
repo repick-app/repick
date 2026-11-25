@@ -1,3 +1,4 @@
+import { word } from '../words';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -64,8 +65,8 @@ export default function SavePhotos() {
         <SaveButtons
           label={
             failure === 'retry'
-              ? '다시 저장'
-              : `${savable.length}장 ${supplementFor ? '저장하고 알아보기' : '저장'}`
+              ? word('다시 맡기기', '다시 저장')
+              : `${savable.length}장 ${supplementFor ? word('맡기고 알아보기', '저장하고 알아보기') : word('맡기기', '저장')}`
           }
           onSave={save}
           disabled={busy || savable.length === 0}

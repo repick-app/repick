@@ -1,3 +1,4 @@
+import { word } from '../words';
 import { getStringAsync } from 'expo-clipboard';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -39,7 +40,7 @@ export default function SaveLink() {
     <KeyboardAvoidingView style={styles.flex} behavior="padding">
       <SaveScreen
         title="링크 붙여넣기"
-        footer={<SaveButtons label={failure === 'retry' ? '다시 저장' : '저장'} onSave={save} disabled={cannotSave} />}
+        footer={<SaveButtons label={failure === 'retry' ? word('다시 맡기기', '다시 저장') : word('맡기기', '저장')} onSave={save} disabled={cannotSave} />}
       >
         <View style={styles.box}>
           <Text style={[type.caption, styles.muted]}>링크</Text>
@@ -91,8 +92,8 @@ export default function SaveLink() {
             row
             tone="info"
             icon="spark"
-            title="저장하면 바로 보관함에 남아요"
-            body="페이지 내용은 저장한 뒤 가져와요. 가져오지 못해도 링크는 그대로 남아요."
+            title={word('맡기면 바로 보관함에 둘게요', '저장하면 바로 보관함에 남아요')}
+            body={word('페이지 내용은 맡은 뒤에 가져올게요. 가져오지 못해도 링크는 그대로 둘게요.', '페이지 내용은 저장한 뒤 가져와요. 가져오지 못해도 링크는 그대로 남아요.')}
           />
         )}
       </SaveScreen>

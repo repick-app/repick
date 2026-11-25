@@ -1,3 +1,4 @@
+import { word } from '../words';
 import { router } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../design';
@@ -32,9 +33,9 @@ export default function SaveSheet() {
       <View style={styles.handle} />
       <View style={styles.header}>
         <Text style={[type.heading, styles.title]} accessibilityRole="header">
-          무엇을 저장할까요?
+          {word('무엇을 맡기실래요?', '무엇을 저장할까요?')}
         </Text>
-        <Text style={[type.caption, styles.muted]}>저장하면 바로 보관함에 남고, 정리는 이어서 진행돼요.</Text>
+        <Text style={[type.caption, styles.muted]}>{word('맡기면 바로 보관함에 두고, 정리는 이어서 할게요.', '저장하면 바로 보관함에 남고, 정리는 이어서 진행돼요.')}</Text>
         {/* 목적과 저장 방법 보이기(features.homeGuide): 화면에 없던 ‘다른 앱에서 공유’를 한 줄로 알린다. */}
         {features.homeGuide && <Text style={[type.caption, styles.muted]}>{SHARE_TIP}</Text>}
       </View>
