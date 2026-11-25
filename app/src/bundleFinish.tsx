@@ -1,12 +1,13 @@
 import { useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useState } from 'react';
+import { store } from './core/expo';
 import { Chip } from './design';
 
 // 끝낸 시각은 서버 API가 없어 이 기기에만 저장한다(대상의 진행 상태와 같은 방식, expo-secure-store).
 const key = (id: string) => `bundle_finished_${id.replace(/[^A-Za-z0-9._-]/g, '')}`;
 
-async function readFinished(id: string): Promise<string | null> {
+export async function readFinished(id: string): Promise<string | null> {
   try {
     return (await SecureStore.getItemAsync(key(id))) || null;
   } catch {
@@ -46,7 +47,8 @@ export function useFinished(ids: string[]) {
   function set(id: string, finished: boolean) {
     const next = finished ? new Date().toISOString() : null;
     setAt((m) => ({ ...m, [id]: next }));
-    void writeFinished(id, next);
+    // 다 적은 뒤 알려, 묶음 제안을 읽는 곳(하단 탭의 점)이 끝낸 묶음을 빼고 다시 센다.
+    void writeFinished(id, next).then(store.changed);
   }
   return { at, set };
 }

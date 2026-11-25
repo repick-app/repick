@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { readFinished } from './bundleFinish';
 import { store } from './core/expo';
+import { features } from './features';
 
 /**
  * 묶음 탭 표시(features.separate): 답하지 않은 묶음 제안이 있는지. 묶음 제안은 묶음 탭에서만 보이므로
@@ -11,9 +13,13 @@ export function useBundleBadge(enabled: boolean) {
     if (!enabled) return;
     let current = true;
     const load = () => {
-      void store.suggestions().then((list) => {
+      void store.suggestions().then(async (list) => {
         if (!current || list === 'unavailable') return;
-        setHas(list.questions.some((q) => q.status === 'shown') || list.additions.length > 0);
+        // 묶음 탭 한마디(features.bundleBrief): 끝낸 묶음에 넣을 자료 제안은 묶음 탭에 보이지 않으므로 점에서도 뺀다.
+        const hidden = features.bundleBrief && features.bundleFinish;
+        const finished = hidden ? await Promise.all(list.additions.map((a) => readFinished(a.bundleId))) : [];
+        if (!current) return;
+        setHas(list.questions.some((q) => q.status === 'shown') || list.additions.some((_, i) => !finished[i]));
       });
     };
     load();

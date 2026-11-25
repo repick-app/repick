@@ -1,11 +1,16 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { suggestionRows } from './aiSuggestions';
+import { useFinished } from './bundleFinish';
+import { planOf, useChecks } from './bundlePlan';
+import { bundleBriefText } from './core/bundleBrief';
+import { checkKey, progressText } from './core/bundlePlan';
 import { bundleEmoji } from './core/categories';
 import { relativeDay } from './core/days';
 import type { BundleCard, SuggestionList } from './core/store';
 import { useFacets } from './facets';
+import { features } from './features';
 import { Icon } from './icons';
-import { cardTitle, useMaterials } from './materials';
+import { type Card, cardTitle, useMaterials } from './materials';
 import { TileGrid } from './tiles';
 import { colors, radius, size, space, type } from './ui';
 
@@ -35,17 +40,57 @@ export function BundleShowcase({
   const facets = useFacets(true, cards.length);
   // 묶음마다 담긴 자료 이름(최근 저장순). 서버의 자료별 정리 값이 없으면 비어 있다.
   const names = new Map<string, string[]>();
+  const members = new Map<string, Card[]>();
   for (const card of cards) {
     for (const bundle of facets?.byId.get(card.id)?.bundles ?? []) {
       const list = names.get(bundle.id) ?? [];
       names.set(bundle.id, list);
       if (list.length < NAMES) list.push(card.targets || cardTitle(card.preview, card.kind));
+      members.set(bundle.id, [...(members.get(bundle.id) ?? []), card]);
     }
   }
-  const rows = suggestionRows(null, suggestions);
+  // 묶음 탭 한마디(features.bundleBrief): 묶음마다 어디까지 챙겼는지와 끝냈는지를 읽는다(이 기기에 저장된 값).
+  const brief = features.bundleBrief && features.bundleChecklist;
+  const checks = useChecks(brief ? [...members.values()].flat().map(checkKey) : []);
+  const finish = useFinished(brief && features.bundleFinish ? bundles.map((b) => b.id) : []);
+  const states = new Map(
+    bundles.map((b) => {
+      const plan = planOf(members.get(b.id) ?? [], checks.isDone);
+      const state = { name: b.name, materials: b.materialCount, ...plan.counts, finished: !!finish.at[b.id] };
+      return [b.id, { ...state, progress: brief ? progressText(plan.counts, plan.kind) : '' }];
+    }),
+  );
+  const line = brief ? bundleBriefText([...states.values()]) : '';
+  const active = bundles.filter((b) => !states.get(b.id)?.finished);
+  const finished = bundles.filter((b) => states.get(b.id)?.finished);
+  // 끝낸 묶음에 넣을 자료 제안은 보이지 않는다(끝낸 묶음은 더 모으지 않는다).
+  const rows = suggestionRows(null, suggestions).filter((row) => !(row.key.startsWith('a:') && finish.at[row.key.slice(2)]));
+  const tile = (bundle: BundleCard, note?: string) => {
+    const progress = states.get(bundle.id)?.progress;
+    return {
+      key: bundle.id,
+      emoji: bundleEmoji(bundle.name),
+      name: bundle.name,
+      count: bundle.materialCount,
+      preview:
+        [note, progress].filter(Boolean).join(' · ') ||
+        names.get(bundle.id)?.join(' · ') ||
+        (bundle.materialCount
+          ? bundle.lastAddedAt
+            ? `최근 추가 · ${relativeDay(bundle.lastAddedAt)}`
+            : undefined
+          : '이름만 만든 묶음'),
+      onPress: () => onOpen(bundle.id),
+    };
+  };
 
   return (
     <View style={styles.showcase}>
+      {line ? (
+        <Text style={[type.body, styles.secondary]} accessibilityLiveRegion="polite">
+          {line}
+        </Text>
+      ) : null}
       {rows.length > 0 && (
         <View style={styles.block}>
           <View style={styles.head}>
@@ -92,23 +137,17 @@ export function BundleShowcase({
           </Pressable>
         </View>
       ) : (
-        <TileGrid
-          heroNote="최근에 본 묶음"
-          tiles={bundles.map((bundle) => ({
-            key: bundle.id,
-            emoji: bundleEmoji(bundle.name),
-            name: bundle.name,
-            count: bundle.materialCount,
-            preview:
-              names.get(bundle.id)?.join(' · ') ||
-              (bundle.materialCount
-                ? bundle.lastAddedAt
-                  ? `최근 추가 · ${relativeDay(bundle.lastAddedAt)}`
-                  : undefined
-                : '이름만 만든 묶음'),
-            onPress: () => onOpen(bundle.id),
-          }))}
-        />
+        <>
+          <TileGrid heroNote="최근에 본 묶음" tiles={active.map((bundle) => tile(bundle))} />
+          {finished.length > 0 && (
+            <View style={styles.block}>
+              <Text style={[type.label, styles.muted]} accessibilityRole="header">
+                끝낸 묶음 · {finished.length}
+              </Text>
+              <TileGrid tiles={finished.map((bundle) => tile(bundle, `${relativeDay(finish.at[bundle.id]!)} 끝냄`))} />
+            </View>
+          )}
+        </>
       )}
     </View>
   );
