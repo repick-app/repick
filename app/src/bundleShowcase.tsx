@@ -1,4 +1,5 @@
 import { AgentMark } from './agentMark';
+import { AgentSay } from './agentSay';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { suggestionRows } from './aiSuggestions';
 import { AutoFileReport } from './autoFile';
@@ -90,9 +91,13 @@ export function BundleShowcase({
     <View style={styles.showcase}>
       <AutoFileReport />
       {line ? (
-        <Text style={[type.body, styles.secondary]} accessibilityLiveRegion="polite">
-          {line}
-        </Text>
+        features.agentSay ? (
+          <AgentSay text={line} />
+        ) : (
+          <Text style={[type.body, styles.secondary]} accessibilityLiveRegion="polite">
+            {line}
+          </Text>
+        )
       ) : null}
       {rows.length > 0 && (
         <View style={styles.block}>

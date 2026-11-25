@@ -1,9 +1,11 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AgentSay } from '../agentSay';
 import { useAddToBundle } from '../bundles';
 import { categoryEmoji } from '../core/categories';
 import { groupByRegion, type Section } from '../core/groups';
+import { categorySay } from '../core/say';
 import { useFacets } from '../facets';
 import { features } from '../features';
 import { GroupRows } from '../groupRows';
@@ -66,6 +68,8 @@ export default function Category() {
           </Text>
           {group && <Text style={[type.label, styles.muted]}>자료 {group.cards.length}</Text>}
         </View>
+        {/* 에이전트 말 통일(features.agentSay): 이 카테고리를 어떻게 나눠 두었는지 말한다. */}
+        {features.agentSay && group && <AgentSay text={categorySay(name, group.cards.length, view, sections.length)} />}
         {!group ? (
           <Text style={[type.body, styles.empty]}>{cards.length ? '이 카테고리에 지금은 자료가 없어요.' : '불러오는 중…'}</Text>
         ) : (

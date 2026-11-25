@@ -1,7 +1,9 @@
 import { AgentMark } from './agentMark';
+import { AgentSay } from './agentSay';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { type FacetIndex, type Group, NO_REGION, NO_SOURCE, NO_TARGET } from './core/groups';
 import { libraryBriefText } from './core/libraryBrief';
+import { features } from './features';
 import { Icon } from './icons';
 import { type Card, PROCESSING_BADGE } from './materials';
 import { colors, size, space, type } from './ui';
@@ -40,6 +42,14 @@ export function LibraryBrief({
   // 서버에 있는 자료만 묶음에 담을 수 있다(정리 값이 있는 자료 = 서버에 있는 자료).
   const loose = facets ? cards.filter((c) => facets.byId.get(c.id)?.bundles.length === 0).map((c) => c.id) : [];
   if (!line) return null;
+  const pick = loose.length > 0 && (
+    <Pressable style={styles.link} onPress={() => onPick(loose)} accessibilityRole="button" hitSlop={8}>
+      <Text style={[type.label, styles.action]}>묶음에 없는 자료 {loose.length}개 골라 담기</Text>
+      <Icon name="chev-alt" color={colors.actionPrimary} size={size.icon14} />
+    </Pressable>
+  );
+  // 에이전트 말 통일(features.agentSay): 표시 + 굵은 한 문장 + 덧붙이는 말 + 이어서 할 일.
+  if (features.agentSay) return <AgentSay text={line}>{pick}</AgentSay>;
   return (
     <View style={styles.brief}>
       <Text style={[type.body, styles.secondary]} accessibilityLiveRegion="polite">
