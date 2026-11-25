@@ -17,7 +17,7 @@ import type {
 import { Band, BottomSheet, Button, StatusBadge, Toggle } from '../../design';
 import { useFixture } from '../../fixture';
 import { Icon } from '../../icons';
-import { colors, heldOpacity, offlineOpacity, radius, screenTop, size, space, type } from '../../ui';
+import { colors, heldOpacity, offlineOpacity, radius, screenTop, sheet, size, space, type } from '../../ui';
 
 /** 받는 사람에게 보이는 근거 종류. 공유 웹(ShareWebController.BASIS)과 같은 문구다. */
 const BASIS: Record<string, string> = {
@@ -961,6 +961,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     paddingHorizontal: space.s12,
     paddingVertical: space.s10,
+    ...sheet,
   },
   cardBody: { flex: 1, gap: space.s3 },
   /** 고를 수 없는 자료(S1 69:914 opacity-50) */
@@ -1030,6 +1031,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     paddingHorizontal: space.s14,
     paddingVertical: space.s12,
+    ...sheet,
   },
   footer: { paddingHorizontal: space.s16, paddingTop: space.s12, paddingBottom: space.s24 },
   pair: { flexDirection: 'row', gap: space.s8 },

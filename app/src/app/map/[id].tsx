@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import { useFixture } from '../../fixture';
 import { Icon } from '../../icons';
-import { colors, radius, screenTop, size, space, type } from '../../ui';
+import { colors, radius, screenTop, sheet, size, space, type } from '../../ui';
 
 /** 지도 정보 직접 추가·수정: 네이버 지도 공유 링크나 주소 하나로 저장한다. */
 export default function MapEdit() {
@@ -133,6 +133,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s16,
     paddingVertical: space.s14,
     gap: space.s10,
+    ...sheet,
   },
   inputRow: {
     flexDirection: 'row',

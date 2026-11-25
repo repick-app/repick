@@ -10,7 +10,7 @@ import { type Fixture, useFixture } from './fixture';
 import { Button } from './design';
 import { features } from './features';
 import { Icon } from './icons';
-import { colors, radius, size, space, type } from './ui';
+import { colors, radius, sheet, size, space, type } from './ui';
 
 /** 서버 읽기 하나를 화면에 올 때와 자료·묶음이 바뀔 때마다 다시 읽는다(늦게 온 이전 응답은 버린다). */
 function useLive<K extends 'bundles' | 'suggestions'>(key: K, read: () => Promise<NonNullable<Fixture[K]>>) {
@@ -505,6 +505,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     borderWidth: size.border,
     borderRadius: radius.card,
+    ...sheet,
   },
   thumbs: { flexDirection: 'row', gap: space.s4 },
   // 시안 썸네일 28×36, 빈 묶음 92×36(52:539, 52:571)
@@ -527,6 +528,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s14,
     paddingVertical: space.s12,
     gap: space.s8,
+    ...sheet,
   },
   input: {
     borderColor: colors.borderSubtle,

@@ -7,7 +7,7 @@ import type { Organization, OrganizationEdit } from '../../core/store';
 import { Band, Button, Chip, StatusBadge } from '../../design';
 import { useFixture } from '../../fixture';
 import { AXIS, BASIS } from '../../organization';
-import { colors, radius, screenTop, size, space, type } from '../../ui';
+import { colors, radius, screenTop, sheet, size, space, type } from '../../ui';
 
 type Axis = 'kind' | 'topic' | 'region';
 type Pair = { key: string; value: string };
@@ -453,6 +453,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s16,
     paddingVertical: space.s14,
     gap: space.s10,
+    ...sheet,
   },
   divider: { height: size.border, backgroundColor: colors.borderSubtle },
   sectionWrap: { gap: space.s10 },
