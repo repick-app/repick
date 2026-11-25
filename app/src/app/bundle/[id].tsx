@@ -15,6 +15,7 @@ import { features } from '../../features';
 import { useFixture, useScreenParams } from '../../fixture';
 import { Icon } from '../../icons';
 import { MaterialCard, serverCard } from '../../materials';
+import { TalkBundle } from '../../talkBundle';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 
 /** 상단 실패 안내(Figma M4). 다시 시도하면 같은 일을 한 번 더 한다. */
@@ -25,6 +26,12 @@ type Failure = { title: string; retry: () => void };
  * 빼거나 지워도 자료는 보관함에 남고 다른 묶음·대상 연결은 그대로다.
  */
 export default function Bundle() {
+  const fixture = useFixture();
+  // 묶음 방(features.talkBundleRoom): 묶음 상세는 그 묶음을 두고 에이전트와 이어 가는 대화방이다. 디자인 확인 화면은 원래 상세를 그린다.
+  return features.talkBundleRoom && !fixture ? <TalkBundle /> : <ClassicBundle />;
+}
+
+function ClassicBundle() {
   const insets = useSafeAreaInsets();
   const { id } = useScreenParams<{ id: string }>();
   const fixture = useFixture();
