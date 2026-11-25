@@ -25,6 +25,7 @@ import {
   useMaterials,
   useReview,
 } from '../../materials';
+import { PickDeck } from '../../picks';
 import { QuickNote } from '../../quickNote';
 import { Resurface } from '../../resurface';
 import { FirstGuide, PURPOSE, SaveWays } from '../../saveWays';
@@ -62,6 +63,8 @@ export default function Home() {
   const aiCard = features.aiCard && !fixture;
   // 한 화면(features.oneScreen): 하단 탭 없이 묶음·카테고리·최근 저장까지 홈에 차례로 놓는다. 재로그인 필요와 고정 데이터 화면은 원래 홈이다.
   const one = features.oneScreen && !fixture && !reauth;
+  // 다시 집어 드릴게요(features.repickHome): 에이전트 알림 넷을 종이 묶음 하나로 모은다. 재로그인 필요·고정 데이터·한 화면은 원래대로다.
+  const deck = features.repickHome && !fixture && !reauth && !one;
   const hideSave = useHideSave();
   useFocusEffect(
     useCallback(() => {
@@ -151,12 +154,15 @@ export default function Home() {
         </>
       )}
       {/* 기능 나누기: 홈의 AI 제안은 정리 확인(확인할 내용)만. 묶음 제안은 묶음 탭에서 본다. */}
-      {aiCard && !reauth && <AiSuggestions review={review} suggestions={features.separate ? null : suggestions} />}
+      {aiCard && !reauth && !(deck && features.separate) && (
+        <AiSuggestions review={deck ? null : review} suggestions={features.separate ? null : suggestions} />
+      )}
+      {deck && <PickDeck cards={cards} review={review} />}
       {/* 기능 나누기: 방금 정리한 자료 알림은 저장하는 곳(홈)에서 본다. */}
-      {(features.separate || one) && !reauth && !fixture && <AgentReport cards={cards} />}
-      {!reauth && !fixture && <AutoFileReport />}
+      {(features.separate || one) && !reauth && !fixture && !deck && <AgentReport cards={cards} />}
+      {!reauth && !fixture && !deck && <AutoFileReport />}
       {/* 다시 꺼내기(features.resurface): 맡긴 지 오래됐는데 아직 표시하지 않은 것을 에이전트가 먼저 꺼내 보인다. */}
-      {features.resurface && !reauth && !fixture && !one && <Resurface cards={cards} />}
+      {features.resurface && !reauth && !fixture && !one && !deck && <Resurface cards={cards} />}
       {!aiCard && fresh && fresh.count > 0 && (
         <Pressable style={styles.suggestion} onPress={() => router.push('/suggestions')} accessibilityRole="button">
           <Text style={[type.label, styles.suggestionText]} numberOfLines={1}>

@@ -48,7 +48,7 @@ export function HomeBrowse({ cards }: { cards: Card[] }) {
   return (
     <View style={styles.browse}>
       <SectionHeader
-        title={features.separate ? '방금 저장한 자료' : '저장한 자료'}
+        title={features.repickHome ? (features.separate ? '방금 맡긴 자료' : '맡긴 자료') : features.separate ? '방금 저장한 자료' : '저장한 자료'}
         link={features.simpleUi ? undefined : '보관함에서 보기'}
         onLink={() => router.navigate('/library')}
       />
