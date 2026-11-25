@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PlanCard, PlanList, planOf, useChecks } from '../../bundlePlan';
+import { PlanCard, PlanList, PlanShare, planOf, useChecks } from '../../bundlePlan';
 import { ActionBar, BackHeader, FailureBand, NameForm, sheetStyles, toggled } from '../../bundles';
 import { checkKey } from '../../core/bundlePlan';
 import { store } from '../../core/expo';
@@ -168,7 +168,9 @@ export default function Bundle() {
             <Text style={[type.label, styles.link]}>검토</Text>
           </Pressable>
         )}
-        {plain && plan && count > 0 && <PlanCard plan={plan} />}
+        {plain && plan && count > 0 && (
+          <PlanCard plan={plan}>{features.bundleShare && <PlanShare name={bundle.name} plan={plan} isDone={checks.isDone} />}</PlanCard>
+        )}
         {count === 0 ? (
           <Text style={[type.body, styles.empty]}>{'아직 담긴 자료가 없어요.\n‘＋ 자료 추가’로 보관함에서 골라 담아 보세요.'}</Text>
         ) : plan && !picked ? (

@@ -1,8 +1,8 @@
 import { setStringAsync } from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
-import { type ReactNode, useCallback, useRef, useState } from 'react';
-import { Alert, Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { checkKey, doneLabel, PLAN_WORDS, planCounts, planKind, planOrder, planText } from './core/bundlePlan';
+import { Children, type ReactNode, useCallback, useRef, useState } from 'react';
+import { Alert, Image, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { checkKey, doneLabel, PLAN_WORDS, planCounts, planKind, planOrder, planText, shareText } from './core/bundlePlan';
 import { store } from './core/expo';
 import { copyText, mapLaunch, type MapInfo } from './core/naverMap';
 import { Chip } from './design';
@@ -56,6 +56,9 @@ export function planOf(cards: Card[], isDone: (key: string) => boolean) {
 }
 
 const nameOf = (card: Card) => card.targets || cardTitle(card.preview, card.kind);
+/** 이름 아래 한 줄: 자세한 종류 · 지역. 둘 다 없고 이름이 대상 이름이면 자료 제목 */
+const detailOf = (card: Card) =>
+  [card.targetKind, card.region].filter(Boolean).join(' · ') || (card.targets ? cardTitle(card.preview, card.kind) : '');
 
 /**
  * 기능 ‘묶음 쓰기’(features.bundleChecklist)의 머리 카드: 묶음을 어디까지 썼고 다음에 무엇을 하면 되는지 에이전트가 말한다.
@@ -87,7 +90,7 @@ export function PlanCard({
         <View style={{ flex: counts.total - counts.done }} />
       </View>
       <Text style={[type.caption, styles.secondary]}>{text.line}</Text>
-      {children ? <View style={styles.actions}>{children}</View> : null}
+      {Children.toArray(children).length > 0 && <View style={styles.actions}>{children}</View>}
     </View>
   );
 }
@@ -125,7 +128,7 @@ export function PlanList({ plan, isDone, onToggle }: { plan: ReturnType<typeof p
 
 function PlanRow({ card, done, onToggle }: { card: Card; done: boolean; onToggle: () => void }) {
   const name = nameOf(card);
-  const detail = [card.targetKind, card.region].filter(Boolean).join(' · ') || (card.targets ? cardTitle(card.preview, card.kind) : '');
+  const detail = detailOf(card);
   return (
     <View style={styles.row}>
       <Pressable
@@ -170,6 +173,23 @@ function PlanRow({ card, done, onToggle }: { card: Card; done: boolean; onToggle
       )}
     </View>
   );
+}
+
+/**
+ * 기능 ‘묶음 목록 보내기’(features.bundleShare): 묶음에 모은 것을 글 목록으로 만들어 기기의 공유 창으로 보낸다
+ * (같이 갈 사람에게 메신저로 보내거나 메모 앱에 붙인다). 이름·종류·지역과 챙긴 표시만 담고 원본 자료는 보내지 않는다.
+ */
+export function PlanShare({ name, plan, isDone }: { name: string; plan: ReturnType<typeof planOf>; isDone: (key: string) => boolean }) {
+  const send = () => {
+    const rows = [...plan.order.left, ...plan.order.done].map((card) => ({
+      name: nameOf(card),
+      detail: [card.targetKind, card.region].filter(Boolean).join(' · ') || undefined,
+      done: isDone(checkKey(card)),
+    }));
+    // 공유 창을 닫거나 열지 못해도 묶음은 그대로다.
+    void Share.share({ message: shareText(name, plan.kind, rows) }).catch(() => {});
+  };
+  return <Chip compact variant="add" icon="ext" label="목록 보내기" onPress={send} accessibilityLabel="이 묶음의 목록을 글로 보내기" />;
 }
 
 /**

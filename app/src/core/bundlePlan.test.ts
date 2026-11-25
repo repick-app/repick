@@ -1,4 +1,4 @@
-import { checkKey, doneLabel, planCounts, planKind, planOrder, planText, progressText } from './bundlePlan';
+import { checkKey, doneLabel, planCounts, planKind, planOrder, planText, progressText, shareText } from './bundlePlan';
 
 const place = (id: string, targetId?: string) => ({ id, targetId, targetType: 'place' });
 
@@ -84,6 +84,23 @@ describe('planText', () => {
 
   it('담긴 자료가 없으면 끝내기를 권하지 않는다', () => {
     expect(planText({ kind: 'mixed', total: 0, done: 0, left: [] }).next).toBeNull();
+  });
+});
+
+describe('shareText', () => {
+  it('남은 것을 위에, 챙긴 것을 아래에 한 줄씩 적는다', () => {
+    expect(
+      shareText('후쿠오카 여행', 'place', [
+        { name: '하카타 잇소', detail: '바·술집 · 일본 후쿠오카 텐진', done: true },
+        { name: '신신라멘', detail: '라멘집 · 일본 후쿠오카', done: false },
+        { name: 'GU 미나 텐진점', done: false },
+      ]),
+    ).toBe('후쿠오카 여행 · 갈 곳 3곳\n☐ 신신라멘 (라멘집 · 일본 후쿠오카)\n☐ GU 미나 텐진점\n☑ 하카타 잇소 (바·술집 · 일본 후쿠오카 텐진)');
+  });
+
+  it('같은 대상의 자료는 한 번만 적는다', () => {
+    const row = { name: '세리', detail: '바·술집', done: false };
+    expect(shareText('을지로', 'place', [row, row])).toBe('을지로 · 갈 곳 1곳\n☐ 세리 (바·술집)');
   });
 });
 

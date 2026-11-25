@@ -54,6 +54,19 @@ export function progressText({ total, done }: PlanCounts, kind: PlanKind): strin
   return done >= total ? `${total}${w.unit} 모두 ${w.done}` : `${total}${w.unit} 중 ${done}${w.unit} ${w.done}`;
 }
 
+/**
+ * 묶음 목록을 글로 보낼 때의 내용(features.bundleShare): 첫 줄은 묶음 이름과 수, 그 아래 한 줄에 하나씩.
+ * 남은 것(☐)이 위, 챙긴 것(☑)이 아래다. 같은 줄(같은 대상의 자료)은 한 번만 적는다.
+ */
+export function shareText(name: string, kind: PlanKind, rows: { name: string; detail?: string; done: boolean }[]): string {
+  const w = PLAN_WORDS[kind];
+  const lines = [...rows.filter((r) => !r.done), ...rows.filter((r) => r.done)].map(
+    (r) => `${r.done ? '☑' : '☐'} ${r.name}${r.detail ? ` (${r.detail})` : ''}`,
+  );
+  const unique = [...new Set(lines)];
+  return [`${name} · ${w.todo} ${unique.length}${w.unit}`, ...unique].join('\n');
+}
+
 /** 남은 이름을 몇 개까지 적는가 */
 const LEFT_NAMES = 3;
 
