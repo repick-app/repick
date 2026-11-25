@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { briefCounts } from './agentBrief';
@@ -26,6 +26,7 @@ import { PickDeck } from './picks';
 import { useResurface } from './resurface';
 import { ShareHowSheet } from './saveWays';
 import { DeviceFullSheet } from './saving';
+import { Said } from './talkParts';
 import { colors, disabledOpacity, radius, screenTop, size, space, type } from './ui';
 
 /** 대화에 놓는 최근 자료 수. 그 전 것은 보관함에서 본다. */
@@ -153,24 +154,6 @@ export function TalkHome() {
         <PickDeck cards={cards} review={review} />
       </BottomSheet>
     </KeyboardAvoidingView>
-  );
-}
-
-/** 에이전트가 한 말: 왼쪽에 에이전트 표시, 흰 종이 */
-function Said({ children, onPress, label, wide }: { children: ReactNode; onPress?: () => void; label?: string; wide?: boolean }) {
-  const sheet = <View style={styles.said}>{children}</View>;
-  return (
-    <View style={styles.agent}>
-      <AgentMark small icon="spark-16" color={colors.actionPrimary} />
-      {onPress ? (
-        <Pressable style={styles.shrink} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
-          {sheet}
-        </Pressable>
-      ) : (
-        // wide: 목록을 담은 답은 줄 너비를 다 쓴다(자료 이름이 잘리지 않게).
-        <View style={wide ? styles.flex : styles.shrink}>{sheet}</View>
-      )}
-    </View>
   );
 }
 
@@ -447,8 +430,6 @@ const styles = StyleSheet.create({
   thread: { paddingHorizontal: space.s16, paddingVertical: space.s12, gap: space.s14 },
   // 맡긴 것과 그에 대한 답을 한 쌍으로 가깝게 둔다.
   pair: { gap: space.s6 },
-  agent: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s6, paddingRight: space.s32 },
-  said: { backgroundColor: colors.bgPage, borderRadius: radius.targetCard, paddingHorizontal: space.s14, paddingVertical: space.s10, gap: space.s4 },
   mine: {
     alignSelf: 'flex-end',
     maxWidth: '82%',
