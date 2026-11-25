@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAddToBundle } from '../bundles';
 import { categoryEmoji } from '../core/categories';
 import { groupByRegion, type Section } from '../core/groups';
 import { useFacets } from '../facets';
@@ -23,6 +24,19 @@ export default function Category() {
   const cards = useMaterials();
   const facets = useFacets(true, cards.filter((c) => c.badge).length);
   const group = viewGroups(view as LibraryView, cards, facets).find((g) => g.name === name);
+  // 카테고리에서 묶음으로(features.categoryToBundle): 이 카테고리나 그 안의 한 구획을 통째로 묶음에 담고, 담은 묶음으로 간다.
+  const bundling = useAddToBundle((bundleId) => router.push({ pathname: '/bundle/[id]', params: { id: bundleId } }));
+  const toBundle = (list: Card[], label: string, what: string) =>
+    features.categoryToBundle ? (
+      <Pressable
+        onPress={() => void bundling.start(list.map((c) => c.id))}
+        accessibilityRole="button"
+        accessibilityLabel={`${what} 자료 ${list.length}개 묶음에 담기`}
+        hitSlop={8}
+      >
+        <Text style={[type.label, styles.action]}>{label}</Text>
+      </Pressable>
+    ) : null;
 
   let sections: Section<Card>[] = [];
   if (group) {
@@ -42,6 +56,8 @@ export default function Category() {
             <Icon name="back" color={colors.textPrimary} size={size.icon} />
             <Text style={[type.heading, styles.primary]}>{features.oneScreen ? '홈' : '보관함'}</Text>
           </Pressable>
+          <View style={styles.grow} />
+          {group && sections.length < 2 && toBundle(group.cards, '묶음에 담기', name)}
         </View>
         <View style={styles.titleRow}>
           <Text style={type.title}>{categoryEmoji(view, name)}</Text>
@@ -56,9 +72,12 @@ export default function Category() {
           sections.map((section) => (
             <View key={section.name} style={styles.section}>
               {section.name ? (
-                <Text style={[type.label, styles.muted]}>
-                  {section.name} · {section.cards.length}
-                </Text>
+                <View style={styles.sectionHead}>
+                  <Text style={[type.label, styles.muted, styles.grow]}>
+                    {section.name} · {section.cards.length}
+                  </Text>
+                  {sections.length >= 2 && toBundle(section.cards, '묶음에 담기', section.name)}
+                </View>
               ) : null}
               <View style={styles.card}>
                 <GroupRows group={{ cards: section.cards }} facets={facets} fold />
@@ -67,6 +86,7 @@ export default function Category() {
           ))
         )}
       </ScrollView>
+      {bundling.element}
     </View>
   );
 }
@@ -79,6 +99,8 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   grow: { flex: 1 },
   section: { gap: space.s6 },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  action: { color: colors.actionPrimary },
   card: { backgroundColor: colors.bgPage, borderRadius: radius.card, paddingHorizontal: space.s14, paddingVertical: space.s4 },
   primary: { color: colors.textPrimary },
   muted: { color: colors.textMuted },
