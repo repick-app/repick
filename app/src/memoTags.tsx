@@ -7,11 +7,13 @@ import { NO_REGION, NO_TARGET, OTHER_KIND } from './core/groups';
 import { type Option, optionsOf, type Pile, pilesBy } from './core/libraryTalk';
 import { Chip } from './design';
 import { useFacets } from './facets';
+import { features } from './features';
 import { viewGroups } from './groupViews';
 import { Icon } from './icons';
 import { BudgetBanner, type Card, dayGroup, OfflineBanner, useMaterials } from './materials';
 import { usePins } from './memoPins';
 import { NoteWall, useNoteActions } from './memoWall';
+import { useResurface } from './resurface';
 import { colors, radius, screenTop, size, space, type } from './ui';
 
 /** 보관함에서 열어 본 서랍 하나: 스마트 폴더나 태그(여러 개를 겹칠 수 있다)와 그 안의 메모 */
@@ -25,7 +27,7 @@ type Folder = { key: string; emoji: string; name: string; ids: string[] };
 
 /**
  * 기능 ‘스마트 폴더와 태그’(features.memoTags): 보관함을 메모 앱의 정리 화면으로 바꾼다(애플 메모의 스마트 폴더·태그 보기, mymind의 자동 태그를 따랐다).
- * - 스마트 폴더: 조건으로 저절로 모이는 폴더(모든 메모·고정한 메모·메모·링크·사진·이번 주에 맡긴 것·묶음에 없는 것·정리 중). 내가 옮겨 담지 않는다.
+ * - 스마트 폴더: 조건으로 저절로 모이는 폴더(모든 메모·고정한 메모·메모·링크·사진·이번 주에 맡긴 것·다시 볼 만한 것·묶음에 없는 것·정리 중). 내가 옮겨 담지 않는다.
  * - 태그: 에이전트가 정리하며 붙인 종류와 지역이 #태그로 모인다. 내가 붙이지 않는다.
  * - 폴더나 태그를 누르면 그 메모만 메모 벽으로 보인다. 그 안에서 함께 붙은 태그를 눌러 더 좁힌다(#음식점 → #일본 → #후쿠오카).
  * - ‘선택’은 보이는 메모를 놓고 원래 보관함의 선택 모드를 연다(묶음에 담기·지우기).
@@ -45,6 +47,8 @@ export function MemoTags({
   const facets = useFacets(true, cards.filter((c) => c.badge).length);
   const pins = usePins();
   const actions = useNoteActions(pins);
+  // 다시 볼 만한 것(features.resurface): 맡긴 지 오래됐는데 아직 표시하지 않은 것 몇 개(mymind의 Serendipity처럼 에이전트가 골라 꺼낸다).
+  const old = useResurface(cards);
   const [list, setList] = useState(false);
   const hideSave = useHideSave();
   const depth = stack.length;
@@ -134,7 +138,7 @@ export function MemoTags({
           </View>
         )}
         {shown.length ? (
-          <NoteWall cards={shown} facets={facets} pins={pins} list={list} onHold={actions.open} />
+          <NoteWall cards={shown} facets={facets} pins={pins} list={list} dated={features.memoDates} onHold={actions.open} />
         ) : (
           <Text style={[type.body, styles.muted, styles.empty]}>여기에 해당하는 메모가 없어요.</Text>
         )}
@@ -151,6 +155,7 @@ export function MemoTags({
     { key: 'link', emoji: '🔗', name: '링크', ids: of((c) => c.kind === 'link') },
     { key: 'image', emoji: '🖼️', name: '사진', ids: of((c) => c.kind === 'image') },
     { key: 'week', emoji: '🕒', name: '이번 주에 맡긴 것', ids: of((c) => THIS_WEEK.has(dayGroup(c.savedAt))) },
+    { key: 'old', emoji: '🔁', name: '다시 볼 만한 것', ids: features.resurface ? old.picked.map((c) => c.id) : [] },
     // 묶음에 없는 것: 서버에 있는 자료만 안다(정리 값이 있는 자료).
     { key: 'loose', emoji: '📭', name: '묶음에 없는 것', ids: facets ? of((c) => facets.byId.get(c.id)?.bundles.length === 0) : [] },
     { key: 'pending', emoji: '⏳', name: '정리 중', ids: of((c) => !!c.badge) },
