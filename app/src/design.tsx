@@ -13,6 +13,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
+import { AgentMark } from './agentMark';
 import { features } from './features';
 import { useFixture } from './fixture';
 import { Icon, type IconName } from './icons';
@@ -234,7 +235,12 @@ export function Band({
   if (row) {
     return (
       <View style={[styles.bandRow, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
-        {icon && <Icon name={icon} color={TONE[tone].text} size={size.iconSmall} />}
+        {icon === 'spark' ? (
+          // 에이전트 표시(features.agentMark): 반짝이 아이콘은 에이전트가 하는 말이라 로고의 종이로 보인다.
+          <AgentMark icon="spark" color={TONE[tone].text} />
+        ) : (
+          icon && <Icon name={icon} color={TONE[tone].text} size={size.iconSmall} />
+        )}
         <View style={styles.bandRowText}>
           <Text style={[type.bodyStrong, { color: TONE[tone].text }]} accessibilityLabel={titleLabel}>
             {title}
@@ -258,7 +264,11 @@ export function Band({
     <View style={[styles.band, loose && styles.bandLoose, medium && styles.bandMedium, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
       {icon ? (
         <View style={styles.bandHead}>
-          <Icon name={icon} color={TONE[tone].text} size={size.icon18} />
+          {icon === 'spark' ? (
+            <AgentMark small icon="spark-16" color={TONE[tone].text} />
+          ) : (
+            <Icon name={icon} color={TONE[tone].text} size={size.icon18} />
+          )}
           {heading}
         </View>
       ) : (
