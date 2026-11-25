@@ -74,7 +74,8 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       {...props}
-      style={[styles.button, BUTTON[kind], pill && styles.pill, props.disabled && styles.disabled, style]}
+      // 둥근 버튼(features.softButtons): 모든 버튼을 알약 모양으로 맞춘다.
+      style={[styles.button, BUTTON[kind], (pill || features.softButtons) && styles.pill, props.disabled && styles.disabled, style]}
     >
       {icon && <Icon name={icon} color={BUTTON_TEXT[kind]} size={size.icon18} />}
       <Text style={[type.bodyStrong, { color: BUTTON_TEXT[kind] }]} numberOfLines={1}>
