@@ -25,32 +25,18 @@ import { colors, heldOpacity, radius, screenTop, size, space, type } from './ui'
 /** 방 목록 한 줄에 적을 자료 이름 수 */
 const NAMES = 3;
 
-type RoomRow = { bundle: BundleCard; line: RoomLine; unread: number; finishedAt: string | null };
+export type RoomRow = { bundle: BundleCard; line: RoomLine; unread: number; finishedAt: string | null };
 
 /**
- * 기능 ‘묶음 방 목록’(features.talkBundles): 묶음 탭을 메신저의 대화방 목록으로 바꾼다.
- * - 묶음 하나가 방 하나다. 방마다 에이전트의 마지막 말이 한 줄 보인다(어디까지 챙겼고 다음은 무엇인지, 넣을 만한 새 자료가 있는지).
- *   에이전트가 답을 기다리는 방에는 수가 붙는다.
- * - 새 묶음을 묶을지 묻는 제안은 맨 위에서 에이전트가 말로 묻는다(답해야만 만들어진다).
- * - 아래 적는 칸에 이름을 적고 ‘만들기’를 누르면 새 방이 생기고 바로 들어간다.
- * - 끝낸 묶음은 아래에 흐리게 모인다.
- * 챙긴 표시와 끝낸 시각은 이 기기에 저장된 값이다(묶음 쓰기·묶음 끝내기와 같다).
+ * 묶음마다 지금 상태(담긴 것, 어디까지 챙겼는지, 넣을 만한 새 자료 수, 끝냈는지)와 한 줄 말.
+ * 묶음 방 목록(talkBundles)과 묶음 폴더(memoFolders)가 같은 값을 쓴다.
  */
-export function TalkBundles() {
-  const insets = useSafeAreaInsets();
+export function useBundleRows() {
   const bundles = useBundles();
   const suggestions = useSuggestions();
   const ready = suggestions && suggestions !== 'unavailable' ? suggestions : null;
   const cards = useMaterials();
   const facets = useFacets(true, cards.length);
-  const [failed, setFailed] = useState(false);
-  const hideSave = useHideSave();
-  useFocusEffect(
-    useCallback(() => {
-      hideSave(true);
-      return () => hideSave(false);
-    }, [hideSave]),
-  );
 
   const list = bundles && bundles !== 'unavailable' ? bundles : [];
   // 방마다 담긴 자료(최근 저장순). 서버의 자료별 정리 값이 없으면 비어 있다.
@@ -81,14 +67,36 @@ export function TalkBundles() {
   const active = rows.filter((r) => !r.finishedAt);
   const finished = rows.filter((r) => r.finishedAt);
 
-  const brief = splitSay(
-    bundleBriefText(
-      rows.map((r) => {
-        const plan = planOf(members.get(r.bundle.id) ?? [], checks.isDone);
-        return { name: r.bundle.name, materials: r.bundle.materialCount, ...plan.counts, finished: !!r.finishedAt };
-      }),
-    ),
+  const states = rows.map((r) => {
+    const plan = planOf(members.get(r.bundle.id) ?? [], checks.isDone);
+    return { name: r.bundle.name, materials: r.bundle.materialCount, ...plan.counts, finished: !!r.finishedAt };
+  });
+  return { bundles, ready, rows, active, finished, states };
+}
+
+/**
+ * 기능 ‘묶음 방 목록’(features.talkBundles): 묶음 탭을 메신저의 대화방 목록으로 바꾼다.
+ * - 묶음 하나가 방 하나다. 방마다 에이전트의 마지막 말이 한 줄 보인다(어디까지 챙겼고 다음은 무엇인지, 넣을 만한 새 자료가 있는지).
+ *   에이전트가 답을 기다리는 방에는 수가 붙는다.
+ * - 새 묶음을 묶을지 묻는 제안은 맨 위에서 에이전트가 말로 묻는다(답해야만 만들어진다).
+ * - 아래 적는 칸에 이름을 적고 ‘만들기’를 누르면 새 방이 생기고 바로 들어간다.
+ * - 끝낸 묶음은 아래에 흐리게 모인다.
+ * 챙긴 표시와 끝낸 시각은 이 기기에 저장된 값이다(묶음 쓰기·묶음 끝내기와 같다).
+ */
+export function TalkBundles() {
+  const insets = useSafeAreaInsets();
+  const { bundles, ready, active, finished, states } = useBundleRows();
+  const list = bundles && bundles !== 'unavailable' ? bundles : [];
+  const [failed, setFailed] = useState(false);
+  const hideSave = useHideSave();
+  useFocusEffect(
+    useCallback(() => {
+      hideSave(true);
+      return () => hideSave(false);
+    }, [hideSave]),
   );
+
+  const brief = splitSay(bundleBriefText(states));
   // 새 묶음을 묶을지 묻는 제안만 여기서 말한다. 기존 묶음에 넣을 자료는 그 방의 마지막 말과 수로 보인다.
   const questions = suggestionRows(null, ready).filter((row) => row.key.startsWith('q:'));
   const open = (id: string) => router.push({ pathname: '/bundle/[id]', params: { id } });
@@ -176,7 +184,7 @@ export function TalkBundles() {
 const TONE = { info: 'info', plain: 'secondary', muted: 'muted' } as const;
 
 /** 방 목록: 그림 · 이름과 에이전트의 마지막 말 · 마지막으로 담은 때와 답을 기다리는 수 */
-function Rooms({ rows, onOpen }: { rows: RoomRow[]; onOpen: (id: string) => void }) {
+export function Rooms({ rows, onOpen, square }: { rows: RoomRow[]; onOpen: (id: string) => void; /** 그림을 폴더처럼 네모로 둔다 */ square?: boolean }) {
   return (
     <View style={styles.rooms}>
       {rows.map(({ bundle, line, unread, finishedAt }, i) => {
@@ -190,7 +198,7 @@ function Rooms({ rows, onOpen }: { rows: RoomRow[]; onOpen: (id: string) => void
               accessibilityRole="button"
               accessibilityLabel={`${bundle.name}, ${line.text}${unread ? `, 답을 기다리는 것 ${unread}개` : ''}`}
             >
-              <View style={styles.face}>
+              <View style={[styles.face, square && styles.square]}>
                 <Text style={type.heading}>{bundleEmoji(bundle.name)}</Text>
               </View>
               <View style={styles.body}>
@@ -246,6 +254,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  square: { borderRadius: radius.control },
   body: { flex: 1, gap: space.s2 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
   unread: {

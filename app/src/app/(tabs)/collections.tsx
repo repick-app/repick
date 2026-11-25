@@ -12,6 +12,7 @@ import { useFixture } from '../../fixture';
 import { BackToHome } from '../../homeShelves';
 import { LibrarySwitch } from '../../librarySwitch';
 import { TalkBundles } from '../../talkBundles';
+import { MemoFolders } from '../../memoFolders';
 import { colors, radius, screenTop, space, type } from '../../ui';
 
 /** 제안 상자의 한 줄씩(Figma M1 52:534·52:535): 새 목적 질문, 추가 후보가 있는 묶음 */
@@ -33,7 +34,10 @@ function suggestionLines(list: SuggestionList) {
  */
 export default function Collections() {
   const fixture = useFixture();
-  return features.talkBundles && !fixture && !features.oneScreen ? <TalkBundles /> : <ClassicCollections />;
+  if (features.talkBundles && !fixture && !features.oneScreen) return <TalkBundles />;
+  // 묶음 폴더(features.memoFolders): 묶음 탭은 메모 앱의 폴더 목록이다(memoFolders.tsx).
+  if (features.memoFolders && !fixture && !features.oneScreen) return <MemoFolders />;
+  return <ClassicCollections />;
 }
 
 /** 묶음 탭(Figma M1): 빈 묶음을 포함한 묶음 목록(마지막 열람순), 이름만으로 새 묶음, 제안 모음 진입 */
