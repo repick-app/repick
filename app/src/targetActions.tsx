@@ -31,7 +31,7 @@ export async function readProgress(id: string): Promise<Progress> {
   }
 }
 
-async function writeProgress(id: string, p: Progress) {
+export async function writeProgress(id: string, p: Progress) {
   try {
     if (p) await SecureStore.setItemAsync(key(id), p);
     else await SecureStore.deleteItemAsync(key(id));

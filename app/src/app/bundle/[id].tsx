@@ -2,10 +2,13 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PlanCard, PlanList, planOf, useChecks } from '../../bundlePlan';
 import { ActionBar, BackHeader, FailureBand, NameForm, sheetStyles, toggled } from '../../bundles';
+import { checkKey } from '../../core/bundlePlan';
 import { store } from '../../core/expo';
 import type { BundleCandidate, BundleDetail } from '../../core/store';
 import { Button } from '../../design';
+import { features } from '../../features';
 import { useFixture, useScreenParams } from '../../fixture';
 import { MaterialCard, serverCard } from '../../materials';
 import { colors, radius, screenTop, space, type } from '../../ui';
@@ -76,6 +79,11 @@ export default function Bundle() {
       await store.deleteBundle(id);
       router.back();
     });
+
+  // 묶음 쓰기(features.bundleChecklist): 담긴 자료를 챙길 것 목록으로 보인다. 디자인 확인 화면은 원래 목록을 그린다.
+  const cards = bundle && bundle !== 'unavailable' ? bundle.materials.map(serverCard) : [];
+  const checks = useChecks(cards.map(checkKey));
+  const plan = features.bundleChecklist && !fixture ? planOf(cards, checks.isDone) : null;
 
   const top = { paddingTop: screenTop(insets.top) };
   if (bundle === null) return <View style={styles.screen} />;
@@ -160,8 +168,11 @@ export default function Bundle() {
             <Text style={[type.label, styles.link]}>검토</Text>
           </Pressable>
         )}
+        {plain && plan && count > 0 && <PlanCard plan={plan} />}
         {count === 0 ? (
           <Text style={[type.body, styles.empty]}>{'아직 담긴 자료가 없어요.\n‘＋ 자료 추가’로 보관함에서 골라 담아 보세요.'}</Text>
+        ) : plan && !picked ? (
+          <PlanList plan={plan} isDone={checks.isDone} onToggle={checks.toggle} />
         ) : (
           <View style={styles.list}>
             {bundle.materials.map((m) =>

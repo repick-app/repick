@@ -67,7 +67,8 @@ export default function Library() {
   const bundling = useAddToBundle((bundleId) => {
     end();
     // 묶음 상세에서 왔으면 그 묶음으로 돌아간다(이미 열려 있으면 새로 쌓지 않는다).
-    if (pick) router.navigate({ pathname: '/bundle/[id]', params: { id: bundleId } });
+    // 묶음 쓰기(features.bundleChecklist): 담은 뒤에는 그 묶음으로 가서 이어서 쓴다.
+    if (pick || features.bundleChecklist) router.navigate({ pathname: '/bundle/[id]', params: { id: bundleId } });
   });
   const hideSave = useHideSave();
   const selecting = selected !== null;
