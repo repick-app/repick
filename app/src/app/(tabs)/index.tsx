@@ -29,6 +29,7 @@ import { PickDeck } from '../../picks';
 import { QuickNote } from '../../quickNote';
 import { Resurface } from '../../resurface';
 import { FirstGuide, PURPOSE, SaveWays } from '../../saveWays';
+import { TalkHome } from '../../talk';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { useAuthState } from '../_layout';
 import { useHideSave } from './_layout';
@@ -39,6 +40,14 @@ const FREQUENT = 2;
 
 // 홈 · 채택(Figma 50:438). ‘최근 본 대상’은 앱에 최근 본 대상 기록이 없어 비워 둔다(#114 기능 없음).
 export default function Home() {
+  const fixture = useFixture();
+  const reauth = useAuthState() === 'reauth_required';
+  // 대화 홈(features.talkHome): 홈을 에이전트와 주고받는 대화로 그린다. 재로그인 필요·고정 데이터·한 화면은 원래 홈이다.
+  if (features.talkHome && !fixture && !reauth && !features.oneScreen) return <TalkHome />;
+  return <ClassicHome />;
+}
+
+function ClassicHome() {
   const insets = useSafeAreaInsets();
   const cards = useMaterials();
   const fixture = useFixture();

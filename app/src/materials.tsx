@@ -17,6 +17,8 @@ export type Card = {
   kind: Kind;
   savedAt: string;
   preview: string;
+  /** 맡긴 그대로의 글(메모 앞부분·링크 주소). 대화 홈의 내 말풍선에 쓴다 */
+  given?: string;
   badge?: string;
   image?: ImageRef;
   // [로컬 시연 전용 — 커밋 금지] 보관함 줄의 대상 이름·종류
@@ -42,6 +44,7 @@ export const serverCard = (m: ServerMaterial): Card => ({
   kind: m.kind,
   savedAt: m.savedAt,
   preview: m.title ?? m.preview ?? '',
+  given: m.preview ?? undefined,
   badge: PROCESSING_BADGE[m.processing],
   image: m.thumbnail,
   targets: (m as { targets?: string }).targets,
@@ -88,7 +91,7 @@ export function useMaterials() {
       [
         ...pending
           .filter((m) => !onServer.has(m.id))
-          .map((m) => ({ id: m.id, kind: m.kind, savedAt: m.savedAt, preview: m.preview, badge: badgeFor(m), image: m.image })),
+          .map((m) => ({ id: m.id, kind: m.kind, savedAt: m.savedAt, preview: m.preview, given: m.preview, badge: badgeFor(m), image: m.image })),
         ...server.map(serverCard),
       ].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt)),
     );
