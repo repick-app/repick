@@ -45,7 +45,7 @@ export default function Collections() {
     >
       {features.oneScreen && <BackToHome />}
       <View style={styles.row}>
-        <Text style={[type.heading, styles.title]} accessibilityRole="header">
+        <Text style={[features.unifiedHeads ? type.title : type.heading, styles.title]} accessibilityRole="header">
           묶음
         </Text>
         {!creating && (

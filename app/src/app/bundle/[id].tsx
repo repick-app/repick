@@ -13,8 +13,9 @@ import type { BundleCandidate, BundleDetail } from '../../core/store';
 import { Button } from '../../design';
 import { features } from '../../features';
 import { useFixture, useScreenParams } from '../../fixture';
+import { Icon } from '../../icons';
 import { MaterialCard, serverCard } from '../../materials';
-import { colors, radius, screenTop, space, type } from '../../ui';
+import { colors, radius, screenTop, size, space, type } from '../../ui';
 
 /** 상단 실패 안내(Figma M4). 다시 시도하면 같은 일을 한 번 더 한다. */
 type Failure = { title: string; retry: () => void };
@@ -121,7 +122,11 @@ export default function Bundle() {
               </Pressable>
             ) : (
               <Pressable onPress={() => setMenu('menu')} accessibilityRole="button" accessibilityLabel="묶음 관리" hitSlop={8}>
-                <Text style={[type.heading, styles.secondary]}>•••</Text>
+                {features.unifiedHeads ? (
+                  <Icon name="more" color={colors.textSecondary} size={size.icon} />
+                ) : (
+                  <Text style={[type.heading, styles.secondary]}>•••</Text>
+                )}
               </Pressable>
             )
           }

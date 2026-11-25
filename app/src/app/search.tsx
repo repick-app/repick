@@ -173,7 +173,8 @@ export default function Search() {
             <Icon name="back" color={colors.textPrimary} size={size.icon} />
           </Pressable>
           <Text style={[applied ? type.heading : type.title, styles.text]} accessibilityRole="header">
-            보관함
+            {/* 화면 머리 통일(features.unifiedHeads): 홈에서도 여는 화면이라 하는 일로 부른다. */}
+            {features.unifiedHeads && !fixture ? '다시 찾기' : '보관함'}
           </Text>
         </View>
         <View style={styles.searchRow}>

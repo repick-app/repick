@@ -8,6 +8,8 @@ import type { BundleCard, BundleChoices, SuggestionList } from './core/store';
 import { type Card, MaterialCard } from './materials';
 import { type Fixture, useFixture } from './fixture';
 import { Button } from './design';
+import { features } from './features';
+import { Icon } from './icons';
 import { colors, radius, size, space, type } from './ui';
 
 /** 서버 읽기 하나를 화면에 올 때와 자료·묶음이 바뀔 때마다 다시 읽는다(늦게 온 이전 응답은 버린다). */
@@ -66,7 +68,12 @@ export function BackHeader({ title, right }: { title: string; right?: ReactNode 
   return (
     <View style={styles.header}>
       <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}>
-        <Text style={[type.heading, styles.primaryText]}>←</Text>
+        {/* 화면 머리 통일(features.unifiedHeads): 다른 화면과 같은 뒤로 아이콘을 쓴다. */}
+        {features.unifiedHeads ? (
+          <Icon name="back" color={colors.textPrimary} size={size.icon} />
+        ) : (
+          <Text style={[type.heading, styles.primaryText]}>←</Text>
+        )}
       </Pressable>
       <Text style={[type.heading, styles.headerTitle]} numberOfLines={1}>
         {title}
