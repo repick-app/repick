@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AgentSay } from '../agentSay';
 import { useAskFind } from '../askFind';
 import { store } from '../core/expo';
 import type { ConditionCandidates, NarrowHit, SearchField, SearchHit, ServerMaterial } from '../core/store';
@@ -214,11 +215,17 @@ export default function Search() {
             <SelectedFilters filters={filters} onChange={setFilters} withQuery={!applied} />
             {!active && !askOn && <QuickTerms onPick={submit} title="내 보관함에서 자주 나온 말" variant="library" />}
             {askOn
-              ? rows.length > 0 && (
+              ? rows.length > 0 &&
+                (features.agentSay ? (
+                  // 에이전트 말 통일(features.agentSay): 몇 개를 집었는지와 어떻게 알아들었는지를 같은 모양으로 말한다.
+                  <AgentSay
+                    text={`자료 ${rows.length}개를 집었어요.${ask.understood.length ? ` 알아들은 말: ${ask.understood.join(' · ')}` : ''}`}
+                  />
+                ) : (
                   <Text style={[type.label, styles.secondary]} accessibilityLiveRegion="polite">
                     자료 {rows.length}개{ask.understood.length ? ` · ${ask.understood.join(' · ')}` : ''}
                   </Text>
-                )
+                ))
               : loaded &&
                 loaded.hits.length > 0 && <Text style={[type.label, styles.secondary]}>자료 {loaded.hits.length}개</Text>}
           </View>
