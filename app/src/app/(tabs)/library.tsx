@@ -32,11 +32,30 @@ import { usePurposeGroups } from '../../grouping';
 import { Icon } from '../../icons';
 import { LibraryBrief } from '../../libraryBrief';
 import { LibrarySwitch } from '../../librarySwitch';
+import type { Step } from '../../core/libraryTalk';
+import { TalkLibrary } from '../../talkLibrary';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { ViewPicker } from '../../viewPicker';
 import { useHideSave } from './_layout';
 
+/**
+ * 보관함 대화(features.talkLibrary): 보관함은 에이전트와 주고받으며 꺼내는 대화다(talkLibrary.tsx).
+ * 자료를 고르는 동안(선택 모드·묶음에서 자료를 더하러 왔을 때)과 디자인 확인 화면·한 화면에서는 원래 보관함을 그린다.
+ */
 export default function Library() {
+  const { pick } = useScreenParams<{ pick?: string }>();
+  const fx = useFixture();
+  // 대화에서 주고받은 것. 고르기 화면에 다녀와도 남게 여기서 든다.
+  const [steps, setSteps] = useState<Step[]>([]);
+  // 대화에서 연 고르기 화면(only: 그 자료만 놓고 고른다). null이면 대화다.
+  const [select, setSelect] = useState<{ only?: string[] } | null>(null);
+  if (features.talkLibrary && !fx && !features.oneScreen && !pick && !select) {
+    return <TalkLibrary steps={steps} onSteps={setSteps} onSelect={(only) => setSelect({ only })} />;
+  }
+  return <ClassicLibrary start={select} onEnd={() => setSelect(null)} />;
+}
+
+function ClassicLibrary({ start, onEnd }: { start?: { only?: string[] } | null; onEnd?: () => void }) {
   // pick: 묶음 상세 ‘＋ 자료 추가’에서 왔다(선택 모드로 열고 그 묶음을 미리 고른다).
   const { pick } = useScreenParams<{ pick?: string }>();
   const cards = useMaterials();
@@ -46,7 +65,7 @@ export default function Library() {
   const fixture = fx?.librarySelect;
   // null = 선택 모드가 아님(Figma C5·M5)
   const [selected, setSelected] = useState<Set<string> | null>(
-    fixture ? new Set(fixture.selected) : fx?.selected ? new Set(fx.selected) : null,
+    fixture ? new Set(fixture.selected) : fx?.selected ? new Set(fx.selected) : start ? new Set() : null,
   );
   // 선택 모드 안에서 찾기. 결과가 있으면 그 결과가 ‘현재 결과’다.
   const [query, setQuery] = useState(fixture?.query ?? '');
@@ -56,8 +75,10 @@ export default function Library() {
   // 늦게 온 이전 찾기 응답이 새 결과를 덮지 않게 마지막 요청만 반영한다.
   const searches = useRef(0);
   // 보관함 한마디(features.libraryBrief)의 ‘묶음에 없는 자료 골라 담기’: 선택 모드의 목록을 이 자료로 좁힌다.
-  const [only, setOnly] = useState<Set<string> | null>(null);
+  const [only, setOnly] = useState<Set<string> | null>(start?.only ? new Set(start.only) : null);
   const end = () => {
+    // 보관함 대화에서 연 고르기 화면이면 대화로 돌아간다.
+    onEnd?.();
     setSelected(null);
     setOnly(null);
     setQuery('');
@@ -206,7 +227,7 @@ export default function Library() {
               />
               {hits === 'unavailable' && <Text style={[type.caption, styles.muted]}>연결되면 찾을 수 있어요.</Text>}
               <RangeRow
-                text={`${hits ? '현재 검색 결과' : only ? '묶음에 없는 자료' : '보관함'} ${hits === 'unavailable' ? 0 : visible.length}개 중 ${shownChosen}개`}
+                text={`${hits ? '현재 검색 결과' : only ? (start ? '꺼내 놓은 자료' : '묶음에 없는 자료') : '보관함'} ${hits === 'unavailable' ? 0 : visible.length}개 중 ${shownChosen}개`}
                 onAll={() => selectAll(true)}
                 onNone={() => selectAll(false)}
               />
