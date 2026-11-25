@@ -1,3 +1,4 @@
+import { AgentMark } from './agentMark';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { askItems } from './askFind';
@@ -52,7 +53,7 @@ export function NoteAware({ text, cards }: { text: string; cards: Card[] }) {
 function Line({ text, onPress }: { text: string; onPress: () => void }) {
   return (
     <Pressable style={styles.line} onPress={onPress} accessibilityRole="button" hitSlop={6}>
-      <Icon name="spark-16" color={colors.actionPrimary} />
+      <AgentMark small icon="spark-16" color={colors.actionPrimary} />
       <Text style={[type.label, styles.action, styles.shrink]} numberOfLines={1}>
         {text}
       </Text>

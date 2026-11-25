@@ -1,3 +1,4 @@
+import { AgentMark } from './agentMark';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { type BriefCounts, briefText } from './core/brief';
@@ -44,7 +45,7 @@ export function AgentBrief({ cards }: { cards: Card[] }) {
         accessibilityLabel="에이전트의 정리 기준과 배운 것 보기"
         hitSlop={8}
       >
-        <Icon name="spark-16" color={colors.actionPrimary} />
+        <AgentMark small icon="spark-16" color={colors.actionPrimary} />
         <Text style={[type.label, styles.action]}>내 정리 기준 · 배운 것</Text>
         <Icon name="chev-alt" color={colors.actionPrimary} size={size.icon14} />
       </Pressable>

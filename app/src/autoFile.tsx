@@ -1,3 +1,4 @@
+import { AgentMark } from './agentMark';
 import { router, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
@@ -160,29 +161,41 @@ export function AutoFileToggle({ id }: { id: string }) {
  * 에이전트가 알아서 담은 일을 알리는 띠: ‘후쿠오카 여행에 3개를 넣어 두었어요’와 담은 자료 이름.
  * ‘되돌리기’는 그 자료를 묶음에서 빼고 다시 자동으로 담지 않게 기억한다. bundleId를 주면 그 묶음 것만 보인다.
  */
-export function AutoFileReport({ bundleId }: { bundleId?: string }) {
+/** 에이전트가 알아서 담은 일(최근 것부터). 기능이 꺼져 있으면 비어 있다. */
+export function useFileReports(): FileReport[] {
   const all = useSyncExternalStore(subscribe, () => reports);
-  const list = bundleId ? all.filter((r) => r.bundleId === bundleId) : all;
-  if (!features.autoFile || !list.length) return null;
-  const close = (report: FileReport) => setReports(reports.filter((r) => r.bundleId !== report.bundleId));
-  async function undo(report: FileReport) {
-    try {
-      await SecureStore.setItemAsync(
-        skipKey(report.bundleId),
-        JSON.stringify([...report.ids, ...(await readSkips(report.bundleId))].slice(0, SKIPS)),
-      ).catch(() => {});
-      await store.removeFromBundle(report.bundleId, report.ids);
-      close(report);
-    } catch {
-      Alert.alert('되돌리지 못했어요', '묶음은 그대로예요. 연결을 확인하고 다시 눌러 주세요.');
-    }
+  return features.autoFile ? all : [];
+}
+
+/** 알림만 닫는다(담은 자료는 그대로다). */
+export const closeFileReport = (report: FileReport) => setReports(reports.filter((r) => r.bundleId !== report.bundleId));
+
+/** 담은 자료를 묶음에서 빼고, 다시 자동으로 담지 않게 기억한다. 실패하면 묶음은 그대로다. */
+export async function undoFileReport(report: FileReport) {
+  try {
+    await SecureStore.setItemAsync(
+      skipKey(report.bundleId),
+      JSON.stringify([...report.ids, ...(await readSkips(report.bundleId))].slice(0, SKIPS)),
+    ).catch(() => {});
+    await store.removeFromBundle(report.bundleId, report.ids);
+    closeFileReport(report);
+  } catch {
+    Alert.alert('되돌리지 못했어요', '묶음은 그대로예요. 연결을 확인하고 다시 눌러 주세요.');
   }
+}
+
+export function AutoFileReport({ bundleId }: { bundleId?: string }) {
+  const all = useFileReports();
+  const list = bundleId ? all.filter((r) => r.bundleId === bundleId) : all;
+  if (!list.length) return null;
+  const close = closeFileReport;
+  const undo = undoFileReport;
   return (
     <>
       {list.map((report) => (
         <View key={report.bundleId} style={styles.report} accessibilityLiveRegion="polite">
           <View style={styles.head}>
-            <Icon name="spark" color={colors.statusInfoText} size={size.iconSmall} />
+            <AgentMark icon="spark" color={colors.statusInfoText} />
             <Text style={[type.bodyStrong, styles.info, styles.flex]}>
               ‘{report.bundleName}’에 {report.ids.length}개를 넣어 두었어요
             </Text>

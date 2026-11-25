@@ -1,3 +1,4 @@
+import { AgentMark } from './agentMark';
 import { setStringAsync } from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
 import { Children, type ReactNode, useCallback, useRef, useState } from 'react';
@@ -78,7 +79,7 @@ export function PlanCard({
   return (
     <View style={styles.card} accessibilityLiveRegion="polite">
       <View style={styles.head}>
-        <Icon name="spark" color={colors.statusInfoText} size={size.iconSmall} />
+        <AgentMark icon="spark" color={colors.statusInfoText} />
         <Text style={[type.bodyStrong, styles.primary, styles.flex]}>{text.title}</Text>
       </View>
       <View

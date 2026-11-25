@@ -1,3 +1,4 @@
+import { AgentMark } from './agentMark';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { suggestionRows } from './aiSuggestions';
 import { AutoFileReport } from './autoFile';
@@ -96,7 +97,7 @@ export function BundleShowcase({
       {rows.length > 0 && (
         <View style={styles.block}>
           <View style={styles.head}>
-            <Icon name="spark" color={colors.statusInfoText} size={size.iconSmall} />
+            <AgentMark icon="spark" color={colors.statusInfoText} />
             <Text style={[type.label, styles.info]}>AI 제안 {rows.length}</Text>
             <Text style={[type.caption, styles.muted]}>답해야만 바뀌어요</Text>
           </View>

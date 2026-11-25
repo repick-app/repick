@@ -1,3 +1,4 @@
+import { AgentMark } from './agentMark';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { PlanList, planOf, useChecks } from './bundlePlan';
@@ -16,7 +17,8 @@ const SHOWN = 2;
  * 줄 앞의 ○를 누르면 가 본 것으로 표시하고(대상 상세·묶음과 같은 값) 다시 꺼내지 않는다. 줄을 누르면 자료를 연다.
  * 대상 종류를 아는 자료(장소·상품·콘텐츠)만 꺼낸다. 꺼낼 것이 없으면 보이지 않는다.
  */
-export function Resurface({ cards }: { cards: Card[] }) {
+/** 오늘 다시 꺼낼 자료와 그 표시. total: 꺼낼 수 있는 전체 수, next: 다른 것으로 넘기기 */
+export function useResurface(cards: Card[]) {
   const [turn, setTurn] = useState(0);
   const actionable = cards.filter((c) => !c.badge && (c.targetType === 'place' || c.targetType === 'product' || c.targetType === 'content'));
   const checks = useChecks(actionable.map(checkKey));
@@ -26,22 +28,27 @@ export function Resurface({ cards }: { cards: Card[] }) {
     new Date(),
   );
   const picked = pickOld(eligible, new Date(), SHOWN, turn).map((item) => item.card);
+  return { picked, total: eligible.length, more: eligible.length > SHOWN, next: () => setTurn((n) => n + 1), checks };
+}
+
+export function Resurface({ cards }: { cards: Card[] }) {
+  const { picked, total, more, next, checks } = useResurface(cards);
   if (!picked.length) return null;
   return (
     <View style={styles.block}>
       <View style={styles.head}>
-        <Icon name="spark" color={colors.statusInfoText} size={size.iconSmall} />
+        <AgentMark icon="spark" color={colors.statusInfoText} />
         <Text style={[type.heading, styles.primary, styles.flex]} accessibilityRole="header">
           다시 꺼내 봤어요
         </Text>
-        {eligible.length > SHOWN && (
-          <Pressable onPress={() => setTurn((n) => n + 1)} accessibilityRole="button" hitSlop={8}>
+        {more && (
+          <Pressable onPress={next} accessibilityRole="button" hitSlop={8}>
             <Text style={[type.label, styles.action]}>다른 것 보기</Text>
           </Pressable>
         )}
       </View>
       <Text style={[type.caption, styles.muted]}>
-        맡긴 지 일주일이 넘었는데 아직 표시하지 않은 것이에요({eligible.length}개 중 {picked.length}개).
+        맡긴 지 일주일이 넘었는데 아직 표시하지 않은 것이에요({total}개 중 {picked.length}개).
       </Text>
       <PlanList plan={planOf(picked, checks.isDone)} isDone={checks.isDone} onToggle={checks.toggle} />
     </View>

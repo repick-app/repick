@@ -1,3 +1,4 @@
+import { AgentMark } from './agentMark';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ReviewList, SuggestionList } from './core/store';
@@ -64,7 +65,7 @@ export function AiSuggestions({
   return (
     <View style={styles.card}>
       <View style={styles.head}>
-        <Icon name="spark" color={colors.statusInfoText} size={size.iconSmall} />
+        <AgentMark icon="spark" color={colors.statusInfoText} />
         <Text style={[type.label, styles.title]}>AI 제안 {rows.length}</Text>
         <Text style={[type.caption, styles.note]}>답해야만 바뀌어요</Text>
       </View>

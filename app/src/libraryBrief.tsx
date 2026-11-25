@@ -1,3 +1,4 @@
+import { AgentMark } from './agentMark';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { type FacetIndex, type Group, NO_REGION, NO_SOURCE, NO_TARGET } from './core/groups';
 import { libraryBriefText } from './core/libraryBrief';
@@ -46,7 +47,7 @@ export function LibraryBrief({
       </Text>
       {loose.length > 0 && (
         <Pressable style={styles.link} onPress={() => onPick(loose)} accessibilityRole="button" hitSlop={8}>
-          <Icon name="spark-16" color={colors.actionPrimary} />
+          <AgentMark small icon="spark-16" color={colors.actionPrimary} />
           <Text style={[type.label, styles.action]}>묶음에 없는 자료 {loose.length}개 골라 담기</Text>
           <Icon name="chev-alt" color={colors.actionPrimary} size={size.icon14} />
         </Pressable>
