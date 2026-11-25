@@ -13,6 +13,8 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
+import { features } from './features';
+import { useFixture } from './fixture';
 import { Icon, type IconName } from './icons';
 import { colors, disabledOpacity, fonts, radius, size, space, type } from './ui';
 
@@ -337,8 +339,9 @@ export function MaterialCardView({
   /** 카드 아래 덧붙이는 내용(검색 근거 등) */
   footer?: ReactNode;
 }) {
+  const sheet = features.sheetSurface && !useFixture();
   return (
-    <View style={styles.materialCard}>
+    <View style={[styles.materialCard, sheet && styles.materialSheet]}>
       <View style={styles.materialRow}>
         <View style={styles.materialThumb}>
           {image ? (
@@ -556,6 +559,8 @@ const styles = StyleSheet.create({
     padding: space.s12,
     gap: space.s12,
   },
+  // 종이 표면 통일(features.sheetSurface): 테두리 없는 흰 종이, 모서리 16. 디자인 확인 화면은 원래 모양이다.
+  materialSheet: { borderWidth: 0, borderRadius: radius.targetCard },
   materialRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
   materialThumb: {
     width: size.materialThumb,

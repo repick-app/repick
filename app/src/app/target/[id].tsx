@@ -194,7 +194,7 @@ export default function Target() {
                 </Text>
               </View>
             )}
-            <View style={styles.card}>
+            <View style={[styles.card, features.sheetSurface && !fixture && styles.sheet]}>
               {/* 연결 자료가 없으면 남은 것은 직접 남긴 정보뿐이다(L 34:339). */}
               <Text style={[type.label, styles.muted]} accessibilityLabel="대표 정보">
                 {target.materials.length === 0 ? '직접 남긴 정보' : '대표 정보'}
@@ -363,6 +363,8 @@ const styles = StyleSheet.create({
     padding: space.s14,
     gap: space.s8,
   },
+  // 종이 표면 통일(features.sheetSurface): 테두리 없는 흰 종이, 모서리 16. 디자인 확인 화면은 원래 모양이다.
+  sheet: { borderWidth: 0, borderRadius: radius.targetCard },
   infoRow: { flexDirection: 'row', gap: space.s12 },
   infoLabel: { width: size.labelColumn, color: colors.textMuted },
   infoValues: { flex: 1, gap: space.s2 },

@@ -6,6 +6,7 @@ import { store } from './core/expo';
 import { copyText, mapLaunch, type MapInfo } from './core/naverMap';
 import type { MapEvent, TargetMap } from './core/store';
 import { BottomSheet, Button, StatusBadge, type Tone } from './design';
+import { features } from './features';
 import { useFixture } from './fixture';
 import { Icon } from './icons';
 import { colors, radius, size, space, type } from './ui';
@@ -71,7 +72,9 @@ export function LocationCard({
   map: TargetMap;
   onChange: (map: TargetMap) => void;
 }) {
-  const [failed, setFailed] = useState(useFixture()?.mapOpenFailed ?? false);
+  const fixture = useFixture();
+  const sheet = features.sheetSurface && !fixture;
+  const [failed, setFailed] = useState(fixture?.mapOpenFailed ?? false);
   const [copied, setCopied] = useState(false);
   const [deciding, setDeciding] = useState<string | null>(null);
   const [decideFailed, setDecideFailed] = useState(false);
@@ -162,7 +165,7 @@ export function LocationCard({
           <Text style={[type.caption, styles.warn]}>확인하기 전까지 지금 위치를 그대로 써요.</Text>
         </View>
       )}
-      <View style={[styles.card, conflicted && styles.cardConflict]}>
+      <View style={[styles.card, sheet && styles.sheet, conflicted && styles.cardConflict]}>
         {conflicted ? (
           // P5 78:924: ‘지금 위치’ 아래 주소와 배지를 한 줄에 둔다.
           <Text style={[type.label, styles.muted]}>지금 위치</Text>
@@ -288,6 +291,8 @@ const styles = StyleSheet.create({
   warn: { color: colors.statusWarnText },
   danger: { color: colors.statusDangerText },
   flex: { flex: 1 },
+  // 종이 표면 통일(features.sheetSurface): 테두리 없는 흰 종이, 모서리 16. 디자인 확인 화면은 원래 모양이다.
+  sheet: { backgroundColor: colors.bgPage, borderWidth: 0 },
   // P1 77:909
   card: {
     backgroundColor: colors.bgCard,
