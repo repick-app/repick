@@ -55,6 +55,19 @@ export function useFinished(ids: string[]) {
 
 /** 묶음 상세 머리 카드의 끝내기·다시 열기. ready: 남은 것이 없어 끝내기를 권할 때(강조한다) */
 export function FinishAction({ finished, ready, onChange }: { finished: boolean; ready: boolean; onChange: (finished: boolean) => void }) {
-  if (finished) return <Chip compact variant="add" label="다시 열기" onPress={() => onChange(false)} accessibilityLabel="끝낸 묶음 다시 열기" />;
-  return <Chip compact variant={ready ? 'selected' : 'add'} icon="check-16" label="이 묶음 끝내기" onPress={() => onChange(true)} />;
+  // key: 두 버튼이 같은 자리에서 바뀔 때 앞 버튼의 접근성 이름이 남지 않게 새로 그린다.
+  if (finished) {
+    return <Chip key="reopen" compact variant="add" label="다시 열기" onPress={() => onChange(false)} accessibilityLabel="끝낸 묶음 다시 열기" />;
+  }
+  return (
+    <Chip
+      key="finish"
+      compact
+      variant={ready ? 'selected' : 'add'}
+      icon="check-16"
+      label="이 묶음 끝내기"
+      onPress={() => onChange(true)}
+      accessibilityLabel="이 묶음 끝내기"
+    />
+  );
 }
