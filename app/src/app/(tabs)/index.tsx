@@ -25,6 +25,7 @@ import {
   useMaterials,
   useReview,
 } from '../../materials';
+import { MemoHome } from '../../memoHome';
 import { PickDeck } from '../../picks';
 import { QuickNote } from '../../quickNote';
 import { Resurface } from '../../resurface';
@@ -44,6 +45,8 @@ export default function Home() {
   const reauth = useAuthState() === 'reauth_required';
   // 대화 홈(features.talkHome): 홈을 에이전트와 주고받는 대화로 그린다. 재로그인 필요·고정 데이터·한 화면은 원래 홈이다.
   if (features.talkHome && !fixture && !reauth && !features.oneScreen) return <TalkHome />;
+  // 메모 벽(features.memoHome): 홈을 메모 앱의 첫 화면(적는 칸 + 메모 카드 벽)으로 그린다. 같은 경우에 원래 홈으로 돌아간다.
+  if (features.memoHome && !fixture && !reauth && !features.oneScreen) return <MemoHome />;
   return <ClassicHome />;
 }
 

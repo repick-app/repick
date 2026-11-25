@@ -1,0 +1,262 @@
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useAddToBundle } from './bundles';
+import { relativeDay } from './core/days';
+import { type FacetIndex, kindGroupsOf, NO_TARGET, OTHER_KIND, regionLevels } from './core/groups';
+import { memoBody, memoWeight, splitPinned, wallColumns } from './core/memoWall';
+import { useDeleteMaterials } from './deletion';
+import { BottomSheet, StatusBadge } from './design';
+import { badgeTone, type Card, cardTitle } from './materials';
+import type { Pins } from './memoPins';
+import { colors, radius, size, space, type } from './ui';
+
+/** 카드에 적는 태그 수 */
+const TAGS = 3;
+const KIND = { text: '메모', link: '링크', image: '사진' } as const;
+
+const titleOf = (card: Card) => card.targets || cardTitle(card.preview, card.kind);
+
+/** 에이전트가 붙인 태그: 큰 종류와 큰 지역(정리 값이 없으면 카드의 자세한 종류) */
+export function tagsOf(card: Card, facets: FacetIndex | null): string[] {
+  const facet = facets?.byId.get(card.id);
+  if (!facet || !facets) return card.targetKind ? [card.targetKind] : [];
+  const kinds = kindGroupsOf(facet.kinds, facets.kindGroups).filter((k) => k !== NO_TARGET && k !== OTHER_KIND);
+  const regions = facet.regions.map((region) => regionLevels(region)[0]);
+  return [...new Set([...kinds, ...regions])].slice(0, TAGS);
+}
+
+type Note = { card: Card; title: string; body: string; tags: string[] };
+
+const noteOf = (card: Card, facets: FacetIndex | null): Note => {
+  const title = titleOf(card);
+  return { card, title, body: card.kind === 'image' ? '' : memoBody(card.given, title), tags: tagsOf(card, facets) };
+};
+
+/**
+ * 메모 벽(features.memoHome): 맡긴 것을 메모 앱처럼 내용이 보이는 카드로 두 줄에 쌓는다.
+ * - 카드에는 사진, 에이전트가 붙인 이름, 내가 적은 글, 에이전트가 붙인 태그(#종류 #지역), 맡긴 때가 보인다.
+ * - 고정한 메모는 ‘고정됨’으로 맨 위에 모인다. 카드를 길게 누르면 고정·묶음에 담기·지우기를 고른다(onHold).
+ * - list면 한 줄씩 보인다(목록 보기).
+ */
+export function NoteWall({
+  cards,
+  facets,
+  pins,
+  list,
+  onHold,
+}: {
+  cards: Card[];
+  facets: FacetIndex | null;
+  pins: Pins;
+  list?: boolean;
+  onHold: (card: Card) => void;
+}) {
+  const { pinned, others } = splitPinned(cards, pins.pins);
+  const part = (items: Card[]) => {
+    const notes = items.map((card) => noteOf(card, facets));
+    if (list) {
+      return (
+        <View style={styles.rows}>
+          {notes.map((note, i) => (
+            <View key={note.card.id}>
+              {i > 0 && <View style={styles.divider} />}
+              <NoteRow note={note} pinned={pins.isPinned(note.card.id)} onHold={onHold} />
+            </View>
+          ))}
+        </View>
+      );
+    }
+    const columns = wallColumns(notes, (note) => memoWeight({ hasImage: !!note.card.image, title: note.title, body: note.body, tags: note.tags.length }));
+    return (
+      <View style={styles.wall}>
+        {columns.map((column, i) => (
+          <View key={i} style={styles.column}>
+            {column.map((note) => (
+              <NoteCard key={note.card.id} note={note} pinned={pins.isPinned(note.card.id)} onHold={onHold} />
+            ))}
+          </View>
+        ))}
+      </View>
+    );
+  };
+  if (!pinned.length) return part(others);
+  return (
+    <View style={styles.sections}>
+      <Text style={[type.label, styles.muted]} accessibilityRole="header">
+        고정됨 · {pinned.length}
+      </Text>
+      {part(pinned)}
+      {others.length > 0 && (
+        <>
+          <Text style={[type.label, styles.muted, styles.next]} accessibilityRole="header">
+            그 밖의 메모
+          </Text>
+          {part(others)}
+        </>
+      )}
+    </View>
+  );
+}
+
+const open = (card: Card) => router.push({ pathname: '/material/[id]', params: { id: card.id } });
+const HOLD_HINT = '길게 누르면 고정하거나 묶음에 담거나 지울 수 있어요';
+
+function Foot({ note, pinned }: { note: Note; pinned: boolean }) {
+  const { card } = note;
+  return (
+    <View style={styles.foot}>
+      {pinned && (
+        <View style={styles.pin}>
+          <Text style={[type.caption, styles.info]}>고정</Text>
+        </View>
+      )}
+      <Text style={[type.caption, styles.muted, styles.flex]} numberOfLines={1}>
+        {relativeDay(card.savedAt)} · {KIND[card.kind]}
+      </Text>
+      {card.badge ? <StatusBadge tone={badgeTone(card.badge)} label={card.badge.replace('저장됨 · ', '')} /> : null}
+    </View>
+  );
+}
+
+/** 벽의 카드 하나 */
+function NoteCard({ note, pinned, onHold }: { note: Note; pinned: boolean; onHold: (card: Card) => void }) {
+  const { card, title, body, tags } = note;
+  return (
+    <Pressable
+      style={styles.card}
+      onPress={() => open(card)}
+      onLongPress={() => onHold(card)}
+      delayLongPress={350}
+      accessibilityRole="button"
+      accessibilityLabel={[pinned ? '고정됨' : '', title, body, tags.map((t) => `태그 ${t}`).join(', ')].filter(Boolean).join(', ')}
+      accessibilityHint={HOLD_HINT}
+    >
+      {card.image && <Image source={card.image} style={styles.image} accessibilityIgnoresInvertColors />}
+      <View style={styles.inside}>
+        <Text style={[type.bodyStrong, styles.primary]} numberOfLines={2}>
+          {title}
+        </Text>
+        {body ? (
+          <Text style={[type.caption, styles.secondary]} numberOfLines={5}>
+            {body}
+          </Text>
+        ) : null}
+        {tags.length > 0 && (
+          <Text style={[type.caption, styles.info]} numberOfLines={2}>
+            {tags.map((tag) => `#${tag}`).join('  ')}
+          </Text>
+        )}
+        <Foot note={note} pinned={pinned} />
+      </View>
+    </Pressable>
+  );
+}
+
+/** 목록 보기의 한 줄 */
+function NoteRow({ note, pinned, onHold }: { note: Note; pinned: boolean; onHold: (card: Card) => void }) {
+  const { card, title, body, tags } = note;
+  return (
+    <Pressable
+      style={styles.row}
+      onPress={() => open(card)}
+      onLongPress={() => onHold(card)}
+      delayLongPress={350}
+      accessibilityRole="button"
+      accessibilityLabel={[pinned ? '고정됨' : '', title, body].filter(Boolean).join(', ')}
+      accessibilityHint={HOLD_HINT}
+    >
+      <View style={styles.rowBody}>
+        <Text style={[type.bodyStrong, styles.primary]} numberOfLines={1}>
+          {title}
+        </Text>
+        {body || tags.length ? (
+          <Text style={[type.caption, styles.secondary]} numberOfLines={1}>
+            {body ? body.replace(/\n/g, ' ') : tags.map((tag) => `#${tag}`).join('  ')}
+          </Text>
+        ) : null}
+        <Foot note={note} pinned={pinned} />
+      </View>
+      {card.image && <Image source={card.image} style={styles.thumb} accessibilityIgnoresInvertColors />}
+    </Pressable>
+  );
+}
+
+/**
+ * 카드를 길게 눌렀을 때의 시트: 고정하기·고정 풀기, 묶음에 담기, 지우기.
+ * open(card)로 열고, element를 화면에 한 번 놓는다.
+ */
+export function useNoteActions(pins: Pins) {
+  const [card, setCard] = useState<Card | null>(null);
+  const deletion = useDeleteMaterials(() => {});
+  const bundling = useAddToBundle(() => {});
+  const close = () => setCard(null);
+  const pinned = card ? pins.isPinned(card.id) : false;
+  const element = (
+    <>
+      <BottomSheet visible={!!card} onClose={close} title={card ? titleOf(card) : undefined} dense>
+        {card && (
+          <>
+            <Action
+              label={pinned ? '고정 풀기' : '맨 위에 고정하기'}
+              onPress={() => {
+                pins.toggle(card.id);
+                close();
+              }}
+            />
+            <Action
+              label="묶음에 담기"
+              onPress={() => {
+                close();
+                void bundling.start([card.id]);
+              }}
+            />
+            <Action
+              label="지우기"
+              danger
+              onPress={() => {
+                close();
+                void deletion.start([card.id]);
+              }}
+            />
+          </>
+        )}
+      </BottomSheet>
+      {deletion.element}
+      {bundling.element}
+    </>
+  );
+  return { open: setCard, element };
+}
+
+function Action({ label, danger, onPress }: { label: string; danger?: boolean; onPress: () => void }) {
+  return (
+    <Pressable style={styles.action} onPress={onPress} accessibilityRole="button">
+      <Text style={[type.bodyStrong, danger ? styles.danger : styles.primary]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  primary: { color: colors.textPrimary },
+  secondary: { color: colors.textSecondary },
+  muted: { color: colors.textMuted },
+  info: { color: colors.statusInfoText },
+  danger: { color: colors.statusDangerText },
+  sections: { gap: space.s8 },
+  next: { paddingTop: space.s8 },
+  wall: { flexDirection: 'row', alignItems: 'flex-start', gap: space.s10 },
+  column: { flex: 1, gap: space.s10 },
+  card: { backgroundColor: colors.bgPage, borderRadius: radius.card, overflow: 'hidden' },
+  image: { width: '100%', height: size.sharePreviewImage, backgroundColor: colors.bgWallpaper },
+  inside: { padding: space.s12, gap: space.s6 },
+  foot: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
+  pin: { backgroundColor: colors.statusInfoBg, borderRadius: radius.badge, paddingHorizontal: space.s6, paddingVertical: space.s2 },
+  rows: { backgroundColor: colors.bgPage, borderRadius: radius.card, paddingHorizontal: space.s14, paddingVertical: space.s4 },
+  divider: { height: size.border, backgroundColor: colors.borderSubtle },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s12 },
+  rowBody: { flex: 1, gap: space.s2 },
+  thumb: { width: size.pendingThumb, height: size.pendingThumb, borderRadius: radius.thumb, backgroundColor: colors.bgWallpaper },
+  action: { alignSelf: 'stretch', paddingVertical: space.s14 },
+});
