@@ -247,5 +247,6 @@ export const screenTop = (insetTop: number) => insetTop + 56 - 47;
 /**
  * 종이 표면 통일(features.sheetSurface): 내용을 담는 카드 스타일 끝에 펼쳐 넣는다(`...sheet`).
  * 켜져 있으면 테두리 없는 흰 종이가 되고, 꺼져 있으면 아무것도 바꾸지 않는다. 적는 칸에는 쓰지 않는다.
+ * 바탕이 흰 화면(정리 정보 수정·지도 정보·공유 페이지 만들기 같은 입력 화면)의 카드에도 쓰지 않는다(흰 종이가 바탕에 묻힌다).
  */
 export const sheet = features.sheetSurface ? ({ borderWidth: 0, backgroundColor: colors.bgPage } as const) : {};
