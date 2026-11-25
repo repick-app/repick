@@ -8,8 +8,10 @@ import { store } from '../../core/expo';
 import { objectParticle } from '../../core/korean';
 import type { SuggestionList } from '../../core/store';
 import { features } from '../../features';
+import { useFixture } from '../../fixture';
 import { BackToHome } from '../../homeShelves';
 import { LibrarySwitch } from '../../librarySwitch';
+import { TalkBundles } from '../../talkBundles';
 import { colors, radius, screenTop, space, type } from '../../ui';
 
 /** 제안 상자의 한 줄씩(Figma M1 52:534·52:535): 새 목적 질문, 추가 후보가 있는 묶음 */
@@ -25,8 +27,17 @@ function suggestionLines(list: SuggestionList) {
   ];
 }
 
-/** 묶음 탭(Figma M1): 빈 묶음을 포함한 묶음 목록(마지막 열람순), 이름만으로 새 묶음, 제안 모음 진입 */
+/**
+ * 묶음 방 목록(features.talkBundles): 묶음 탭은 묶음마다 방이 있는 대화방 목록이다(talkBundles.tsx).
+ * 디자인 확인 화면·한 화면에서는 원래 묶음 탭을 그린다.
+ */
 export default function Collections() {
+  const fixture = useFixture();
+  return features.talkBundles && !fixture && !features.oneScreen ? <TalkBundles /> : <ClassicCollections />;
+}
+
+/** 묶음 탭(Figma M1): 빈 묶음을 포함한 묶음 목록(마지막 열람순), 이름만으로 새 묶음, 제안 모음 진입 */
+function ClassicCollections() {
   const insets = useSafeAreaInsets();
   const bundles = useBundles();
   const suggestions = useSuggestions();
