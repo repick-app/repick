@@ -1,5 +1,6 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { suggestionRows } from './aiSuggestions';
+import { AutoFileReport } from './autoFile';
 import { useFinished } from './bundleFinish';
 import { planOf, useChecks } from './bundlePlan';
 import { bundleBriefText } from './core/bundleBrief';
@@ -86,6 +87,7 @@ export function BundleShowcase({
 
   return (
     <View style={styles.showcase}>
+      <AutoFileReport />
       {line ? (
         <Text style={[type.body, styles.secondary]} accessibilityLiveRegion="polite">
           {line}

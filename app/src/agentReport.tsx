@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable } from 'react-native';
+import { fileNow } from './autoFile';
 import { Band } from './design';
 import { features } from './features';
 import { type Card, cardTitle, PROCESSING_BADGE } from './materials';
@@ -18,6 +19,8 @@ export function useJustOrganized(cards: Card[]) {
       .map((c) => c.id);
     previous.current = new Map(cards.map((c) => [c.id, c.badge]));
     if (finished.length) setDone((ids) => [...finished, ...ids.filter((id) => !finished.includes(id))]);
+    // 묶음에 자동으로 담기(features.autoFile): 방금 정리된 자료가 켜 둔 묶음의 추가 후보가 됐으면 바로 담는다.
+    if (finished.length && features.autoFile) void fileNow();
   }, [cards]);
   const byId = new Map(cards.map((c) => [c.id, c]));
   return {

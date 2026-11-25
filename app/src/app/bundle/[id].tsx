@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AutoFileReport, AutoFileToggle } from '../../autoFile';
 import { FinishAction, useFinished } from '../../bundleFinish';
 import { PlanCard, PlanList, PlanShare, planOf, useChecks } from '../../bundlePlan';
 import { ActionBar, BackHeader, FailureBand, NameForm, sheetStyles, toggled } from '../../bundles';
@@ -163,6 +164,9 @@ export default function Bundle() {
             </Pressable>
           </View>
         )}
+        {/* 묶음에 자동으로 담기(features.autoFile): 켜 두면 추가 후보를 묻지 않고 담고 여기에 알린다. */}
+        {plain && features.autoFile && !fixture && !finishedAt && <AutoFileToggle id={id} />}
+        {plain && !fixture && <AutoFileReport bundleId={id} />}
         {plain && !finishedAt && candidates.length > 0 && (
           // 추가 후보 띠(Figma M9 진입): 고른 자료만 넣는다.
           <Pressable

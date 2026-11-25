@@ -1,6 +1,7 @@
 import { Tabs, router } from 'expo-router';
 import { createContext, useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { AutoFiler } from '../../autoFile';
 import { features } from '../../features';
 import { SaveButton, TabBar } from '../../tabBar';
 import { colors } from '../../ui';
@@ -14,6 +15,7 @@ export default function TabsLayout() {
   return (
     <HideSave.Provider value={setSaveHidden}>
       <View style={styles.root}>
+        <AutoFiler />
         <Tabs
           screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bgGround } }}
           // 한 화면(features.oneScreen): 하단 탭을 그리지 않는다. 홈에서 다 하고, 다른 화면은 홈으로 돌아가는 줄을 둔다.

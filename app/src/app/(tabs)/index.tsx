@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReauthNotice } from '../../account';
 import { AgentBrief } from '../../agentBrief';
 import { AgentReport } from '../../agentReport';
+import { AutoFileReport } from '../../autoFile';
 import { AiSuggestions } from '../../aiSuggestions';
 import { freshSuggestions, useBundles, useSuggestions } from '../../bundles';
 import { Logo, SectionHeader } from '../../design';
@@ -152,6 +153,7 @@ export default function Home() {
       {aiCard && !reauth && <AiSuggestions review={review} suggestions={features.separate ? null : suggestions} />}
       {/* 기능 나누기: 방금 정리한 자료 알림은 저장하는 곳(홈)에서 본다. */}
       {(features.separate || one) && !reauth && !fixture && <AgentReport cards={cards} />}
+      {!reauth && !fixture && <AutoFileReport />}
       {!aiCard && fresh && fresh.count > 0 && (
         <Pressable style={styles.suggestion} onPress={() => router.push('/suggestions')} accessibilityRole="button">
           <Text style={[type.label, styles.suggestionText]} numberOfLines={1}>
