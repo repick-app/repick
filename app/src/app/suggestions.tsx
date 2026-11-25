@@ -1,3 +1,5 @@
+import { AgentEmpty } from '../agentWay';
+import { features } from '../features';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -156,11 +158,14 @@ export default function Suggestions() {
               onPress={() => openQuestion(q)}
             />
           ))}
-          {empty && (
-            <Text style={[type.body, styles.empty]}>
-              {'아직 제안이 없어요.\n서로 다른 자료가 같은 지역·주제로 모이면 여기에서 물어볼게요.'}
-            </Text>
-          )}
+          {empty &&
+            (features.agentWay ? (
+              <AgentEmpty text="아직 제안할 묶음이 없어요. 서로 다른 자료가 같은 지역·주제로 모이면 여기서 여쭤볼게요." />
+            ) : (
+              <Text style={[type.body, styles.empty]}>
+                {'아직 제안이 없어요.\n서로 다른 자료가 같은 지역·주제로 모이면 여기에서 물어볼게요.'}
+              </Text>
+            ))}
           {ready!.dismissed > 0 && (
             <Band
               tone="neutral"

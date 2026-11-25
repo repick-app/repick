@@ -1,3 +1,4 @@
+import { AgentWays } from '../../agentWay';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -62,6 +63,8 @@ export default function Agent() {
         에이전트
       </Text>
       {only && <Text style={[type.caption, styles.secondary]}>정리할 때 따르는 기준과, 고친 것에서 배운 것이에요.</Text>}
+      {/* 에이전트가 일하는 방식(features.agentWay) */}
+      {features.agentWay && <AgentWays />}
 
       {!only && <Section title="물어볼 것">
         {reviewCount > 0 && (

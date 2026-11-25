@@ -1,3 +1,4 @@
+import { AgentSay } from '../../agentSay';
 import { saveToLibraryAsync, requestPermissionsAsync } from 'expo-media-library';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -549,6 +550,10 @@ export default function MaterialDetail() {
             )}
             {band}
             {detail.processing === 'waiting_budget' && <WaitingBudgetBand />}
+            {/* 에이전트가 일하는 방식(features.agentWay): 한 일을 말하고, 고치면 배운다고 알린다. */}
+            {features.agentWay && detail.snapshot.organization && editable && (
+              <AgentSay text="이렇게 정리해 두었어요. 틀린 곳은 ‘수정’에서 고쳐 주세요. 고친 분류는 다음 정리부터 따를게요." />
+            )}
             {detail.snapshot.organization && (
               <OrganizationView
                 organization={detail.snapshot.organization}
