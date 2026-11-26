@@ -11,6 +11,7 @@ import { features } from './features';
 import { viewGroups } from './groupViews';
 import { Icon } from './icons';
 import { LibraryBoard } from './libraryBoard';
+import { LibraryShelf } from './libraryShelf';
 import { BudgetBanner, type Card, dayGroup, OfflineBanner, useMaterials } from './materials';
 import { usePins } from './memoPins';
 import { NoteWall, useNoteActions } from './memoWall';
@@ -78,7 +79,8 @@ export function MemoTags({
   const current = view ? view.ids.filter((id) => byId.has(id)) : all;
 
   const pileOf = (group: { name: string; cards: Card[] }): Pile => ({ name: group.name, ids: group.cards.map((c) => c.id), last: NONE.has(group.name) });
-  const kinds = viewGroups('kind', cards, facets).map(pileOf);
+  const kindGroups = viewGroups('kind', cards, facets);
+  const kinds = kindGroups.map(pileOf);
   const regionGroups = viewGroups('region', cards, facets);
   const regions = regionGroups.map(pileOf);
   // 보고 있는 메모가 모두 한 큰 지역 안에 있으면 그 안의 지역(시·군·구, 도시)도 태그로 내놓는다.
@@ -145,6 +147,19 @@ export function MemoTags({
         )}
         {actions.element}
       </ScrollView>
+    );
+  }
+
+  // 보관함 선반(features.libraryShelf): 첫 화면은 종류·지역 카테고리 타일 한 가지다(libraryShelf.tsx). 누른 뒤의 서랍은 위와 같다.
+  if (features.libraryShelf) {
+    return (
+      <LibraryShelf
+        cards={cards}
+        kinds={kindGroups}
+        regions={regionGroups}
+        onOpen={(name, ids) => open([name], ids, !NONE.has(name))}
+        onSelect={() => onSelect()}
+      />
     );
   }
 

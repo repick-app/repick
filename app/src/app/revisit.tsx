@@ -132,7 +132,7 @@ export default function Revisit() {
           <Text style={[type.body, styles.secondary, styles.center]} accessibilityLiveRegion="polite">
             {total ? revisitDone(tally) : '맡긴 지 일주일이 넘은 메모가 생기면 여기서 하나씩 꺼내 보여 드릴게요.'}
           </Text>
-          <Button label="보관함으로 돌아가기" style={styles.wide} onPress={close} />
+          <Button label={features.libraryShelf ? '메모로 돌아가기' : '보관함으로 돌아가기'} style={styles.wide} onPress={close} />
         </View>
       ) : null}
       {deletion.element}

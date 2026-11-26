@@ -10,6 +10,7 @@ import { askItems } from './askFind';
 import { AutoFileReport } from './autoFile';
 import { findAsk, parseAsk } from './core/ask';
 import { filterCounts, filterMemos, MEMO_FILTERS, type MemoFilter, type MemoSort, sortByName } from './core/memoWall';
+import { revisitDeck } from './core/revisit';
 import { BottomSheet, Button, Chip, Logo } from './design';
 import { useFacets } from './facets';
 import { features } from './features';
@@ -56,6 +57,8 @@ export function MemoHome() {
   const [sort, setSort] = useState<MemoSort>('date');
   const [viewOpen, setViewOpen] = useState(false);
   const [query, setQuery] = useState('');
+  // 보관함 선반(features.libraryShelf): 벽에 놓는 수. ‘더 보기’를 누를 때마다 늘린다(보관함은 카테고리만 보이므로 전체는 여기서 본다).
+  const [shown, setShown] = useState(SHOWN);
   const hideSave = useHideSave();
   useFocusEffect(
     useCallback(() => {
@@ -71,6 +74,11 @@ export function MemoHome() {
   const filtered = cards.filter((c) => wanted.has(c.id));
   const ordered = sort === 'name' ? sortByName(filtered, titleOf) : filtered;
   const asked = suggestionRows(review, null);
+  // 오래된 메모 다시 보기(features.libraryRevisit): 보관함 선반이 켜져 있으면 들어가는 곳이 벽 끝이다.
+  const old =
+    features.libraryShelf && features.libraryRevisit
+      ? revisitDeck(cards, (id) => pins.isPinned(id) || !!cards.find((c) => c.id === id)?.badge, new Date()).length
+      : 0;
 
   // 벽에서 바로 찾기: 적는 대로 기기에 있는 정리 값에서 찾아 그 카드만 놓는다.
   const asking = query.trim();
@@ -184,7 +192,7 @@ export function MemoHome() {
                   ))}
                 </ScrollView>
                 <NoteWall
-                  cards={ordered.slice(0, SHOWN)}
+                  cards={ordered.slice(0, features.libraryShelf ? shown : SHOWN)}
                   facets={facets}
                   pins={pins}
                   list={list}
@@ -192,9 +200,21 @@ export function MemoHome() {
                   dated={features.memoDates && sort === 'date'}
                   onHold={actions.open}
                 />
-                {ordered.length > SHOWN && (
-                  <Pressable onPress={() => router.navigate('/library')} accessibilityRole="button" hitSlop={8}>
-                    <Text style={[type.label, styles.action, styles.center]}>그 밖의 메모 {ordered.length - SHOWN}개는 보관함에서 보기</Text>
+                {features.libraryShelf
+                  ? ordered.length > shown && (
+                      <Pressable onPress={() => setShown(shown + SHOWN)} accessibilityRole="button" hitSlop={8}>
+                        <Text style={[type.label, styles.action, styles.center]}>메모 {Math.min(SHOWN, ordered.length - shown)}개 더 보기</Text>
+                      </Pressable>
+                    )
+                  : ordered.length > SHOWN && (
+                      <Pressable onPress={() => router.navigate('/library')} accessibilityRole="button" hitSlop={8}>
+                        <Text style={[type.label, styles.action, styles.center]}>그 밖의 메모 {ordered.length - SHOWN}개는 보관함에서 보기</Text>
+                      </Pressable>
+                    )}
+                {old > 0 && current === 'all' && (
+                  <Pressable style={styles.old} onPress={() => router.push('/revisit')} accessibilityRole="button" hitSlop={8}>
+                    <Text style={[type.label, styles.action]}>오래된 메모 {old}개 하나씩 다시 보기</Text>
+                    <Icon name="chev-alt" color={colors.actionPrimary} size={size.icon14} />
                   </Pressable>
                 )}
               </>
@@ -296,6 +316,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.s10,
   },
   chips: { gap: space.s6 },
+  old: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s4, paddingTop: space.s8 },
   empty: { textAlign: 'center', paddingTop: space.s32 },
   buttons: { position: 'absolute', right: space.s16, bottom: space.s16, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   round: {
