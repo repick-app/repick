@@ -195,6 +195,7 @@ export function MemoTags({
     return (
       <LibraryBoard
         cards={cards}
+        pins={pins}
         folders={folders}
         kinds={kinds}
         regions={regions}

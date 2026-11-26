@@ -1,12 +1,16 @@
+import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Cover, ListRow, Rows, ShareBar } from './boardParts';
 import { type Heap, shares } from './core/board';
 import { libraryHeadline, smartSpaces, weekCounts } from './core/libraryBoard';
+import { revisitDeck } from './core/revisit';
 import type { Pile } from './core/libraryTalk';
 import { Chip } from './design';
+import { features } from './features';
 import { Icon } from './icons';
 import { BudgetBanner, type Card, OfflineBanner, SearchBar } from './materials';
+import type { Pins } from './memoPins';
 import { colors, radius, screenTop, size, space, type } from './ui';
 
 /** 스마트 폴더 하나(memoTags.tsx가 만든다) */
@@ -26,8 +30,9 @@ const FORMS = ['text', 'link', 'image'];
 /**
  * 기능 ‘보관함 보드’(features.libraryBoard): 보관함 첫 화면을 요약 → 스페이스 → 목록 줄 순서의 보드로 바꾼다.
  * 토스 앱의 화면 구성(수에 뜻을 붙인 한 줄 요약, 구성 막대, 왼쪽 그림·이름·설명·값으로 된 목록 줄)과
- * mymind의 구조(찾기 칸이 먼저, 조건에 맞는 것이 저절로 모이는 스마트 스페이스)를 따랐다.
+ * mymind의 구조(찾기 칸이 먼저, 조건에 맞는 것이 저절로 모이는 스마트 스페이스, 오래된 것을 하나씩 다시 보기)를 따랐다.
  * - 요약: 메모를 몇 개 맡고 있는지, 지난 7일 동안 얼마나 맡겼는지 말하고, 종류별 구성을 막대와 줄로 보인다(줄을 누르면 그 메모만).
+ * - 하나씩 다시 보기(features.libraryRevisit): 맡긴 지 일주일이 넘은 메모를 한 장씩 넘겨 본다(/revisit).
  * - 스마트 스페이스: 종류와 지역이 겹치는 메모(‘후쿠오카 음식점’)가 저절로 모인다. 표지는 안에 든 메모의 사진이다.
  * - 모아 보기: 조건으로 모이는 폴더(고정·이번 주·묶음에 없는 것·정리 중)를 설명과 함께 한 줄씩.
  * - 맨 아래에 모든 태그와 맡긴 때가 있다.
@@ -35,6 +40,7 @@ const FORMS = ['text', 'link', 'image'];
  */
 export function LibraryBoard({
   cards,
+  pins,
   folders,
   kinds,
   regions,
@@ -44,6 +50,7 @@ export function LibraryBoard({
   onSelect,
 }: {
   cards: Card[];
+  pins: Pins;
   folders: BoardFolder[];
   /** 태그 무더기. last는 ‘없음’ 무더기다(태그로 치지 않는다). */
   kinds: Pile[];
@@ -66,6 +73,7 @@ export function LibraryBoard({
   const head = libraryHeadline(cards.length, week, before);
   const kindShares = shares(named(kinds), all);
   const spaces = smartSpaces(named(kinds), named(narrowRegions), named(regions));
+  const deck = features.libraryRevisit ? revisitDeck(cards, (id) => pins.isPinned(id) || !!byId.get(id)?.badge, new Date()) : [];
 
   const rows = folders.filter((f) => f.key !== 'all' && !FORMS.includes(f.key));
   const forms = folders.filter((f) => FORMS.includes(f.key));
@@ -125,6 +133,24 @@ export function LibraryBoard({
           </>
         )}
       </View>
+
+      {deck.length > 0 && (
+        <Pressable
+          style={styles.revisit}
+          onPress={() => router.push('/revisit')}
+          accessibilityRole="button"
+          accessibilityLabel={`오래된 메모 ${deck.length}개 하나씩 다시 보기`}
+        >
+          <View style={styles.stack}>
+            <Cover cards={deck.slice(0, 1)} height={size.targetThumb} />
+          </View>
+          <View style={styles.rowBody}>
+            <Text style={[type.bodyStrong, styles.primary]}>오래된 메모 {deck.length}개를 다시 볼까요?</Text>
+            <Text style={[type.caption, styles.info]}>한 장씩 넘기며 남길지, 고정할지, 지울지 정해요</Text>
+          </View>
+          <Icon name="chev-alt" color={colors.statusInfoText} size={size.iconSmall} />
+        </Pressable>
+      )}
 
       {spaces.length > 0 && (
         <View style={styles.block}>
@@ -226,6 +252,16 @@ const styles = StyleSheet.create({
   block2: { gap: space.s2 },
   divider: { height: size.border, backgroundColor: colors.borderSubtle },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s4 },
+  revisit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s12,
+    backgroundColor: colors.statusInfoBg,
+    borderRadius: radius.targetCard,
+    padding: space.s14,
+  },
+  stack: { width: size.targetThumb, borderRadius: radius.control, overflow: 'hidden' },
+  rowBody: { flex: 1, gap: space.s2 },
   pair: { flexDirection: 'row', gap: space.s10 },
   space: { flex: 1, backgroundColor: colors.bgPage, borderRadius: radius.card, overflow: 'hidden' },
   spaceBody: { paddingHorizontal: space.s12, paddingVertical: space.s10, gap: space.s2 },
