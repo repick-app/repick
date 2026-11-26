@@ -10,6 +10,7 @@ import { useFacets } from './facets';
 import { features } from './features';
 import { viewGroups } from './groupViews';
 import { Icon } from './icons';
+import { LibraryBoard } from './libraryBoard';
 import { BudgetBanner, type Card, dayGroup, OfflineBanner, useMaterials } from './materials';
 import { usePins } from './memoPins';
 import { NoteWall, useNoteActions } from './memoWall';
@@ -183,6 +184,27 @@ export function MemoTags({
     );
   // 맡긴 달: 날짜 묶음(오늘·어제·이번 주·이번 달·그 전은 달마다)
   const months = pilesBy(cards, (c) => [dayGroup(c.savedAt)]);
+
+  // 보관함 보드(features.libraryBoard): 첫 화면을 요약 → 스페이스 → 목록 줄의 보드로 그린다(libraryBoard.tsx). 누른 뒤의 서랍은 위와 같다.
+  if (features.libraryBoard) {
+    // 좁은 지역: 작은 지역(도시, 시·군·구)이 있으면 그것, 없으면 큰 지역 그대로
+    const narrow = regionGroups.flatMap((group) => {
+      const inside = (group.sections ?? []).filter((s) => s.name !== REST).map(pileOf);
+      return inside.length ? inside : [pileOf(group)];
+    });
+    return (
+      <LibraryBoard
+        cards={cards}
+        folders={folders}
+        kinds={kinds}
+        regions={regions}
+        narrowRegions={narrow}
+        months={months}
+        onOpen={open}
+        onSelect={() => onSelect()}
+      />
+    );
+  }
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}>
