@@ -71,7 +71,8 @@ export function useBundleRows() {
     const plan = planOf(members.get(r.bundle.id) ?? [], checks.isDone);
     return { name: r.bundle.name, materials: r.bundle.materialCount, ...plan.counts, finished: !!r.finishedAt };
   });
-  return { bundles, ready, rows, active, finished, states };
+  // members·checks: 묶음 보드(bundleBoard.tsx)가 표지와 ‘지금 챙길 것’을 그릴 때 쓴다.
+  return { bundles, ready, rows, active, finished, states, members, checks };
 }
 
 /**

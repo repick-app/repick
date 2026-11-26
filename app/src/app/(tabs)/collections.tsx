@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BundleBoard } from '../../bundleBoard';
 import { BundleShowcase } from '../../bundleShowcase';
 import { BundleRow, NameForm, freshSuggestions, useBundles, useSuggestions } from '../../bundles';
 import { store } from '../../core/expo';
@@ -35,6 +36,8 @@ function suggestionLines(list: SuggestionList) {
 export default function Collections() {
   const fixture = useFixture();
   if (features.talkBundles && !fixture && !features.oneScreen) return <TalkBundles />;
+  // 묶음 보드(features.bundleBoard): 묶음 탭은 남은 일 요약 → 지금 챙길 것 → 표지가 있는 묶음 카드다(bundleBoard.tsx).
+  if (features.bundleBoard && !fixture && !features.oneScreen) return <BundleBoard />;
   // 묶음 폴더(features.memoFolders): 묶음 탭은 메모 앱의 폴더 목록이다(memoFolders.tsx).
   if (features.memoFolders && !fixture && !features.oneScreen) return <MemoFolders />;
   return <ClassicCollections />;
