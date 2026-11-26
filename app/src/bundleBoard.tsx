@@ -9,13 +9,18 @@ import { Meter } from './boardParts';
 import { planOf } from './bundlePlan';
 import { NameForm } from './bundles';
 import { bundleHeadline } from './core/bundleBoard';
+import { progressText } from './core/bundlePlan';
 import { bundleEmoji } from './core/categories';
 import { store } from './core/expo';
+import { features } from './features';
 import { Icon } from './icons';
+import { cardTitle } from './materials';
 import { Rooms, useBundleRows } from './talkBundles';
 import { colors, radius, screenTop, size, space, type } from './ui';
 
 const TONE = { info: 'info', plain: 'secondary', muted: 'muted' } as const;
+/** 묶음 카드에 적는 담긴 것 이름 수 */
+const NAMES = 3;
 
 /**
  * 기능 ‘묶음 보드’(features.bundleBoard): 묶음 탭을 남은 일 한 줄 → 묶음 카드로 줄여 보인다.
@@ -25,6 +30,9 @@ const TONE = { info: 'info', plain: 'secondary', muted: 'muted' } as const;
  *   챙길 것이 없는 묶음은 담긴 수만 적는다. 카드를 누르면 묶음 상세다.
  * - ‘＋ 새 묶음’으로 이름만 정해 만든다. 새 묶음 제안은 한 줄로 알린다. 끝낸 묶음은 아래에 작게 모인다.
  * 챙긴 표시와 끝낸 시각은 이 기기에 저장된 값이다(묶음 쓰기·묶음 끝내기와 같다).
+ *
+ * 담긴 것이 보이는 묶음(features.bundlePlain): 요약 문장을 빼고 제목 아래 한 줄이 이 탭이 무엇인지 말한다.
+ * 카드에는 이름 · 메모 수 · 담긴 것 이름 · 진행(챙길 것이 있을 때) · 넣을 만한 새 메모(있을 때)를 적는다.
  */
 export function BundleBoard() {
   const insets = useSafeAreaInsets();
@@ -44,15 +52,19 @@ export function BundleBoard() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]} keyboardShouldPersistTaps="handled">
-      <View style={styles.header}>
-        <Text style={[type.title, styles.primary, styles.flex]} accessibilityRole="header">
-          묶음
-        </Text>
-        {bundles !== 'unavailable' && !creating && (
-          <Pressable onPress={() => setCreating(true)} accessibilityRole="button" accessibilityLabel="새 묶음 만들기" hitSlop={8}>
-            <Text style={[type.label, styles.action]}>＋ 새 묶음</Text>
-          </Pressable>
-        )}
+      <View style={styles.head}>
+        <View style={styles.header}>
+          <Text style={[type.title, styles.primary, styles.flex]} accessibilityRole="header">
+            묶음
+          </Text>
+          {bundles !== 'unavailable' && !creating && (
+            <Pressable onPress={() => setCreating(true)} accessibilityRole="button" accessibilityLabel="새 묶음 만들기" hitSlop={8}>
+              <Text style={[type.label, styles.action]}>＋ 새 묶음</Text>
+            </Pressable>
+          )}
+        </View>
+        {/* 담긴 것이 보이는 묶음(features.bundlePlain): 이 탭이 무엇인지 한 줄로 말한다(묶음이 없으면 아래 빈 화면이 말한다). */}
+        {features.bundlePlain && count > 0 && <Text style={[type.body, styles.secondary]}>여행·선물처럼 한 가지 일에 쓸 메모를 내가 묶어 둔 곳이에요.</Text>}
       </View>
       {creating && (
         <NameForm
@@ -83,7 +95,7 @@ export function BundleBoard() {
         )
       ) : (
         <>
-          {head.title ? (
+          {features.bundlePlain ? null : head.title ? (
             <View style={styles.summary} accessibilityLiveRegion="polite">
               <Text style={[type.title, styles.primary]}>{head.title}</Text>
               {head.line ? <Text style={[type.body, styles.secondary]}>{head.line}</Text> : null}
@@ -101,8 +113,48 @@ export function BundleBoard() {
           <AutoFileReport />
           {active.length > 0 && (
             <View style={styles.block}>
-              {active.map(({ bundle, line }) => {
-                const { done, total } = planOf(members.get(bundle.id) ?? [], checks.isDone).counts;
+              {active.map(({ bundle, line, unread }) => {
+                const inside = members.get(bundle.id) ?? [];
+                const plan = planOf(inside, checks.isDone);
+                const { done, total } = plan.counts;
+                if (features.bundlePlain) {
+                  // 담긴 것 이름 몇 개. 같은 대상의 메모 여러 개는 이름 하나로 적는다.
+                  const names = [...new Set(inside.map((c) => c.targets || cardTitle(c.preview, c.kind)))];
+                  const progress = progressText(plan.counts, plan.kind);
+                  return (
+                    <Pressable
+                      key={bundle.id}
+                      style={styles.board}
+                      onPress={() => open(bundle.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${bundle.name}, 메모 ${bundle.materialCount}개, ${line.text}`}
+                    >
+                      <View style={styles.top}>
+                        <Text style={[type.heading, styles.primary, styles.flex]} numberOfLines={1}>
+                          {bundleEmoji(bundle.name)} {bundle.name}
+                        </Text>
+                        <Text style={[type.label, styles.muted]}>메모 {bundle.materialCount}개</Text>
+                      </View>
+                      <Text style={[type.body, bundle.materialCount ? styles.secondary : styles.muted]} numberOfLines={1}>
+                        {names.length
+                          ? `${names.slice(0, NAMES).join(' · ')}${names.length > NAMES ? ` 외 ${names.length - NAMES}` : ''}`
+                          : bundle.materialCount
+                            ? `메모 ${bundle.materialCount}개가 담겨 있어요`
+                            : '아직 담은 메모가 없어요'}
+                      </Text>
+                      {total > 0 && (
+                        <View style={styles.progress}>
+                          <Meter done={done} total={total} />
+                          <Text style={[type.caption, styles.muted]}>
+                            {progress}
+                            {done >= total ? ' · 끝내셔도 돼요' : ''}
+                          </Text>
+                        </View>
+                      )}
+                      {unread > 0 && <Text style={[type.caption, styles.info]}>넣을 만한 새 메모 {unread}개가 있어요</Text>}
+                    </Pressable>
+                  );
+                }
                 return (
                   <Pressable
                     key={bundle.id}
@@ -150,6 +202,7 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { paddingHorizontal: space.s16, paddingBottom: space.s32, gap: space.s20 },
+  head: { gap: space.s4 },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   summary: { gap: space.s4 },
   asked: {
@@ -164,6 +217,7 @@ const styles = StyleSheet.create({
   block: { gap: space.s10 },
   board: { backgroundColor: colors.bgPage, borderRadius: radius.targetCard, padding: space.s16, gap: space.s10 },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  progress: { gap: space.s6 },
   none: { backgroundColor: colors.bgPage, borderRadius: radius.targetCard, padding: space.s24, gap: space.s8, alignItems: 'center' },
   empty: { textAlign: 'center', paddingTop: space.s32 },
 });
