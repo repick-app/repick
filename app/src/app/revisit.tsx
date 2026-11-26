@@ -77,13 +77,6 @@ export default function Revisit() {
           </Text>
         )}
       </View>
-      {total > 0 && (
-        <View style={styles.steps} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {ids!.map((id, i) => (
-            <View key={id} style={[styles.step, i < at + (done ? 0 : 1) && styles.stepOn]} />
-          ))}
-        </View>
-      )}
 
       {card ? (
         <>
@@ -159,9 +152,6 @@ const styles = StyleSheet.create({
   danger: { color: colors.statusDangerText },
   screen: { flex: 1, backgroundColor: colors.bgGround },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingHorizontal: space.s16, paddingBottom: space.s10 },
-  steps: { flexDirection: 'row', gap: space.s4, paddingHorizontal: space.s16 },
-  step: { flex: 1, height: space.s3, borderRadius: radius.handle, backgroundColor: colors.borderSubtle },
-  stepOn: { backgroundColor: colors.actionPrimary },
   content: { paddingHorizontal: space.s16, paddingVertical: space.s16, gap: space.s12 },
   card: { backgroundColor: colors.bgPage, borderRadius: radius.sheet, overflow: 'hidden' },
   image: { width: '100%', height: size.textNoteHeight, backgroundColor: colors.bgWallpaper },

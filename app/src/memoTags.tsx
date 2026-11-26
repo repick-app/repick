@@ -200,7 +200,6 @@ export function MemoTags({
         kinds={kinds}
         regions={regions}
         narrowRegions={narrow}
-        months={months}
         onOpen={open}
         onSelect={() => onSelect()}
       />
