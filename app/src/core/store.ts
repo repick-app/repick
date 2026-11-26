@@ -359,10 +359,9 @@ export function createStore({
       let file: unknown;
       let preview: unknown;
       if (row.kind === 'text') fields.text = await files.read(row.original_path);
-      if (row.kind === 'link') {
-        fields.url = await files.read(row.original_path);
-        if (row.memo) fields.memo = row.memo;
-      }
+      if (row.kind === 'link') fields.url = await files.read(row.original_path);
+      // 저장하며 붙인 메모는 링크와 사진 모두 함께 보낸다(글 자료는 글 자체가 메모다).
+      if (row.kind !== 'text' && row.memo) fields.memo = row.memo;
       if (row.kind === 'image') {
         const type = row.content_type ?? 'image/jpeg';
         file = await files.formPart(row.original_path, `${row.id}.${EXTENSIONS[type] ?? 'bin'}`, type);
