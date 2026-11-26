@@ -13,9 +13,6 @@ export function bundleHeadline(bundles: BundleState[]): { title: string; line: s
   const done = sum((b) => b.done);
   const held = `묶음 ${active.length}개에 메모 ${sum((b) => b.materials)}개를 담아 두었어요`;
   if (!total) return { title: held, line: '' };
-  if (done >= total) return { title: '챙길 것을 다 챙겼어요', line: `${held}. 챙길 것 ${total}개를 모두 챙겨서 끝내셔도 돼요.` };
-  return {
-    title: `챙길 것이 ${total - done}개 남았어요`,
-    line: done ? `${held}. 챙길 것 ${total}개 중 ${done}개를 챙겼어요.` : `${held}. 아직 챙긴 것은 없어요.`,
-  };
+  if (done >= total) return { title: '챙길 것을 다 챙겼어요', line: `${held}. 끝내셔도 돼요.` };
+  return { title: `챙길 것이 ${total - done}개 남았어요`, line: `${held}.` };
 }
