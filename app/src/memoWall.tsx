@@ -14,7 +14,8 @@ import { colors, radius, size, space, type } from './ui';
 
 /** 카드에 적는 태그 수 */
 const TAGS = 3;
-const KIND = { text: '메모', link: '링크', image: '사진' } as const;
+// 메모에 사진도 함께(features.memoPhotos): 메모 탭이 글·링크·사진을 모두 담으므로 글 자료는 ‘글’이라 부른다.
+const KIND = { text: features.memoPhotos ? '글' : '메모', link: '링크', image: '사진' } as const;
 
 export const titleOf = (card: Card) => card.targets || cardTitle(card.preview, card.kind);
 

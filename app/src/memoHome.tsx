@@ -26,6 +26,9 @@ const SHOWN = 40;
 /** 찾기 칸에 이만큼 적으면 벽을 거른다(한 글자는 너무 많이 맞는다. 말하듯 바로 찾기와 같다) */
 const SEARCH_MIN = 2;
 
+// 메모에 사진도 함께(features.memoPhotos): 메모 탭이 글·링크·사진을 모두 담으므로 글만 거르는 칩은 ‘글’이라 부른다.
+const chipLabel = (key: MemoFilter, label: string) => (features.memoPhotos && key === 'text' ? '글' : label);
+
 const memoOf = (card: Card) => ({ id: card.id, kind: card.kind, pending: !!card.badge });
 
 /**
@@ -173,9 +176,9 @@ export function MemoHome() {
                       key={key}
                       compact
                       variant={current === key ? 'selected' : 'page'}
-                      label={`${label} ${counts[key]}`}
+                      label={`${chipLabel(key, label)} ${counts[key]}`}
                       onPress={() => setFilter(key)}
-                      accessibilityLabel={`${label} ${counts[key]}개`}
+                      accessibilityLabel={`${chipLabel(key, label)} ${counts[key]}개`}
                       accessibilityState={{ selected: current === key }}
                     />
                   ))}
