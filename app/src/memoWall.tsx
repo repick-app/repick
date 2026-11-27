@@ -37,8 +37,8 @@ const noteOf = (card: Card, facets: FacetIndex | null): Note => {
     title,
     body: card.kind === 'image' ? '' : memoBody(card.given, title),
     tags: tagsOf(card, facets),
-    // 종류 표시(features.memoKinds): 장소·상품·콘텐츠, 정리되지 않은 링크의 사이트
-    kicker: features.memoKinds ? memoKicker({ kind: card.kind, targetType: card.targetType, given: card.given }) : '',
+    // 종류 표시(features.memoKinds): 장소·상품·콘텐츠, 정리되지 않은 링크의 사이트. 정돈된 카드(features.tidyCards)에는 두지 않는다.
+    kicker: features.memoKinds && !features.tidyCards ? memoKicker({ kind: card.kind, targetType: card.targetType, given: card.given }) : '',
   };
 };
 
@@ -49,6 +49,7 @@ const noteOf = (card: Card, facets: FacetIndex | null): Note => {
  * - list면 한 줄씩 보인다(목록 보기).
  * - dated면 고정하지 않은 메모를 맡긴 때로 나눠 구획 이름(오늘·어제·이번 주 …)을 단다(features.memoDates).
  * - flat이면 고정을 따로 모으지 않고 받은 순서 그대로 놓는다(찾은 결과).
+ * 정돈된 카드(features.tidyCards): 카드 한 장은 사진 · 이름 · 적은 글 세 줄 · ‘종류 · 지역 · 맡긴 때’ 한 줄이다(형식 표시와 파란 #태그 줄을 따로 두지 않는다).
  */
 export function NoteWall({
   cards,
@@ -85,7 +86,9 @@ export function NoteWall({
         </View>
       );
     }
-    const columns = wallColumns(notes, (note) => memoWeight({ hasImage: !!note.card.image, title: note.title, body: note.body, tags: note.tags.length }));
+    const columns = wallColumns(notes, (note) =>
+      memoWeight({ hasImage: !!note.card.image, title: note.title, body: note.body, tags: features.tidyCards ? 0 : note.tags.length }),
+    );
     return (
       <View style={styles.wall}>
         {columns.map((column, i) => (
@@ -143,7 +146,10 @@ function Foot({ note, pinned }: { note: Note; pinned: boolean }) {
         </View>
       )}
       <Text style={[type.caption, styles.muted, styles.flex]} numberOfLines={1}>
-        {relativeDay(card.savedAt)} · {KIND[card.kind]}
+        {features.tidyCards
+          ? // 정돈된 카드: 에이전트가 나눈 종류·지역과 맡긴 때를 한 줄에 적는다(정리 전이면 형식 이름).
+            [...(note.tags.length ? note.tags : [KIND[card.kind]]), relativeDay(card.savedAt)].join(' · ')
+          : `${relativeDay(card.savedAt)} · ${KIND[card.kind]}`}
       </Text>
       {card.badge ? <StatusBadge tone={badgeTone(card.badge)} label={card.badge.replace('저장됨 · ', '')} /> : null}
     </View>
@@ -174,11 +180,11 @@ function NoteCard({ note, pinned, onOpen, onHold }: { note: Note; pinned: boolea
           {title}
         </Text>
         {body ? (
-          <Text style={[type.caption, styles.secondary]} numberOfLines={5}>
+          <Text style={[type.caption, styles.secondary]} numberOfLines={features.tidyCards ? 3 : 5}>
             {body}
           </Text>
         ) : null}
-        {tags.length > 0 && (
+        {tags.length > 0 && !features.tidyCards && (
           <Text style={[type.caption, styles.info]} numberOfLines={2}>
             {tags.map((tag) => `#${tag}`).join('  ')}
           </Text>
