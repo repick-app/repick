@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAddToBundle } from './bundles';
@@ -10,6 +9,7 @@ import { BottomSheet, StatusBadge } from './design';
 import { features } from './features';
 import { badgeTone, type Card, cardTitle, dayGroup } from './materials';
 import type { Pins } from './memoPins';
+import { openMemo } from './peek';
 import { colors, radius, size, space, type } from './ui';
 
 /** 카드에 적는 태그 수 */
@@ -68,6 +68,9 @@ export function NoteWall({
   onHold: (card: Card) => void;
 }) {
   const { pinned, others } = flat ? { pinned: [], others: cards } : splitPinned(cards, pins.pins);
+  // 꺼내 보기(features.memoPeek): 벽에 놓인 순서대로 옆으로 넘겨 본다.
+  const order = [...pinned, ...others].map((card) => card.id);
+  const open = (card: Card) => openMemo(card.id, order);
   const part = (items: Card[]) => {
     const notes = items.map((card) => noteOf(card, facets));
     if (list) {
@@ -76,7 +79,7 @@ export function NoteWall({
           {notes.map((note, i) => (
             <View key={note.card.id}>
               {i > 0 && <View style={styles.divider} />}
-              <NoteRow note={note} pinned={pins.isPinned(note.card.id)} onHold={onHold} />
+              <NoteRow note={note} pinned={pins.isPinned(note.card.id)} onOpen={open} onHold={onHold} />
             </View>
           ))}
         </View>
@@ -88,7 +91,7 @@ export function NoteWall({
         {columns.map((column, i) => (
           <View key={i} style={styles.column}>
             {column.map((note) => (
-              <NoteCard key={note.card.id} note={note} pinned={pins.isPinned(note.card.id)} onHold={onHold} />
+              <NoteCard key={note.card.id} note={note} pinned={pins.isPinned(note.card.id)} onOpen={open} onHold={onHold} />
             ))}
           </View>
         ))}
@@ -128,7 +131,6 @@ export function NoteWall({
   );
 }
 
-const open = (card: Card) => router.push({ pathname: '/material/[id]', params: { id: card.id } });
 const HOLD_HINT = '길게 누르면 고정하거나 묶음에 담거나 지울 수 있어요';
 
 function Foot({ note, pinned }: { note: Note; pinned: boolean }) {
@@ -149,12 +151,12 @@ function Foot({ note, pinned }: { note: Note; pinned: boolean }) {
 }
 
 /** 벽의 카드 하나 */
-function NoteCard({ note, pinned, onHold }: { note: Note; pinned: boolean; onHold: (card: Card) => void }) {
+function NoteCard({ note, pinned, onOpen, onHold }: { note: Note; pinned: boolean; onOpen: (card: Card) => void; onHold: (card: Card) => void }) {
   const { card, title, body, tags, kicker } = note;
   return (
     <Pressable
       style={styles.card}
-      onPress={() => open(card)}
+      onPress={() => onOpen(card)}
       onLongPress={() => onHold(card)}
       delayLongPress={350}
       accessibilityRole="button"
@@ -188,12 +190,12 @@ function NoteCard({ note, pinned, onHold }: { note: Note; pinned: boolean; onHol
 }
 
 /** 목록 보기의 한 줄 */
-function NoteRow({ note, pinned, onHold }: { note: Note; pinned: boolean; onHold: (card: Card) => void }) {
+function NoteRow({ note, pinned, onOpen, onHold }: { note: Note; pinned: boolean; onOpen: (card: Card) => void; onHold: (card: Card) => void }) {
   const { card, title, body, tags } = note;
   return (
     <Pressable
       style={styles.row}
-      onPress={() => open(card)}
+      onPress={() => onOpen(card)}
       onLongPress={() => onHold(card)}
       delayLongPress={350}
       accessibilityRole="button"

@@ -963,6 +963,12 @@ export function createStore({
       return data?.terms ?? [];
     },
 
+    /** 서버에 있는 사진 자료의 원본 이미지(꺼내 보기가 썸네일 위에 선명하게 그린다). 로그인 전이면 null */
+    async originalImage(id: string): Promise<ImageRef | null> {
+      const session = await auth.current();
+      return session ? serverImage(id, 'original', session.token) : null;
+    },
+
     /**
      * 자료 상세. 아직 기기에만 있으면 기기 사본을, 온라인이면 서버를 읽어 최근 본 사본으로 남긴다.
      * 서버를 못 읽으면 최근 본 사본을, 그것도 없으면 `unavailable`을 돌려준다.
