@@ -1,0 +1,210 @@
+import { useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { categoryEmoji } from './core/categories';
+import type { FacetIndex, Group } from './core/groups';
+import { memoBody } from './core/memoWall';
+import { Chip } from './design';
+import { viewGroups } from './groupViews';
+import { BudgetBanner, type Card, OfflineBanner } from './materials';
+import { titleOf } from './memoWall';
+import { openMemo } from './peek';
+import { colors, radius, screenTop, size, space, type } from './ui';
+
+type Axis = 'kind' | 'region';
+const AXES: { key: Axis; label: string }[] = [
+  { key: 'kind', label: '종류별' },
+  { key: 'region', label: '지역별' },
+];
+/** 마지막으로 고른 기준과, 기준마다 마지막으로 연 카테고리(앱을 쓰는 동안 기억한다) */
+let lastAxis: Axis = 'kind';
+const lastName: Record<Axis, string | undefined> = { kind: undefined, region: undefined };
+
+/** 줄의 둘째 줄: 내가 적은 글의 첫 줄, 없으면 자세한 종류와 지역 */
+function lineOf(card: Card, title: string): string {
+  const mine = card.kind === 'image' ? '' : memoBody(card.given, title).split('\n')[0];
+  return mine || [card.targetKind, card.region].filter(Boolean).join(' · ');
+}
+
+/**
+ * 기능 ‘정리함’(features.libraryPanes): 보관함 한 화면에 카테고리와 그 안의 메모가 함께 보인다.
+ * - 왼쪽 줄: 에이전트가 나눈 카테고리(그림 · 이름 · 수). 위의 ‘종류별’·‘지역별’로 나누는 기준을 바꾼다.
+ * - 오른쪽: 고른 카테고리의 메모가 한 줄씩(이름 · 적은 글 한 줄 · 사진) 놓인다.
+ *   종류로 나눴으면 그 안을 지역으로, 지역으로 나눴으면 그 안을 종류로 한 번 더 나눠 작은 제목을 단다.
+ * - 줄을 누르면 그 메모가 꺼내 보기로 열리고, 옆으로 밀어 같은 카테고리의 다음 메모를 본다. 길게 누르면 고정·묶음에 담기·지우기.
+ * 카테고리를 눌러 다른 화면으로 들어갔다 나오지 않는다. 타일과 그 뒤의 서랍(함께 붙은 태그로 좁히기)은 이 화면이 대신한다.
+ */
+export function LibraryPanes({
+  cards,
+  facets,
+  kinds,
+  regions,
+  onHold,
+  onSelect,
+}: {
+  cards: Card[];
+  facets: FacetIndex | null;
+  /** 종류·지역으로 나눈 그룹(묶어 보기와 같은 값) */
+  kinds: Group<Card>[];
+  regions: Group<Card>[];
+  onHold: (card: Card) => void;
+  /** 보이는 카테고리의 메모를 놓고 고르기를 연다 */
+  onSelect: (ids: string[]) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [axis, setAxisState] = useState<Axis>(lastAxis);
+  const [, redraw] = useState(0);
+  const groups = axis === 'kind' ? kinds : regions;
+  const group = groups.find((g) => g.name === lastName[axis]) ?? groups[0];
+  const pick = (name: string) => {
+    lastName[axis] = name;
+    redraw((n) => n + 1);
+  };
+  const setAxis = (next: Axis) => {
+    lastAxis = next;
+    setAxisState(next);
+  };
+  // 고른 카테고리 안을 다른 기준으로 한 번 더 나눈다. 하나로만 나뉘면 작은 제목 없이 놓는다.
+  const parts = group ? viewGroups(axis === 'kind' ? 'region' : 'kind', group.cards, facets) : [];
+  const sections = parts.length > 1 ? parts : group ? [{ name: '', cards: group.cards }] : [];
+  const order = sections.flatMap((section) => section.cards.map((card) => card.id));
+
+  return (
+    <View style={[styles.screen, { paddingTop: screenTop(insets.top) }]}>
+      <View style={styles.top}>
+        <View style={styles.header}>
+          <Text style={[type.title, styles.primary, styles.flex]} accessibilityRole="header">
+            보관함
+          </Text>
+          {group && (
+            <Pressable onPress={() => onSelect(order)} accessibilityRole="button" accessibilityLabel={`${group.name} 메모 고르기`} hitSlop={8}>
+              <Text style={[type.label, styles.action]}>선택</Text>
+            </Pressable>
+          )}
+        </View>
+        <OfflineBanner />
+        <BudgetBanner cards={cards} />
+        {cards.length > 0 && (
+          <View style={styles.axes} accessibilityRole="tablist">
+            {AXES.map(({ key, label }) => (
+              <Chip
+                key={key}
+                compact
+                variant={axis === key ? 'selected' : 'page'}
+                label={label}
+                onPress={() => setAxis(key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: axis === key }}
+              />
+            ))}
+          </View>
+        )}
+      </View>
+      {group ? (
+        <View style={styles.panes}>
+          <ScrollView style={styles.rail} contentContainerStyle={styles.railContent} showsVerticalScrollIndicator={false}>
+            {groups.map((g) => {
+              const on = g.name === group.name;
+              return (
+                <Pressable
+                  key={g.name}
+                  style={[styles.cat, on && styles.catOn]}
+                  onPress={() => pick(g.name)}
+                  accessibilityRole="tab"
+                  accessibilityLabel={`${g.name}, 메모 ${g.cards.length}개`}
+                  accessibilityState={{ selected: on }}
+                >
+                  <Text style={type.heading}>{categoryEmoji(axis, g.name)}</Text>
+                  <Text style={[type.caption, on ? styles.action : styles.secondary, styles.center]} numberOfLines={2}>
+                    {g.name}
+                  </Text>
+                  <Text style={[type.caption, styles.muted]}>{g.cards.length}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          {/* 카테고리를 바꾸면 목록은 맨 위부터 다시 보인다. */}
+          <ScrollView key={`${axis}:${group.name}`} style={styles.flex} contentContainerStyle={styles.list}>
+            <View style={styles.titleRow}>
+              <Text style={[type.heading, styles.primary, styles.shrink]} accessibilityRole="header" numberOfLines={1}>
+                {group.name}
+              </Text>
+              <Text style={[type.body, styles.muted]}>{group.cards.length}</Text>
+            </View>
+            {sections.map((section) => (
+              <View key={section.name} style={styles.section}>
+                {section.name ? (
+                  <Text style={[type.label, styles.muted]} accessibilityRole="header">
+                    {section.name} {section.cards.length}
+                  </Text>
+                ) : null}
+                <View style={styles.rows}>
+                  {section.cards.map((card, i) => {
+                    const title = titleOf(card);
+                    const line = [card.badge?.replace('저장됨 · ', ''), lineOf(card, title)].filter(Boolean).join(' · ');
+                    return (
+                      <View key={card.id}>
+                        {i > 0 && <View style={styles.divider} />}
+                        <Pressable
+                          style={styles.row}
+                          onPress={() => openMemo(card.id, order)}
+                          onLongPress={() => onHold(card)}
+                          delayLongPress={350}
+                          accessibilityRole="button"
+                          accessibilityLabel={[title, line].filter(Boolean).join(', ')}
+                          accessibilityHint="길게 누르면 고정하거나 묶음에 담거나 지울 수 있어요"
+                        >
+                          <View style={styles.rowBody}>
+                            <Text style={[type.bodyStrong, styles.primary]} numberOfLines={1}>
+                              {title}
+                            </Text>
+                            {line ? (
+                              <Text style={[type.caption, styles.secondary]} numberOfLines={1}>
+                                {line}
+                              </Text>
+                            ) : null}
+                          </View>
+                          {card.image && <Image source={card.image} style={styles.thumb} accessibilityIgnoresInvertColors />}
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      ) : (
+        <Text style={[type.body, styles.muted, styles.empty]}>아직 나눠 둘 메모가 없어요.{'\n'}메모 탭에서 맡기면 여기에 종류와 지역으로 나뉘어요.</Text>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  shrink: { flexShrink: 1 },
+  center: { textAlign: 'center' },
+  primary: { color: colors.textPrimary },
+  secondary: { color: colors.textSecondary },
+  muted: { color: colors.textMuted },
+  action: { color: colors.actionPrimary },
+  screen: { flex: 1, backgroundColor: colors.bgGround },
+  top: { paddingHorizontal: space.s16, paddingBottom: space.s12, gap: space.s12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.s16 },
+  axes: { flexDirection: 'row', gap: space.s6 },
+  panes: { flex: 1, flexDirection: 'row' },
+  rail: { flexGrow: 0, width: size.categoryRail },
+  railContent: { paddingLeft: space.s8, paddingBottom: space.s32, gap: space.s4 },
+  cat: { alignItems: 'center', gap: space.s2, paddingVertical: space.s10, paddingHorizontal: space.s4, borderRadius: radius.control },
+  catOn: { backgroundColor: colors.bgPage },
+  list: { paddingLeft: space.s10, paddingRight: space.s16, paddingBottom: space.s32, gap: space.s14 },
+  titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.s8, paddingTop: space.s8 },
+  section: { gap: space.s8 },
+  rows: { backgroundColor: colors.bgPage, borderRadius: radius.card, paddingHorizontal: space.s14, paddingVertical: space.s2 },
+  divider: { height: size.border, backgroundColor: colors.borderSubtle },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s12 },
+  rowBody: { flex: 1, gap: space.s2 },
+  thumb: { width: size.pendingThumb, height: size.pendingThumb, borderRadius: radius.thumb, backgroundColor: colors.bgWallpaper },
+  empty: { textAlign: 'center', paddingTop: space.s32, paddingHorizontal: space.s16 },
+});

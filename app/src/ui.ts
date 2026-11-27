@@ -195,6 +195,8 @@ export const size = {
   sharePreviewImage: 110,
   /** 보내지 못한 자료 줄의 썸네일(B3 120:1118, 모서리 radius.thumb) */
   pendingThumb: 52,
+  /** 보관함 정리함의 카테고리 줄 너비(features.libraryPanes, 시안 없음) */
+  categoryRail: 84,
   /** 카메라 미리보기 높이(88:1008·131:1495·89:938) */
   cameraFrame: 520,
   /** 셔터 지름·테두리(88:1018) */

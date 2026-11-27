@@ -11,6 +11,7 @@ import { features } from './features';
 import { viewGroups } from './groupViews';
 import { Icon } from './icons';
 import { LibraryBoard } from './libraryBoard';
+import { LibraryPanes } from './libraryPanes';
 import { LibraryShelf } from './libraryShelf';
 import { BudgetBanner, type Card, dayGroup, OfflineBanner, useMaterials } from './materials';
 import { usePins } from './memoPins';
@@ -147,6 +148,16 @@ export function MemoTags({
         )}
         {actions.element}
       </ScrollView>
+    );
+  }
+
+  // 정리함(features.libraryPanes): 카테고리와 그 안의 메모를 한 화면에 놓는다(libraryPanes.tsx). 서랍으로 들어가지 않는다.
+  if (features.libraryPanes) {
+    return (
+      <>
+        <LibraryPanes cards={cards} facets={facets} kinds={kindGroups} regions={regionGroups} onHold={actions.open} onSelect={(ids) => onSelect(ids)} />
+        {actions.element}
+      </>
     );
   }
 
