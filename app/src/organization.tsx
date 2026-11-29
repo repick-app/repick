@@ -4,6 +4,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Band, Button, Chip, StatusBadge } from './design';
 import { features } from './features';
 import { Icon } from './icons';
+import { openPlaceMap } from './placeMap';
 import type { LinkWork, Organization, Proposal } from './core/store';
 import { enrichable } from './enrich';
 import { SimpleInfoCard } from './simpleInfo';
@@ -286,6 +287,15 @@ function ItemRow({
         ? onLink
         : undefined;
   const badge = work ? null : linkBadge(link);
+  // ‘지도’ 칩: 지도 정보가 있는 연결된 장소는 대상 상세의 위치 카드로 간다(D10 131:1482).
+  // features.placeMap이면 이름이 있는 장소 항목 모두에 보이고, 누르면 네이버 지도를 바로 연다.
+  const placeName = item.targetType === 'place' ? item.name?.value : undefined;
+  const openMap =
+    features.placeMap && placeName
+      ? () => void openPlaceMap({ name: placeName, region: item.classifications.find((c) => c.key === 'region')?.value, targetId: linked })
+      : linked && link?.mapKind
+        ? () => router.push({ pathname: '/target/[id]', params: { id: linked } })
+        : undefined;
   const facts = !item.name && item.status === 'undeterminable';
   const summary = !facts && !readOnly;
   const title = summary ? sum.title : titleOld;
@@ -327,18 +337,9 @@ function ItemRow({
             !readOnly && <Text style={[type.caption, styles.muted]}>{linkText(link, item.name?.value ?? '')}</Text>
           )}
         </View>
-        {linked && link?.mapKind && (
-          <Chip
-            variant="map"
-            icon="map-pin"
-            label="지도"
-            accessibilityLabel="지도"
-            hitSlop={8}
-            onPress={() => router.push({ pathname: '/target/[id]', params: { id: linked } })}
-          />
-        )}
+        {openMap && <Chip variant="map" icon="map-pin" label="지도" accessibilityLabel="지도" hitSlop={8} onPress={openMap} />}
         {/* 지도 칩이 있는 줄은 화살표 없이 칩만 둔다(D10 131:1482). */}
-        {open && !(linked && link?.mapKind) && <Icon name="chev" color={colors.textMuted} size={size.iconSmall} />}
+        {open && !openMap && <Icon name="chev" color={colors.textMuted} size={size.iconSmall} />}
       </View>
       )}
       {work && <StatusBadge tone={work === 'applying' ? 'info' : 'danger'} label={work === 'applying' ? '반영 중' : '반영 실패'} />}

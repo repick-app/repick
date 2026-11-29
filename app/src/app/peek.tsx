@@ -10,11 +10,13 @@ import { memoBody } from '../core/memoWall';
 import type { Detail, ImageRef } from '../core/store';
 import { Chip, StatusBadge } from '../design';
 import { useFacets } from '../facets';
+import { features } from '../features';
 import { Icon } from '../icons';
 import { badgeTone, type Card, useMaterials } from '../materials';
 import { type Pins, usePins } from '../memoPins';
 import { tagsOf, titleOf } from '../memoWall';
 import { peekList } from '../peek';
+import { openPlaceMap } from '../placeMap';
 import { colors, radius, screenTop, size, space, type } from '../ui';
 
 /** 접어 보이는 사진의 가장 긴 비율(가로:세로). 그보다 긴 사진은 눌러서 전체를 본다. */
@@ -138,7 +140,16 @@ function Page({
   const url = snapshot?.kind === 'link' ? snapshot.url : card.kind === 'link' ? card.given : undefined;
   const image = card.kind === 'image' ? (loaded?.image ?? card.image) : undefined;
   const pinned = pins.isPinned(card.id);
-  const place = card.targetType === 'place' && card.targetId;
+  // 지도: 장소면 네이버 지도를 바로 연다(features.placeMap). 꺼져 있으면 대상에 연결된 장소만 대상 상세의 위치 카드로 간다.
+  const isPlace = card.targetType === 'place';
+  const linkedPlace = isPlace ? card.targetId : undefined;
+  const openMap = features.placeMap
+    ? isPlace
+      ? () => void openPlaceMap({ name: card.targets || title, region: card.region, targetId: card.targetId })
+      : undefined
+    : linkedPlace
+      ? () => router.push({ pathname: '/target/[id]', params: { id: linkedPlace } })
+      : undefined;
 
   return (
     <ScrollView style={{ width }} contentContainerStyle={[styles.page, { paddingBottom: space.s24 + bottom }]}>
@@ -191,9 +202,7 @@ function Page({
         </Pressable>
       ) : null}
       <View style={styles.chips}>
-        {place ? (
-          <Chip variant="map" icon="map-pin" label="지도" onPress={() => router.push({ pathname: '/target/[id]', params: { id: place } })} />
-        ) : null}
+        {openMap ? <Chip variant="map" icon="map-pin" label="지도" onPress={openMap} accessibilityLabel={`${title} 지도에서 보기`} /> : null}
         <Chip
           variant={pinned ? 'selected' : 'page'}
           label={pinned ? '고정됨' : '고정'}

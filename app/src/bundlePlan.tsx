@@ -1,14 +1,12 @@
 import { AgentMark } from './agentMark';
-import { setStringAsync } from 'expo-clipboard';
 import { router, useFocusEffect } from 'expo-router';
 import { Children, type ReactNode, useCallback, useRef, useState } from 'react';
-import { Alert, Image, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { checkKey, doneLabel, PLAN_WORDS, planCounts, planKind, planOrder, planText, shareText } from './core/bundlePlan';
-import { store } from './core/expo';
-import { copyText, mapLaunch, type MapInfo } from './core/naverMap';
 import { Chip } from './design';
 import { Icon } from './icons';
 import { type Card, cardTitle } from './materials';
+import { openPlaceMap } from './placeMap';
 import { type Progress, readProgress, writeProgress } from './targetActions';
 import { colors, heldOpacity, radius, size, space, type } from './ui';
 
@@ -193,29 +191,8 @@ export function PlanShare({ name, plan, isDone }: { name: string; plan: ReturnTy
   return <Chip compact variant="add" icon="ext" label="목록 보내기" onPress={send} accessibilityLabel="이 묶음의 목록을 글로 보내기" />;
 }
 
-/**
- * 장소를 네이버 지도에서 연다. 대상에 확인된 지도 정보가 있으면 그것으로, 없으면 이름과 지역으로 검색한다(대상 상세의 위치 카드와 같은 경로).
- * 앱을 열지 못하면 대상 상세로 가서 웹 지도·복사를 쓸 수 있게 하고, 대상이 없으면 이름을 복사해 둔다.
- */
-async function openMap(card: Card) {
-  const map = card.targetId ? await store.targetMap(card.targetId).catch(() => 'unavailable' as const) : 'unavailable';
-  const info: MapInfo = (map !== 'unavailable' && map.current) || {
-    kind: 'search_clue',
-    placeName: nameOf(card),
-    regionText: card.region ?? null,
-    url: null,
-    lat: null,
-    lng: null,
-    address: null,
-  };
-  try {
-    await Linking.openURL(mapLaunch(info).app);
-  } catch {
-    if (card.targetId) return router.push({ pathname: '/target/[id]', params: { id: card.targetId } });
-    const copied = await setStringAsync(copyText(info)).catch(() => false);
-    Alert.alert('네이버 지도 앱을 열지 못했어요', copied ? '이름을 복사했어요. 지도에서 붙여 넣어 찾아 주세요.' : undefined);
-  }
-}
+/** 장소를 네이버 지도에서 연다(placeMap.ts: 확인된 지도 정보, 없으면 이름과 지역으로 검색). */
+const openMap = (card: Card) => openPlaceMap({ name: nameOf(card), region: card.region, targetId: card.targetId });
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
