@@ -2,6 +2,8 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useChecks } from './bundlePlan';
+import { checkKey, doneLabel } from './core/bundlePlan';
 import { bundleEmoji, categoryEmoji } from './core/categories';
 import type { FacetIndex, Group } from './core/groups';
 import { memoBody } from './core/memoWall';
@@ -75,6 +77,8 @@ export function LibraryPanes({
   const groups: PaneGroup[] = axis === 'kind' ? kinds : axis === 'region' ? regions : (mine?.groups ?? []);
   const group = groups.find((g) => keyOf(g) === lastName[axis]) ?? groups[0];
   const bundle = axis === 'bundle' && group?.id ? (group as BundleGroup) : null;
+  // 챙긴 표시(features.doneMark): 가 본 곳·산 것은 줄에 그렇게 적는다(할 일 탭·꺼내 보기에서 표시한 값).
+  const checks = useChecks(features.doneMark && group ? group.cards.map(checkKey) : []);
   const pick = (name: string) => {
     lastName[axis] = name;
     redraw((n) => n + 1);
@@ -176,7 +180,8 @@ export function LibraryPanes({
                 <View style={styles.rows}>
                   {section.cards.map((card, i) => {
                     const title = titleOf(card);
-                    const line = [card.badge?.replace('저장됨 · ', ''), lineOf(card, title)].filter(Boolean).join(' · ');
+                    const done = checks.isDone(checkKey(card)) ? doneLabel(card.targetType) : null;
+                    const line = [card.badge?.replace('저장됨 · ', ''), done, lineOf(card, title)].filter(Boolean).join(' · ');
                     return (
                       <View key={card.id}>
                         {i > 0 && <View style={styles.divider} />}

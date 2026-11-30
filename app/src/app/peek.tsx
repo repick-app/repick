@@ -2,7 +2,10 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Image, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useChecks } from '../bundlePlan';
 import { useAddToBundle } from '../bundles';
+import { checkKey, doneLabel } from '../core/bundlePlan';
+import { TODO_KINDS, type TodoKind } from '../core/todo';
 import { relativeDay } from '../core/days';
 import { store } from '../core/expo';
 import type { FacetIndex } from '../core/groups';
@@ -26,7 +29,7 @@ const TALLEST = 3 / 4;
  * 기능 ‘꺼내 보기’(features.memoPeek): 메모를 누르면 맡긴 것부터 보인다.
  * - 한 화면에 메모 하나: 사진 → 이름 → 종류·지역·맡긴 때 → 내가 적은 글 → 링크 열기.
  * - 옆으로 밀면 같은 목록의 다음 메모로 넘어간다(머리의 ‘3 / 8’이 자리를 말한다). 목록으로 돌아가지 않고 이어서 본다.
- * - 아래 칩: 지도(장소일 때) · 고정 · 묶음에 담기. 정리 정보를 보거나 고치려면 맨 아래 줄로 자료 상세를 연다.
+ * - 아래 칩: 지도(장소일 때) · 가 봤어요(갈 곳·살 것·볼 것일 때, features.doneMark) · 고정 · 묶음에 담기. 정리 정보를 보거나 고치려면 맨 아래 줄로 자료 상세를 연다.
  * 넘겨 볼 목록은 여는 쪽이 정한다(peek.ts의 openMemo). 지워진 메모는 목록에서 빠지고, 남은 것이 없으면 닫힌다.
  */
 export default function Peek() {
@@ -150,6 +153,10 @@ function Page({
     : linkedPlace
       ? () => router.push({ pathname: '/target/[id]', params: { id: linkedPlace } })
       : undefined;
+  // 챙긴 표시 잇기(features.doneMark): 갈 곳·살 것·볼 것인 메모는 여기서도 가 봤다고 표시한다(할 일 탭과 같은 값).
+  const todo = features.doneMark && TODO_KINDS.includes(card.targetType as TodoKind);
+  const checks = useChecks(todo ? [checkKey(card)] : []);
+  const done = checks.isDone(checkKey(card));
 
   return (
     <ScrollView style={{ width }} contentContainerStyle={[styles.page, { paddingBottom: space.s24 + bottom }]}>
@@ -203,6 +210,15 @@ function Page({
       ) : null}
       <View style={styles.chips}>
         {openMap ? <Chip variant="map" icon="map-pin" label="지도" onPress={openMap} accessibilityLabel={`${title} 지도에서 보기`} /> : null}
+        {todo ? (
+          <Chip
+            variant={done ? 'selected' : 'page'}
+            label={doneLabel(card.targetType)}
+            onPress={() => checks.toggle(checkKey(card))}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: done }}
+          />
+        ) : null}
         <Chip
           variant={pinned ? 'selected' : 'page'}
           label={pinned ? '고정됨' : '고정'}
