@@ -1,24 +1,38 @@
-import { useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { categoryEmoji } from './core/categories';
+import { bundleEmoji, categoryEmoji } from './core/categories';
 import type { FacetIndex, Group } from './core/groups';
 import { memoBody } from './core/memoWall';
 import { Chip } from './design';
+import { features } from './features';
 import { viewGroups } from './groupViews';
+import { BundleAdd, type BundleGroup, BundleManage, BundleNone, BundleNotes, BundleTop, useLibraryBundles } from './libraryBundles';
 import { BudgetBanner, type Card, OfflineBanner } from './materials';
 import { titleOf } from './memoWall';
 import { openMemo } from './peek';
-import { colors, radius, screenTop, size, space, type } from './ui';
+import { colors, heldOpacity, radius, screenTop, size, space, type } from './ui';
 
-type Axis = 'kind' | 'region';
+type Axis = 'kind' | 'region' | 'bundle';
 const AXES: { key: Axis; label: string }[] = [
   { key: 'kind', label: '종류별' },
   { key: 'region', label: '지역별' },
+  // 보관함의 묶음(features.libraryBundles): 내가 묶은 것도 나누는 기준 하나다(libraryBundles.tsx).
+  ...(features.libraryBundles ? [{ key: 'bundle' as const, label: '묶음별' }] : []),
 ];
-/** 마지막으로 고른 기준과, 기준마다 마지막으로 연 카테고리(앱을 쓰는 동안 기억한다) */
+/** 마지막으로 고른 기준과, 기준마다 마지막으로 연 카테고리(앱을 쓰는 동안 기억한다). 묶음은 이름이 아니라 ID로 기억한다. */
 let lastAxis: Axis = 'kind';
-const lastName: Record<Axis, string | undefined> = { kind: undefined, region: undefined };
+const lastName: Record<Axis, string | undefined> = { kind: undefined, region: undefined, bundle: undefined };
+
+/** 다음에 보관함을 열 때 이 묶음을 고른 채로 보인다(메모를 담은 뒤 그 묶음으로 갈 때). */
+export function showBundle(id: string) {
+  lastAxis = 'bundle';
+  lastName.bundle = id;
+}
+
+type PaneGroup = Group<Card> & Partial<BundleGroup>;
+const keyOf = (g: PaneGroup) => g.id ?? g.name;
 
 /** 줄의 둘째 줄: 내가 적은 글의 첫 줄, 없으면 자세한 종류와 지역 */
 function lineOf(card: Card, title: string): string {
@@ -54,8 +68,13 @@ export function LibraryPanes({
   const insets = useSafeAreaInsets();
   const [axis, setAxisState] = useState<Axis>(lastAxis);
   const [, redraw] = useState(0);
-  const groups = axis === 'kind' ? kinds : regions;
-  const group = groups.find((g) => g.name === lastName[axis]) ?? groups[0];
+  // 다른 화면에서 고를 기준을 정하고 왔으면(showBundle) 그것으로 맞춘다.
+  useFocusEffect(useCallback(() => setAxisState(lastAxis), []));
+  const mine = features.libraryBundles ? useLibraryBundles(cards, facets) : null;
+  const [creating, setCreating] = useState(false);
+  const groups: PaneGroup[] = axis === 'kind' ? kinds : axis === 'region' ? regions : (mine?.groups ?? []);
+  const group = groups.find((g) => keyOf(g) === lastName[axis]) ?? groups[0];
+  const bundle = axis === 'bundle' && group?.id ? (group as BundleGroup) : null;
   const pick = (name: string) => {
     lastName[axis] = name;
     redraw((n) => n + 1);
@@ -63,10 +82,12 @@ export function LibraryPanes({
   const setAxis = (next: Axis) => {
     lastAxis = next;
     setAxisState(next);
+    setCreating(false);
   };
   // 고른 카테고리 안을 다른 기준으로 한 번 더 나눈다. 하나로만 나뉘면 작은 제목 없이 놓는다.
-  const parts = group ? viewGroups(axis === 'kind' ? 'region' : 'kind', group.cards, facets) : [];
-  const sections = parts.length > 1 ? parts : group ? [{ name: '', cards: group.cards }] : [];
+  // 묶음은 내가 고른 몇 개라 더 나누지 않는다.
+  const parts = group && axis !== 'bundle' ? viewGroups(axis === 'kind' ? 'region' : 'kind', group.cards, facets) : [];
+  const sections = parts.length > 1 ? parts : group?.cards.length ? [{ name: '', cards: group.cards }] : [];
   const order = sections.flatMap((section) => section.cards.map((card) => card.id));
 
   return (
@@ -76,7 +97,7 @@ export function LibraryPanes({
           <Text style={[type.title, styles.primary, styles.flex]} accessibilityRole="header">
             보관함
           </Text>
-          {group && (
+          {group && order.length > 0 && (
             <Pressable onPress={() => onSelect(order)} accessibilityRole="button" accessibilityLabel={`${group.name} 메모 고르기`} hitSlop={8}>
               <Text style={[type.label, styles.action]}>선택</Text>
             </Pressable>
@@ -91,7 +112,7 @@ export function LibraryPanes({
                 key={key}
                 compact
                 variant={axis === key ? 'selected' : 'page'}
-                label={label}
+                label={key === 'bundle' && mine?.asks ? `${label} · 제안 ${mine.asks}` : label}
                 onPress={() => setAxis(key)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: axis === key }}
@@ -99,22 +120,33 @@ export function LibraryPanes({
             ))}
           </View>
         )}
+        {axis === 'bundle' && mine && (
+          <BundleTop
+            questions={mine.questions}
+            creating={creating}
+            onCreated={(id) => {
+              lastName.bundle = id;
+              setCreating(false);
+            }}
+            onCancel={() => setCreating(false)}
+          />
+        )}
       </View>
       {group ? (
         <View style={styles.panes}>
           <ScrollView style={styles.rail} contentContainerStyle={styles.railContent} showsVerticalScrollIndicator={false}>
             {groups.map((g) => {
-              const on = g.name === group.name;
+              const on = keyOf(g) === keyOf(group);
               return (
                 <Pressable
-                  key={g.name}
-                  style={[styles.cat, on && styles.catOn]}
-                  onPress={() => pick(g.name)}
+                  key={keyOf(g)}
+                  style={[styles.cat, on && styles.catOn, g.finished && styles.held]}
+                  onPress={() => pick(keyOf(g))}
                   accessibilityRole="tab"
                   accessibilityLabel={`${g.name}, 메모 ${g.cards.length}개`}
                   accessibilityState={{ selected: on }}
                 >
-                  <Text style={type.heading}>{categoryEmoji(axis, g.name)}</Text>
+                  <Text style={type.heading}>{axis === 'bundle' ? bundleEmoji(g.name) : categoryEmoji(axis, g.name)}</Text>
                   <Text style={[type.caption, on ? styles.action : styles.secondary, styles.center]} numberOfLines={2}>
                     {g.name}
                   </Text>
@@ -122,15 +154,18 @@ export function LibraryPanes({
                 </Pressable>
               );
             })}
+            {axis === 'bundle' && <BundleAdd onPress={() => setCreating(true)} />}
           </ScrollView>
           {/* 카테고리를 바꾸면 목록은 맨 위부터 다시 보인다. */}
-          <ScrollView key={`${axis}:${group.name}`} style={styles.flex} contentContainerStyle={styles.list}>
+          <ScrollView key={`${axis}:${keyOf(group)}`} style={styles.flex} contentContainerStyle={styles.list}>
             <View style={styles.titleRow}>
               <Text style={[type.heading, styles.primary, styles.shrink]} accessibilityRole="header" numberOfLines={1}>
                 {group.name}
               </Text>
-              <Text style={[type.body, styles.muted]}>{group.cards.length}</Text>
+              <Text style={[type.body, styles.muted, styles.flex]}>{group.cards.length}</Text>
+              {bundle && <BundleManage group={bundle} />}
             </View>
+            {bundle && <BundleNotes group={bundle} />}
             {sections.map((section) => (
               <View key={section.name} style={styles.section}>
                 {section.name ? (
@@ -174,6 +209,8 @@ export function LibraryPanes({
             ))}
           </ScrollView>
         </View>
+      ) : axis === 'bundle' ? (
+        <BundleNone unavailable={!!mine?.unavailable} creating={creating} onCreate={() => setCreating(true)} />
       ) : (
         <Text style={[type.body, styles.muted, styles.empty]}>아직 나눠 둘 메모가 없어요.{'\n'}메모 탭에서 맡기면 여기에 종류와 지역으로 나뉘어요.</Text>
       )}
@@ -198,6 +235,7 @@ const styles = StyleSheet.create({
   railContent: { paddingLeft: space.s8, paddingBottom: space.s32, gap: space.s4 },
   cat: { alignItems: 'center', gap: space.s2, paddingVertical: space.s10, paddingHorizontal: space.s4, borderRadius: radius.control },
   catOn: { backgroundColor: colors.bgPage },
+  held: { opacity: heldOpacity },
   list: { paddingLeft: space.s10, paddingRight: space.s16, paddingBottom: space.s32, gap: space.s14 },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.s8, paddingTop: space.s8 },
   section: { gap: space.s8 },

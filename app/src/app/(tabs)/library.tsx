@@ -37,6 +37,7 @@ import { TalkLibrary } from '../../talkLibrary';
 import { MemoTags, type TagView } from '../../memoTags';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
 import { ViewPicker } from '../../viewPicker';
+import { showBundle } from '../../libraryPanes';
 import { useHideSave } from './_layout';
 
 /**
@@ -100,7 +101,9 @@ function ClassicLibrary({ start, onEnd }: { start?: { only?: string[] } | null; 
     end();
     // 묶음 상세에서 왔으면 그 묶음으로 돌아간다(이미 열려 있으면 새로 쌓지 않는다).
     // 묶음 쓰기(features.bundleChecklist): 담은 뒤에는 그 묶음으로 가서 이어서 쓴다.
-    if (pick || features.bundleChecklist) router.navigate({ pathname: '/bundle/[id]', params: { id: bundleId } });
+    // 보관함의 묶음(features.libraryBundles): 보관함에서 골라 담았으면 보관함의 그 묶음을 보인다(묶음 상세로 떠나지 않는다).
+    if (!pick && features.libraryBundles && features.libraryPanes) showBundle(bundleId);
+    else if (pick || features.bundleChecklist) router.navigate({ pathname: '/bundle/[id]', params: { id: bundleId } });
   });
   const hideSave = useHideSave();
   const selecting = selected !== null;

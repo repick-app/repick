@@ -44,7 +44,8 @@ export function TabBar({ active, onPress }: { active: string; onPress: (name: Ta
           >
             <View>
               <Icon name={tab.icon} color={color} size={size.icon} />
-              {tab.name === 'collections' && bundleBadge && <View style={styles.badge} accessibilityLabel="새 제안 있음" />}
+              {/* 보관함의 묶음(features.libraryBundles): 묶음 제안은 보관함의 ‘묶음별’에서 답하므로 점도 보관함에 찍는다. */}
+              {tab.name === (features.libraryBundles && features.libraryPanes ? 'library' : 'collections') && bundleBadge && <View style={styles.badge} accessibilityLabel="새 제안 있음" />}
             </View>
             <Text style={[tab.text, { color }]}>{tab.label}</Text>
           </Pressable>

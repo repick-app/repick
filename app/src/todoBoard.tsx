@@ -10,6 +10,7 @@ import { doneLabel, PLAN_WORDS, shareText } from './core/bundlePlan';
 import { store } from './core/expo';
 import { placeArea, TODO_KINDS, type TodoItem, type TodoKind, todoHeadline, todoItems, todoSections } from './core/todo';
 import { Chip } from './design';
+import { features } from './features';
 import { Icon } from './icons';
 import { type Card, cardTitle } from './materials';
 import { openMemo } from './peek';
@@ -18,6 +19,8 @@ import { Rooms, useBundleRows } from './talkBundles';
 import { colors, heldOpacity, radius, screenTop, size, space, type } from './ui';
 
 type Tab = TodoKind | 'bundles';
+// 보관함의 묶음(features.libraryBundles): 묶음은 보관함의 ‘묶음별’에 있다. 이 탭에는 챙길 것만 남는다.
+const BUNDLES_HERE = !(features.libraryBundles && features.libraryPanes);
 /** 마지막으로 본 목록(앱을 쓰는 동안 기억한다) */
 let lastTab: Tab | null = null;
 
@@ -33,6 +36,7 @@ const nameOf = (card: Card) => card.targets || cardTitle(card.preview, card.kind
  *   지역 제목의 ‘보내기’로 그 목록을 글로 보낸다(같이 갈 사람에게).
  * 챙긴 표시는 묶음 상세·대상 상세의 진행 상태와 같은 값이다(이 기기에만 저장된다).
  * 묶음 목록·새 묶음·묶음 제안은 ‘묶음’ 칩 안으로 간다. 묶음 상세는 그대로다.
+ * 보관함의 묶음(features.libraryBundles)이 켜져 있으면 ‘묶음’ 칩은 없고 묶음은 보관함의 ‘묶음별’에 있다.
  */
 export function TodoBoard() {
   const insets = useSafeAreaInsets();
@@ -124,13 +128,15 @@ export function TodoBoard() {
             />
           );
         })}
-        <Chip
-          variant={tab === 'bundles' ? 'selected' : 'page'}
-          label={`묶음${count ? ` ${count}` : ''}${asks ? ` · 제안 ${asks}` : ''}`}
-          onPress={() => pick('bundles')}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: tab === 'bundles' }}
-        />
+        {BUNDLES_HERE && (
+          <Chip
+            variant={tab === 'bundles' ? 'selected' : 'page'}
+            label={`묶음${count ? ` ${count}` : ''}${asks ? ` · 제안 ${asks}` : ''}`}
+            onPress={() => pick('bundles')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === 'bundles' }}
+          />
+        )}
       </ScrollView>
       {list && sections ? (
         <>
@@ -165,7 +171,7 @@ export function TodoBoard() {
             </View>
           )}
         </>
-      ) : (
+      ) : !BUNDLES_HERE ? null : (
         <>
           <View style={styles.label}>
             <Text style={[type.label, styles.secondary, styles.flex]}>여행·선물처럼 따로 챙길 것만 골라 묶어 둔 곳이에요.</Text>
