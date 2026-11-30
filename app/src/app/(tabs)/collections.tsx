@@ -14,6 +14,7 @@ import { BackToHome } from '../../homeShelves';
 import { LibrarySwitch } from '../../librarySwitch';
 import { TalkBundles } from '../../talkBundles';
 import { MemoFolders } from '../../memoFolders';
+import { TodoBoard } from '../../todoBoard';
 import { colors, radius, screenTop, space, type } from '../../ui';
 
 /** 제안 상자의 한 줄씩(Figma M1 52:534·52:535): 새 목적 질문, 추가 후보가 있는 묶음 */
@@ -36,6 +37,8 @@ function suggestionLines(list: SuggestionList) {
 export default function Collections() {
   const fixture = useFixture();
   if (features.talkBundles && !fixture && !features.oneScreen) return <TalkBundles />;
+  // 할 일(features.todoTab): 묶음 탭은 맡긴 메모로 저절로 만들어지는 챙길 것 목록이다(todoBoard.tsx). 묶음은 그 안의 ‘묶음’ 칩에 있다.
+  if (features.todoTab && !fixture && !features.oneScreen) return <TodoBoard />;
   // 묶음 보드(features.bundleBoard): 묶음 탭은 남은 일 요약 → 지금 챙길 것 → 표지가 있는 묶음 카드다(bundleBoard.tsx).
   if (features.bundleBoard && !fixture && !features.oneScreen) return <BundleBoard />;
   // 묶음 폴더(features.memoFolders): 묶음 탭은 메모 앱의 폴더 목록이다(memoFolders.tsx).

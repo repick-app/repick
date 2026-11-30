@@ -31,7 +31,7 @@ export type RoomRow = { bundle: BundleCard; line: RoomLine; unread: number; fini
  * 묶음마다 지금 상태(담긴 것, 어디까지 챙겼는지, 넣을 만한 새 자료 수, 끝냈는지)와 한 줄 말.
  * 묶음 방 목록(talkBundles)과 묶음 폴더(memoFolders)가 같은 값을 쓴다.
  */
-export function useBundleRows() {
+export function useBundleRows(/** 묶음에 담기지 않은 메모의 챙긴 표시도 함께 읽는다(할 일 탭, todoBoard.tsx) */ allChecks = false) {
   const bundles = useBundles();
   const suggestions = useSuggestions();
   const ready = suggestions && suggestions !== 'unavailable' ? suggestions : null;
@@ -44,7 +44,7 @@ export function useBundleRows() {
   for (const card of cards) {
     for (const bundle of facets?.byId.get(card.id)?.bundles ?? []) members.set(bundle.id, [...(members.get(bundle.id) ?? []), card]);
   }
-  const checks = useChecks(features.bundleChecklist ? [...members.values()].flat().map(checkKey) : []);
+  const checks = useChecks(allChecks ? cards.map(checkKey) : features.bundleChecklist ? [...members.values()].flat().map(checkKey) : []);
   const finish = useFinished(features.bundleFinish ? list.map((b) => b.id) : []);
   const additions = new Map(ready?.additions.map((a) => [a.bundleId, a.count]) ?? []);
 
@@ -72,7 +72,7 @@ export function useBundleRows() {
     return { name: r.bundle.name, materials: r.bundle.materialCount, ...plan.counts, finished: !!r.finishedAt };
   });
   // members·checks: 묶음 보드(bundleBoard.tsx)가 표지와 ‘지금 챙길 것’을 그릴 때 쓴다.
-  return { bundles, ready, rows, active, finished, states, members, checks };
+  return { bundles, ready, rows, active, finished, states, members, checks, cards, facets };
 }
 
 /**

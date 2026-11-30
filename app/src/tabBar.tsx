@@ -13,7 +13,8 @@ const TABS: { name: TabName; label: string; icon: IconName; text: object }[] = [
   // 메모 벽(features.memoHome): 홈이 메모 앱의 첫 화면이 된다.
   { name: 'index', label: features.talkHome ? '대화' : features.memoHome ? '메모' : '홈', icon: 'home', text: type.label },
   { name: 'library', label: '보관함', icon: 'box-tab', text: type.label },
-  { name: 'collections', label: '묶음', icon: 'stack', text: type.caption },
+  // 할 일(features.todoTab): 묶음 탭이 챙길 것 목록이 된다(todoBoard.tsx).
+  { name: 'collections', label: features.todoTab ? '할 일' : '묶음', icon: 'stack', text: type.caption },
   { name: 'targets', label: '대상', icon: 'target-tab', text: type.caption },
 ];
 
