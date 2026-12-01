@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useChecks } from './bundlePlan';
 import { useAddToBundle } from './bundles';
+import { checkKey, doneLabel } from './core/bundlePlan';
 import { relativeDay } from './core/days';
 import { type FacetIndex, kindGroupsOf, NO_TARGET, OTHER_KIND, regionLevels } from './core/groups';
+import { canCheck } from './core/libraryDone';
 import { dateSections, memoBody, memoKicker, memoWeight, splitPinned, wallColumns } from './core/memoWall';
 import { useDeleteMaterials } from './deletion';
 import { BottomSheet, StatusBadge } from './design';
@@ -28,13 +31,15 @@ export function tagsOf(card: Card, facets: FacetIndex | null): string[] {
   return [...new Set([...kinds, ...regions])].slice(0, TAGS);
 }
 
-type Note = { card: Card; title: string; body: string; tags: string[]; kicker: string };
+/** done: 챙겼다는 말(‘가 봤어요’ 등). 챙기지 않았으면 빈 글 */
+type Note = { card: Card; title: string; body: string; tags: string[]; kicker: string; done: string };
 
-const noteOf = (card: Card, facets: FacetIndex | null): Note => {
+const noteOf = (card: Card, facets: FacetIndex | null, done = ''): Note => {
   const title = titleOf(card);
   return {
     card,
     title,
+    done,
     body: card.kind === 'image' ? '' : memoBody(card.given, title),
     tags: tagsOf(card, facets),
     // 종류 표시(features.memoKinds): 장소·상품·콘텐츠, 정리되지 않은 링크의 사이트. 정돈된 카드(features.tidyCards)에는 두지 않는다.
@@ -50,6 +55,7 @@ const noteOf = (card: Card, facets: FacetIndex | null): Note => {
  * - dated면 고정하지 않은 메모를 맡긴 때로 나눠 구획 이름(오늘·어제·이번 주 …)을 단다(features.memoDates).
  * - flat이면 고정을 따로 모으지 않고 받은 순서 그대로 놓는다(찾은 결과).
  * 정돈된 카드(features.tidyCards): 카드 한 장은 사진 · 이름 · 적은 글 세 줄 · ‘종류 · 지역 · 맡긴 때’ 한 줄이다(형식 표시와 파란 #태그 줄을 따로 두지 않는다).
+ * 보관함에서 챙기기(features.libraryDone): 챙긴 메모는 그 한 줄 앞에 ‘가 봤어요’를 적는다(보관함의 줄과 같다).
  */
 export function NoteWall({
   cards,
@@ -72,8 +78,9 @@ export function NoteWall({
   // 꺼내 보기(features.memoPeek): 벽에 놓인 순서대로 옆으로 넘겨 본다.
   const order = [...pinned, ...others].map((card) => card.id);
   const open = (card: Card) => openMemo(card.id, order);
+  const checks = useChecks(features.libraryDone && features.doneMark ? cards.filter(canCheck).map(checkKey) : []);
   const part = (items: Card[]) => {
-    const notes = items.map((card) => noteOf(card, facets));
+    const notes = items.map((card) => noteOf(card, facets, checks.isDone(checkKey(card)) ? doneLabel(card.targetType) : ''));
     if (list) {
       return (
         <View style={styles.rows}>
@@ -148,7 +155,7 @@ function Foot({ note, pinned }: { note: Note; pinned: boolean }) {
       <Text style={[type.caption, styles.muted, styles.flex]} numberOfLines={1}>
         {features.tidyCards
           ? // 정돈된 카드: 에이전트가 나눈 종류·지역과 맡긴 때를 한 줄에 적는다(정리 전이면 형식 이름).
-            [...(note.tags.length ? note.tags : [KIND[card.kind]]), relativeDay(card.savedAt)].join(' · ')
+            [note.done, ...(note.tags.length ? note.tags : [KIND[card.kind]]), relativeDay(card.savedAt)].filter(Boolean).join(' · ')
           : `${relativeDay(card.savedAt)} · ${KIND[card.kind]}`}
       </Text>
       {card.badge ? <StatusBadge tone={badgeTone(card.badge)} label={card.badge.replace('저장됨 · ', '')} /> : null}
@@ -166,7 +173,7 @@ function NoteCard({ note, pinned, onOpen, onHold }: { note: Note; pinned: boolea
       onLongPress={() => onHold(card)}
       delayLongPress={350}
       accessibilityRole="button"
-      accessibilityLabel={[pinned ? '고정됨' : '', kicker.replace(/^\S+\s/, ''), title, body, tags.map((t) => `태그 ${t}`).join(', ')].filter(Boolean).join(', ')}
+      accessibilityLabel={[pinned ? '고정됨' : '', note.done, kicker.replace(/^\S+\s/, ''), title, body, tags.map((t) => `태그 ${t}`).join(', ')].filter(Boolean).join(', ')}
       accessibilityHint={HOLD_HINT}
     >
       {card.image && <Image source={card.image} style={styles.image} accessibilityIgnoresInvertColors />}
@@ -205,7 +212,7 @@ function NoteRow({ note, pinned, onOpen, onHold }: { note: Note; pinned: boolean
       onLongPress={() => onHold(card)}
       delayLongPress={350}
       accessibilityRole="button"
-      accessibilityLabel={[pinned ? '고정됨' : '', title, body].filter(Boolean).join(', ')}
+      accessibilityLabel={[pinned ? '고정됨' : '', note.done, title, body].filter(Boolean).join(', ')}
       accessibilityHint={HOLD_HINT}
     >
       <View style={styles.rowBody}>
@@ -226,6 +233,7 @@ function NoteRow({ note, pinned, onOpen, onHold }: { note: Note; pinned: boolean
 
 /**
  * 카드를 길게 눌렀을 때의 시트: 고정하기·고정 풀기, 묶음에 담기, 지우기.
+ * 보관함에서 챙기기(features.libraryDone): 장소·상품·콘텐츠 메모는 ‘가 봤어요’(샀어요·봤어요)로 표시하거나 푼다.
  * open(card)로 열고, element를 화면에 한 번 놓는다.
  */
 export function useNoteActions(pins: Pins) {
@@ -234,6 +242,8 @@ export function useNoteActions(pins: Pins) {
   const bundling = useAddToBundle(() => {});
   const close = () => setCard(null);
   const pinned = card ? pins.isPinned(card.id) : false;
+  const checkable = features.libraryDone && features.doneMark && !!card && canCheck(card);
+  const checks = useChecks(checkable && card ? [checkKey(card)] : []);
   const element = (
     <>
       <BottomSheet visible={!!card} onClose={close} title={card ? titleOf(card) : undefined} dense>
@@ -246,6 +256,15 @@ export function useNoteActions(pins: Pins) {
                 close();
               }}
             />
+            {checkable && (
+              <Action
+                label={checks.isDone(checkKey(card)) ? `‘${doneLabel(card.targetType)}’ 표시 풀기` : `${doneLabel(card.targetType)}`}
+                onPress={() => {
+                  checks.toggle(checkKey(card));
+                  close();
+                }}
+              />
+            )}
             <Action
               label="묶음에 담기"
               onPress={() => {

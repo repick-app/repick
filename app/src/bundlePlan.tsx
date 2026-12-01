@@ -1,6 +1,6 @@
 import { AgentMark } from './agentMark';
 import { router, useFocusEffect } from 'expo-router';
-import { Children, type ReactNode, useCallback, useRef, useState } from 'react';
+import { Children, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { checkKey, doneLabel, PLAN_WORDS, planCounts, planKind, planOrder, planText, shareText } from './core/bundlePlan';
 import { Chip } from './design';
@@ -10,12 +10,23 @@ import { openPlaceMap } from './placeMap';
 import { type Progress, readProgress, writeProgress } from './targetActions';
 import { colors, heldOpacity, radius, size, space, type } from './ui';
 
+/** 표시가 바뀌면 알릴 곳들: 같은 화면의 다른 자리(길게 눌러 여는 시트 등)에서 바꿔도 보고 있는 목록이 따라온다. */
+const watchers = new Set<() => void>();
+
 /**
  * 챙긴 것 표시. 대상 상세의 진행 상태(가 봤어요·샀어요)와 같은 값을 읽고 쓴다(이 기기에만 저장된다).
- * 화면에 돌아올 때마다 다시 읽는다(대상 상세에서 바꾸고 돌아온 값이 보인다).
+ * 화면에 돌아올 때마다, 그리고 다른 자리에서 표시를 바꿀 때마다 다시 읽는다.
  */
 export function useChecks(keys: string[]) {
   const [map, setMap] = useState<Record<string, Progress>>({});
+  const [changed, setChanged] = useState(0);
+  useEffect(() => {
+    const watch = () => setChanged((n) => n + 1);
+    watchers.add(watch);
+    return () => {
+      watchers.delete(watch);
+    };
+  }, []);
   // 체크를 풀면 체크하기 전 값(가고 싶어요 등)으로 돌려놓는다.
   const before = useRef<Record<string, Progress>>({});
   const joined = [...new Set(keys)].sort().join(',');
@@ -29,7 +40,7 @@ export function useChecks(keys: string[]) {
       return () => {
         current = false;
       };
-    }, [joined]),
+    }, [joined, changed]),
   );
   const isDone = (key: string) => map[key] === 'done';
   function toggle(key: string) {
@@ -40,7 +51,8 @@ export function useChecks(keys: string[]) {
       next = 'done';
     }
     setMap((m) => ({ ...m, [key]: next }));
-    void writeProgress(key, next);
+    // 기기에 적은 뒤에 알린다(먼저 알리면 다른 자리가 예전 값을 읽는다).
+    void writeProgress(key, next).then(() => watchers.forEach((watch) => watch()));
   }
   return { isDone, toggle };
 }

@@ -1,11 +1,12 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useChecks } from './bundlePlan';
 import { checkKey, doneLabel } from './core/bundlePlan';
 import { bundleEmoji, categoryEmoji } from './core/categories';
 import type { FacetIndex, Group } from './core/groups';
+import { doneSplit, listText } from './core/libraryDone';
 import { memoBody } from './core/memoWall';
 import { Chip } from './design';
 import { features } from './features';
@@ -49,6 +50,8 @@ function lineOf(card: Card, title: string): string {
  *   종류로 나눴으면 그 안을 지역으로, 지역으로 나눴으면 그 안을 종류로 한 번 더 나눠 작은 제목을 단다.
  * - 줄을 누르면 그 메모가 꺼내 보기로 열리고, 옆으로 밀어 같은 카테고리의 다음 메모를 본다. 길게 누르면 고정·묶음에 담기·지우기.
  * 카테고리를 눌러 다른 화면으로 들어갔다 나오지 않는다. 타일과 그 뒤의 서랍(함께 붙은 태그로 좁히기)은 이 화면이 대신한다.
+ * 보관함에서 챙기기(features.libraryDone): 남은 것이 위, 챙긴 것(가 본 곳·산 것)은 맨 아래 구획에 흐리게 놓인다.
+ *   이름 줄의 ‘보내기’로 보이는 목록을 글로 보낸다. 챙긴 표시는 줄을 길게 누르거나 꺼내 본 화면에서 한다.
  */
 export function LibraryPanes({
   cards,
@@ -78,7 +81,9 @@ export function LibraryPanes({
   const group = groups.find((g) => keyOf(g) === lastName[axis]) ?? groups[0];
   const bundle = axis === 'bundle' && group?.id ? (group as BundleGroup) : null;
   // 챙긴 표시(features.doneMark): 가 본 곳·산 것은 줄에 그렇게 적는다(할 일 탭·꺼내 보기에서 표시한 값).
-  const checks = useChecks(features.doneMark && group ? group.cards.map(checkKey) : []);
+  // 보관함에서 챙기기(features.libraryDone): 카테고리를 바꿀 때 줄이 자리를 옮기지 않게 모든 메모의 표시를 한 번에 읽는다.
+  const sink = features.libraryDone && features.doneMark;
+  const checks = useChecks(!features.doneMark ? [] : sink ? cards.map(checkKey) : group ? group.cards.map(checkKey) : []);
   const pick = (name: string) => {
     lastName[axis] = name;
     redraw((n) => n + 1);
@@ -90,9 +95,27 @@ export function LibraryPanes({
   };
   // 고른 카테고리 안을 다른 기준으로 한 번 더 나눈다. 하나로만 나뉘면 작은 제목 없이 놓는다.
   // 묶음은 내가 고른 몇 개라 더 나누지 않는다.
-  const parts = group && axis !== 'bundle' ? viewGroups(axis === 'kind' ? 'region' : 'kind', group.cards, facets) : [];
-  const sections = parts.length > 1 ? parts : group?.cards.length ? [{ name: '', cards: group.cards }] : [];
+  // 보관함에서 챙기기: 남은 것만 나누고, 챙긴 것은 맨 아래 구획 하나로 모은다.
+  const split = group && sink ? doneSplit(group.cards, checks.isDone) : { left: group?.cards ?? [], done: [], past: '' };
+  const parts = group && axis !== 'bundle' ? viewGroups(axis === 'kind' ? 'region' : 'kind', split.left, facets) : [];
+  const sections: { name: string; cards: Card[]; done?: boolean }[] = [
+    ...(parts.length > 1 ? parts : split.left.length ? [{ name: '', cards: split.left }] : []),
+    ...(split.done.length ? [{ name: split.past, cards: split.done, done: true }] : []),
+  ];
   const order = sections.flatMap((section) => section.cards.map((card) => card.id));
+  const send = (g: PaneGroup) =>
+    // 공유 창을 닫거나 열지 못해도 목록은 그대로다.
+    void Share.share({
+      message: listText(
+        g.name,
+        g.cards,
+        g.cards.map((card) => ({
+          name: titleOf(card),
+          detail: [card.targetKind, axis === 'region' ? null : card.region].filter(Boolean).join(' · ') || undefined,
+          done: checks.isDone(checkKey(card)),
+        })),
+      ),
+    }).catch(() => {});
 
   return (
     <View style={[styles.screen, { paddingTop: screenTop(insets.top) }]}>
@@ -167,11 +190,17 @@ export function LibraryPanes({
                 {group.name}
               </Text>
               <Text style={[type.body, styles.muted, styles.flex]}>{group.cards.length}</Text>
+              {/* 묶음은 ‘관리’로 여는 묶음 상세에서 보낸다. */}
+              {sink && !bundle && group.cards.length > 0 && (
+                <Pressable onPress={() => send(group)} accessibilityRole="button" accessibilityLabel={`${group.name} 목록을 글로 보내기`} hitSlop={8}>
+                  <Text style={[type.label, styles.action]}>보내기</Text>
+                </Pressable>
+              )}
               {bundle && <BundleManage group={bundle} />}
             </View>
             {bundle && <BundleNotes group={bundle} />}
             {sections.map((section) => (
-              <View key={section.name} style={styles.section}>
+              <View key={section.done ? 'done' : section.name} style={styles.section}>
                 {section.name ? (
                   <Text style={[type.label, styles.muted]} accessibilityRole="header">
                     {section.name} {section.cards.length}
@@ -180,18 +209,19 @@ export function LibraryPanes({
                 <View style={styles.rows}>
                   {section.cards.map((card, i) => {
                     const title = titleOf(card);
-                    const done = checks.isDone(checkKey(card)) ? doneLabel(card.targetType) : null;
+                    // 챙긴 것 구획에서는 구획 이름이 말해 주므로 줄마다 적지 않는다.
+                    const done = !section.done && checks.isDone(checkKey(card)) ? doneLabel(card.targetType) : null;
                     const line = [card.badge?.replace('저장됨 · ', ''), done, lineOf(card, title)].filter(Boolean).join(' · ');
                     return (
                       <View key={card.id}>
                         {i > 0 && <View style={styles.divider} />}
                         <Pressable
-                          style={styles.row}
+                          style={[styles.row, section.done && styles.held]}
                           onPress={() => openMemo(card.id, order)}
                           onLongPress={() => onHold(card)}
                           delayLongPress={350}
                           accessibilityRole="button"
-                          accessibilityLabel={[title, line].filter(Boolean).join(', ')}
+                          accessibilityLabel={[title, section.done ? doneLabel(card.targetType) : '', line].filter(Boolean).join(', ')}
                           accessibilityHint="길게 누르면 고정하거나 묶음에 담거나 지울 수 있어요"
                         >
                           <View style={styles.rowBody}>
