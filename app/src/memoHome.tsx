@@ -18,6 +18,7 @@ import { Icon, type IconName } from './icons';
 import { BudgetBanner, type Card, OfflineBanner, SearchBar, useMaterials, useReview } from './materials';
 import { usePins } from './memoPins';
 import { NoteWall, titleOf, useNoteActions } from './memoWall';
+import { NearbyNow } from './nearbyNow';
 import { pickPhotos } from './photos';
 import { QuickNote } from './quickNote';
 import { DueSoon } from './timely';
@@ -170,6 +171,8 @@ export function MemoHome() {
             {!features.memoCompose && <QuickNote cards={cards} />}
             {/* 제때 꺼내 주기: 날짜가 다가오는 메모를 에이전트가 먼저 꺼낸다(timely.tsx). */}
             {features.dueSoon && <DueSoon cards={cards} />}
+            {/* 근처에서 꺼내기: 맡겨 둔 곳 근처에 오면 꺼낸다(nearbyNow.tsx). */}
+            {features.nearbyNow && <NearbyNow cards={cards} facets={facets} />}
             {asked.map((row) => (
               <Pressable key={row.key} style={styles.asked} onPress={row.onPress} accessibilityRole="button" accessibilityLabel={`${row.title}, ${row.detail}`}>
                 <Text style={[type.label, styles.warn, styles.flex]} numberOfLines={1}>

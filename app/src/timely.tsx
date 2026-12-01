@@ -13,15 +13,35 @@ import { colors, radius, size, space, type } from './ui';
  * 앱 안의 한 줄이다(푸시 알림이 아니다). 누르면 그 메모들을 꺼내 보기로 연다.
  */
 
-/** 꺼내 주는 한 줄: 까닭을 알리는 그림 · 글 · 화살표 */
-export function TimelyBand({ icon, text, hint, onPress }: { icon: IconName; text: string; hint?: string; onPress: () => void }) {
+/** 꺼내 주는 한 줄: 까닭을 알리는 그림 · 글 · 화살표. onClose를 주면 화살표 자리에 닫기(×)가 온다(먼저 묻는 줄). */
+export function TimelyBand({
+  icon,
+  text,
+  hint,
+  onPress,
+  onClose,
+  closeLabel,
+}: {
+  icon: IconName;
+  text: string;
+  hint?: string;
+  onPress: () => void;
+  onClose?: () => void;
+  closeLabel?: string;
+}) {
   return (
     <Pressable style={styles.band} onPress={onPress} accessibilityRole="button" accessibilityLabel={text} accessibilityHint={hint}>
       <Icon name={icon} color={colors.statusInfoText} size={size.iconSmall} />
       <Text style={[type.label, styles.text]} numberOfLines={1}>
         {text}
       </Text>
-      <Icon name="chev-alt" color={colors.statusInfoText} size={size.icon14} />
+      {onClose ? (
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={closeLabel ?? '닫기'} hitSlop={10}>
+          <Icon name="x" color={colors.statusInfoText} size={size.icon14} />
+        </Pressable>
+      ) : (
+        <Icon name="chev-alt" color={colors.statusInfoText} size={size.icon14} />
+      )}
     </Pressable>
   );
 }
