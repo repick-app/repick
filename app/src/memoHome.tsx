@@ -20,6 +20,7 @@ import { usePins } from './memoPins';
 import { NoteWall, titleOf, useNoteActions } from './memoWall';
 import { pickPhotos } from './photos';
 import { QuickNote } from './quickNote';
+import { DueSoon } from './timely';
 import { colors, radius, screenTop, size, space, type } from './ui';
 
 /** 메모 탭의 벽에 놓는 수. 그보다 오래된 것은 보관함에서 본다. */
@@ -167,6 +168,8 @@ export function MemoHome() {
         ) : (
           <>
             {!features.memoCompose && <QuickNote cards={cards} />}
+            {/* 제때 꺼내 주기: 날짜가 다가오는 메모를 에이전트가 먼저 꺼낸다(timely.tsx). */}
+            {features.dueSoon && <DueSoon cards={cards} />}
             {asked.map((row) => (
               <Pressable key={row.key} style={styles.asked} onPress={row.onPress} accessibilityRole="button" accessibilityLabel={`${row.title}, ${row.detail}`}>
                 <Text style={[type.label, styles.warn, styles.flex]} numberOfLines={1}>
