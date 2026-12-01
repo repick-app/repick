@@ -18,18 +18,27 @@ const TABS: { name: TabName; label: string; icon: IconName; text: object }[] = [
   { name: 'targets', label: '대상', icon: 'target-tab', text: type.caption },
 ];
 
+/**
+ * 두 자리(features.twoTabs): 하단 탭은 맡기는 곳 ‘메모’와 꺼내는 곳 ‘보관함’ 둘이다. ‘할 일’ 탭을 빼고 둘을 고르게 놓는다.
+ * 묶음과 챙긴 표시가 보관함에 있을 때만 뺀다(없으면 갈 곳이 없어진다).
+ */
+const TWO =
+  features.twoTabs && features.libraryPanes && features.libraryBundles && features.doneMark && features.libraryDone && !features.agentStructure;
+
 // 에이전트 구조(features.agentStructure): 홈·보관함·에이전트 셋. 대상·묶음은 보관함 안 전환(librarySwitch.tsx)으로 간다.
 const AGENT_TABS: typeof TABS = [TABS[0], TABS[1], { name: 'agent', label: '에이전트', icon: 'spark', text: type.label }];
 
 export function TabBar({ active, onPress }: { active: string; onPress: (name: TabName) => void }) {
   // 대상 탭 빼기(features.hideTargets): 하단 탭에서 ‘대상’을 뺀다. 대상 상세는 자료 상세·카테고리의 접힌 줄에서 연다.
-  const tabs = features.agentStructure ? AGENT_TABS : features.hideTargets ? TABS.filter((t) => t.name !== 'targets') : TABS;
+  const tabs = (features.agentStructure ? AGENT_TABS : features.hideTargets ? TABS.filter((t) => t.name !== 'targets') : TABS).filter(
+    (t) => !(TWO && t.name === 'collections'),
+  );
   // 대상·묶음 화면에 있을 때는 보관함 탭이 선택된 것으로 보인다.
   const current = features.agentStructure && (active === 'collections' || active === 'targets') ? 'library' : active;
   // 기능 나누기(features.separate): 묶음 제안은 묶음 탭에서만 보이므로, 답할 제안이 있으면 묶음 탭에 점을 찍는다.
   const bundleBadge = useBundleBadge(features.separate);
   return (
-    <View style={styles.bar} accessibilityRole="tablist">
+    <View style={[styles.bar, TWO && styles.two]} accessibilityRole="tablist">
       {tabs.map((tab) => {
         const selected = tab.name === current;
         const color = selected ? colors.actionPrimary : colors.textMuted;
@@ -73,6 +82,7 @@ const styles = StyleSheet.create({
     borderTopWidth: size.border,
     borderTopColor: colors.borderSubtle,
   },
+  two: { justifyContent: 'space-around' },
   tab: { alignItems: 'center', gap: space.s3 },
   badge: {
     position: 'absolute',
