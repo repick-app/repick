@@ -214,6 +214,7 @@ export function NameForm({
   failedText,
   onSubmit,
   onCancel,
+  placeholder = '묶음 이름',
 }: {
   label: string;
   initial?: string;
@@ -222,6 +223,8 @@ export function NameForm({
   failedText: string;
   onSubmit: (name: string) => Promise<void>;
   onCancel: () => void;
+  /** 이름 칸의 안내 글(내 카테고리가 같은 칸을 쓴다) */
+  placeholder?: string;
 }) {
   const [name, setName] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -248,7 +251,7 @@ export function NameForm({
         onChangeText={setName}
         autoFocus={!initialFailed}
         maxLength={100}
-        placeholder="묶음 이름"
+        placeholder={placeholder}
         accessibilityLabel={label}
         onSubmitEditing={() => !empty && !busy && void save()}
       />

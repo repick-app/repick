@@ -12,6 +12,7 @@ import { BottomSheet, StatusBadge } from './design';
 import { features } from './features';
 import { badgeTone, type Card, cardTitle, dayGroup } from './materials';
 import type { Pins } from './memoPins';
+import { useCategoryPick } from './myCategories';
 import { openMemo } from './peek';
 import { colors, radius, size, space, type } from './ui';
 
@@ -236,8 +237,10 @@ function NoteRow({ note, pinned, onOpen, onHold }: { note: Note; pinned: boolean
  * 보관함에서 챙기기(features.libraryDone): 장소·상품·콘텐츠 메모는 ‘가 봤어요’(샀어요·봤어요)로 표시하거나 푼다.
  * open(card)로 열고, element를 화면에 한 번 놓는다.
  */
-export function useNoteActions(pins: Pins) {
+export function useNoteActions(pins: Pins, facets: FacetIndex | null = null) {
   const [card, setCard] = useState<Card | null>(null);
+  // 내 카테고리(features.myCategories): 더한 카테고리에 넣거나 뺀다(myCategories.tsx).
+  const sorting = features.myCategories ? useCategoryPick(facets) : null;
   const deletion = useDeleteMaterials(() => {});
   const bundling = useAddToBundle(() => {});
   const close = () => setCard(null);
@@ -272,6 +275,15 @@ export function useNoteActions(pins: Pins) {
                 void bundling.start([card.id]);
               }}
             />
+            {sorting && (
+              <Action
+                label="카테고리 정하기"
+                onPress={() => {
+                  close();
+                  sorting.start(card);
+                }}
+              />
+            )}
             <Action
               label="지우기"
               danger
@@ -285,6 +297,7 @@ export function useNoteActions(pins: Pins) {
       </BottomSheet>
       {deletion.element}
       {bundling.element}
+      {sorting?.element}
     </>
   );
   return { open: setCard, element };

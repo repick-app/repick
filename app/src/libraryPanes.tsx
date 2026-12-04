@@ -10,6 +10,7 @@ import { bundleEmoji, categoryEmoji } from './core/categories';
 import type { FacetIndex, Group } from './core/groups';
 import { doneSplit, listText } from './core/libraryDone';
 import { memoBody } from './core/memoWall';
+import { type MyCategory, withMine } from './core/myCategories';
 import { FileSay } from './deskReport';
 import { Chip } from './design';
 import { features } from './features';
@@ -19,6 +20,7 @@ import { freshCounts } from './core/libraryDesk';
 import { FreshGlow, LibraryDesk, useFresh } from './libraryDesk';
 import { BudgetBanner, type Card, OfflineBanner } from './materials';
 import { titleOf } from './memoWall';
+import { CategoryAdd, CategoryEmpty, CategoryForm, CategoryManage, useMyCategories, wordsOf } from './myCategories';
 import { openMemo } from './peek';
 import { Recommend, useRecommend } from './recommend';
 import { colors, heldOpacity, radius, screenTop, size, space, type } from './ui';
@@ -40,7 +42,9 @@ export function showBundle(id: string) {
   lastName.bundle = id;
 }
 
-type PaneGroup = Group<Card> & Partial<BundleGroup>;
+/** mine: 더한 카테고리(내 카테고리, features.myCategories) */
+type PaneGroup = Group<Card> & Partial<BundleGroup> & { mine?: MyCategory };
+const NO_CATEGORIES: MyCategory[] = [];
 const keyOf = (g: PaneGroup) => g.id ?? g.name;
 
 /** 줄의 둘째 줄: 내가 적은 글의 첫 줄, 없으면 자세한 종류와 지역 */
@@ -83,14 +87,18 @@ export function LibraryPanes({
   useFocusEffect(useCallback(() => setAxisState(lastAxis), []));
   const mine = features.libraryBundles ? useLibraryBundles(cards, facets) : null;
   const [creating, setCreating] = useState(false);
-  const groups: PaneGroup[] = axis === 'kind' ? kinds : axis === 'region' ? regions : (mine?.groups ?? []);
+  // 내 카테고리(features.myCategories): 종류별에 더한 카테고리를 얹는다. 거기에 든 메모는 원래 카테고리에서 빠진다.
+  const own = features.myCategories ? useMyCategories() : NO_CATEGORIES;
+  const sorted: PaneGroup[] = own.length ? withMine(kinds, own, cards, (card) => wordsOf(card, facets)) : kinds;
+  const groups: PaneGroup[] = axis === 'kind' ? sorted : axis === 'region' ? regions : (mine?.groups ?? []);
   const group = groups.find((g) => keyOf(g) === lastName[axis]) ?? groups[0];
   const bundle = axis === 'bundle' && group?.id ? (group as BundleGroup) : null;
+  const custom = axis === 'kind' ? group?.mine : undefined;
   // 챙긴 표시(features.doneMark): 가 본 곳·산 것은 줄에 그렇게 적는다(할 일 탭·꺼내 보기에서 표시한 값).
   // 보관함에서 챙기기(features.libraryDone): 카테고리를 바꿀 때 줄이 자리를 옮기지 않게 모든 메모의 표시를 한 번에 읽는다.
   const sink = features.libraryDone && features.doneMark;
   const checks = useChecks(!features.doneMark ? [] : sink ? cards.map(checkKey) : group ? group.cards.map(checkKey) : []);
-  const pick = (name: string) => {
+  const pick = (name?: string) => {
     lastName[axis] = name;
     redraw((n) => n + 1);
   };
@@ -196,10 +204,21 @@ export function LibraryPanes({
             onCancel={() => setCreating(false)}
           />
         )}
+        {axis === 'kind' && features.myCategories && creating && (
+          <CategoryForm
+            taken={sorted.map((g) => ({ key: keyOf(g), name: g.name }))}
+            onCreated={(key) => {
+              lastName.kind = key;
+              setCreating(false);
+            }}
+            onCancel={() => setCreating(false)}
+          />
+        )}
       </View>
       {group ? (
         <View style={styles.panes}>
-          <ScrollView style={styles.rail} contentContainerStyle={styles.railContent} showsVerticalScrollIndicator={false}>
+          <View style={styles.rail}>
+          <ScrollView style={styles.flex} contentContainerStyle={styles.railContent} showsVerticalScrollIndicator={false}>
             {groups.map((g) => {
               const on = keyOf(g) === keyOf(group);
               return (
@@ -227,6 +246,9 @@ export function LibraryPanes({
             })}
             {axis === 'bundle' && <BundleAdd onPress={() => setCreating(true)} />}
           </ScrollView>
+          {/* 내 카테고리(features.myCategories): 줄이 길어도 늘 보이게 줄 아래에 붙여 둔다. */}
+          {axis === 'kind' && features.myCategories && <CategoryAdd onPress={() => setCreating(true)} />}
+          </View>
           {/* 카테고리를 바꾸면 목록은 맨 위부터 다시 보인다. */}
           <ScrollView key={`${axis}:${keyOf(group)}`} style={styles.flex} contentContainerStyle={styles.list}>
             <View style={styles.titleRow}>
@@ -241,8 +263,10 @@ export function LibraryPanes({
                 </Pressable>
               )}
               {bundle && <BundleManage group={bundle} />}
+              {custom && <CategoryManage category={custom} onGone={() => pick()} />}
             </View>
             {bundle && <BundleNotes group={bundle} />}
+            {custom && group.cards.length === 0 && <CategoryEmpty />}
             {sections.map((section) => (
               <View key={section.done ? 'done' : section.name} style={styles.section}>
                 {section.name ? (
@@ -314,7 +338,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.s16 },
   axes: { flexDirection: 'row', gap: space.s6 },
   panes: { flex: 1, flexDirection: 'row' },
-  rail: { flexGrow: 0, width: size.categoryRail },
+  rail: { width: size.categoryRail },
   railContent: { paddingLeft: space.s8, paddingBottom: space.s32, gap: space.s4 },
   cat: { alignItems: 'center', gap: space.s2, paddingVertical: space.s10, paddingHorizontal: space.s4, borderRadius: radius.control },
   catOn: { backgroundColor: colors.bgPage },

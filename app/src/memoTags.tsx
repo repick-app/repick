@@ -49,7 +49,7 @@ export function MemoTags({
   const cards = useMaterials();
   const facets = useFacets(true, cards.filter((c) => c.badge).length);
   const pins = usePins();
-  const actions = useNoteActions(pins);
+  const actions = useNoteActions(pins, facets);
   // 다시 볼 만한 것(features.resurface): 맡긴 지 오래됐는데 아직 표시하지 않은 것 몇 개(mymind의 Serendipity처럼 에이전트가 골라 꺼낸다).
   const old = useResurface(cards);
   const [list, setList] = useState(false);

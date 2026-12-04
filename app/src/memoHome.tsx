@@ -55,7 +55,7 @@ export function MemoHome() {
   // 방금 정리가 끝난 자료가 있으면 자동 담기를 돌린다(useJustOrganized가 한다).
   useJustOrganized(cards);
   const pins = usePins();
-  const actions = useNoteActions(pins);
+  const actions = useNoteActions(pins, facets);
   const [filter, setFilter] = useState<MemoFilter>('all');
   const [list, setList] = useState(false);
   const [sort, setSort] = useState<MemoSort>('date');
