@@ -150,7 +150,9 @@ export function LibraryPanes({
   // 묶음은 내가 고른 몇 개라 더 나누지 않는다.
   // 보관함에서 챙기기: 남은 것만 나누고, 챙긴 것은 맨 아래 구획 하나로 모은다.
   const split = group && sink ? doneSplit(group.cards, checks.isDone) : { left: group?.cards ?? [], done: [], past: '' };
-  const parts = group && axis !== 'bundle' ? viewGroups(axis === 'kind' ? 'region' : 'kind', split.left, facets) : [];
+  const inside = group && axis !== 'bundle' ? viewGroups(axis === 'kind' ? 'region' : 'kind', split.left, facets) : [];
+  // 지역 안을 종류로 나눌 때도 더한 카테고리를 쓴다(종류별에서 보는 것과 같은 이름으로 나뉘게).
+  const parts = axis === 'region' && own.length ? withMine(inside, own, split.left, (card) => wordsOf(card, facets)).filter((part) => part.cards.length) : inside;
   const sections: { name: string; cards: Card[]; done?: boolean }[] = [
     ...(parts.length > 1 ? parts : split.left.length ? [{ name: '', cards: split.left }] : []),
     ...(split.done.length ? [{ name: split.past, cards: split.done, done: true }] : []),
