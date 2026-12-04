@@ -12,6 +12,8 @@ import { Chip } from './design';
 import { features } from './features';
 import { viewGroups } from './groupViews';
 import { BundleAdd, type BundleGroup, BundleManage, BundleNone, BundleNotes, BundleTop, useLibraryBundles } from './libraryBundles';
+import { freshCounts } from './core/libraryDesk';
+import { FreshGlow, LibraryDesk, useFresh } from './libraryDesk';
 import { BudgetBanner, type Card, OfflineBanner } from './materials';
 import { titleOf } from './memoWall';
 import { openMemo } from './peek';
@@ -88,6 +90,10 @@ export function LibraryPanes({
     lastName[axis] = name;
     redraw((n) => n + 1);
   };
+  // 보관함의 에이전트 자리(features.libraryDesk): 마지막으로 본 뒤에 에이전트가 새로 넣어 둔 메모를 카테고리와 줄에 표시한다.
+  const fresh = useFresh(cards, features.libraryDesk);
+  const deskGroups = groups.map((g) => ({ key: keyOf(g), name: g.name, ids: g.cards.map((card) => card.id) }));
+  const freshIn = freshCounts(deskGroups, fresh);
   const setAxis = (next: Axis) => {
     lastAxis = next;
     setAxisState(next);
@@ -147,6 +153,7 @@ export function LibraryPanes({
             ))}
           </View>
         )}
+        {features.libraryDesk && axis !== 'bundle' && <LibraryDesk axis={axis} groups={deskGroups} cards={cards} fresh={fresh} onJump={pick} />}
         {axis === 'bundle' && mine && (
           <BundleTop
             questions={mine.questions}
@@ -170,14 +177,20 @@ export function LibraryPanes({
                   style={[styles.cat, on && styles.catOn, g.finished && styles.held]}
                   onPress={() => pick(keyOf(g))}
                   accessibilityRole="tab"
-                  accessibilityLabel={`${g.name}, 메모 ${g.cards.length}개`}
+                  accessibilityLabel={[`${g.name}, 메모 ${g.cards.length}개`, freshIn.get(keyOf(g)) ? `새로 넣어 둔 메모 ${freshIn.get(keyOf(g))}개` : ''].filter(Boolean).join(', ')}
                   accessibilityState={{ selected: on }}
                 >
                   <Text style={type.heading}>{axis === 'bundle' ? bundleEmoji(g.name) : categoryEmoji(axis, g.name)}</Text>
                   <Text style={[type.caption, on ? styles.action : styles.secondary, styles.center]} numberOfLines={2}>
                     {g.name}
                   </Text>
-                  <Text style={[type.caption, styles.muted]}>{g.cards.length}</Text>
+                  {freshIn.get(keyOf(g)) ? (
+                    <Text style={[type.caption, styles.action]}>
+                      {g.cards.length} · 새 {freshIn.get(keyOf(g))}
+                    </Text>
+                  ) : (
+                    <Text style={[type.caption, styles.muted]}>{g.cards.length}</Text>
+                  )}
                 </Pressable>
               );
             })}
@@ -212,6 +225,7 @@ export function LibraryPanes({
                     // 챙긴 것 구획에서는 구획 이름이 말해 주므로 줄마다 적지 않는다.
                     const done = !section.done && checks.isDone(checkKey(card)) ? doneLabel(card.targetType) : null;
                     const line = [card.badge?.replace('저장됨 · ', ''), done, lineOf(card, title)].filter(Boolean).join(' · ');
+                    const isFresh = fresh.has(card.id);
                     return (
                       <View key={card.id}>
                         {i > 0 && <View style={styles.divider} />}
@@ -221,15 +235,18 @@ export function LibraryPanes({
                           onLongPress={() => onHold(card)}
                           delayLongPress={350}
                           accessibilityRole="button"
-                          accessibilityLabel={[title, section.done ? doneLabel(card.targetType) : '', line].filter(Boolean).join(', ')}
+                          accessibilityLabel={[title, isFresh ? '새로 넣음' : '', section.done ? doneLabel(card.targetType) : '', line].filter(Boolean).join(', ')}
                           accessibilityHint="길게 누르면 고정하거나 묶음에 담거나 지울 수 있어요"
                         >
+                          {/* 에이전트가 새로 넣어 둔 줄은 바탕이 두 번 반짝인다. */}
+                          {isFresh && <FreshGlow />}
                           <View style={styles.rowBody}>
                             <Text style={[type.bodyStrong, styles.primary]} numberOfLines={1}>
                               {title}
                             </Text>
-                            {line ? (
+                            {line || isFresh ? (
                               <Text style={[type.caption, styles.secondary]} numberOfLines={1}>
+                                {isFresh && <Text style={styles.action}>새로 넣음{line ? ' · ' : ''}</Text>}
                                 {line}
                               </Text>
                             ) : null}

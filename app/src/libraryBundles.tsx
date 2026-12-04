@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AgentMark } from './agentMark';
 import { suggestionRows } from './aiSuggestions';
 import { AutoFileReport } from './autoFile';
 import { useFinished } from './bundleFinish';
@@ -141,6 +142,8 @@ export function BundleNone({ unavailable, creating, onCreate }: { unavailable: b
 function Asked({ text, action, onPress }: { text: string; action: string; onPress: () => void }) {
   return (
     <Pressable style={styles.asked} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${text}, ${action}`}>
+      {/* 보관함의 에이전트 자리(features.libraryDesk): 에이전트의 제안이라는 것을 같은 표시로 보인다. */}
+      {features.libraryDesk && <AgentMark small icon="spark-16" color={colors.statusInfoText} />}
       <Text style={[type.label, styles.info, styles.flex]} numberOfLines={2}>
         {text}
       </Text>

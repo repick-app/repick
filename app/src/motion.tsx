@@ -1,9 +1,10 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, type StyleProp, StyleSheet, type ViewStyle } from 'react-native';
 
 /**
  * 에이전트 자리(features.agentDesk)의 움직임. 움직임은 뜻이 있을 때만 쓴다:
- * 일하는 중이라는 것(표시가 종이를 집듯 들썩인다), 방금 바뀌었다는 것(글이 아래에서 떠오르고 표시가 한 번 커진다).
+ * 일하는 중이라는 것(표시가 종이를 집듯 들썩인다), 방금 바뀌었다는 것(글이 아래에서 떠오르고 표시가 한 번 커진다),
+ * 새로 놓였다는 것(보관함에서 에이전트가 새로 넣어 둔 줄의 바탕이 두 번 반짝인다).
  * 기기의 ‘동작 줄이기’가 켜져 있으면 모두 움직이지 않는다.
  */
 
@@ -99,4 +100,27 @@ export function Lively({ working, beat, children }: { working: boolean; beat: st
       {children}
     </Animated.View>
   );
+}
+
+/** 반짝임: 기다렸다가 두 번 밝아지고 꺼진다(ms) */
+const GLOW_WAIT = 300;
+const GLOW_ON = 320;
+const GLOW_OFF = 560;
+
+/**
+ * 새로 놓인 줄의 바탕. 줄의 맨 처음 자식으로 넣으면 글 뒤에서 두 번 반짝이고 사라진다(누르는 것을 가리지 않는다).
+ * ‘동작 줄이기’가 켜져 있으면 그리지 않는다(줄에 적힌 ‘새로 넣음’이 같은 것을 말한다).
+ */
+export function Glow({ style }: { style: StyleProp<ViewStyle> }) {
+  const still = useStill();
+  const lit = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (still) return;
+    const to = (toValue: number, duration: number) => Animated.timing(lit, { toValue, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+    const blink = Animated.sequence([Animated.delay(GLOW_WAIT), to(1, GLOW_ON), to(0.2, GLOW_OFF), to(1, GLOW_ON), to(0, GLOW_OFF)]);
+    blink.start();
+    return () => blink.stop();
+  }, [still, lit]);
+  if (still) return null;
+  return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, style, { opacity: lit }]} />;
 }

@@ -35,33 +35,11 @@ export function AgentDesk({ cards, facets, asked }: { cards: Card[]; facets: Fac
   const toLibrary = head.open === 'library';
   return (
     <View style={styles.desk}>
-      <View style={styles.head}>
-        <Pressable onPress={() => router.navigate('/agent')} accessibilityRole="button" accessibilityLabel="에이전트가 일하는 방식과 내 정리 기준" hitSlop={8}>
-          <Lively working={head.working} beat={head.title}>
-            <AgentMark icon="spark" color={colors.statusInfoText} />
-          </Lively>
-        </Pressable>
-        <Pressable
-          style={styles.say}
-          onPress={() => (toLibrary ? router.navigate('/library') : openMemo(head.ids[0], head.ids))}
-          accessibilityRole="button"
-          accessibilityLabel={[head.title, head.detail].filter(Boolean).join(', ')}
-          accessibilityHint={toLibrary ? '보관함에서 정리해 둔 것을 봐요' : '그 메모를 꺼내 봐요'}
-        >
-          {/* 한 일이 바뀌면(정리하는 중 → 정리했어요) 글이 새로 떠오른다. */}
-          <Rise key={`${head.title}\n${head.detail}`} style={styles.flex}>
-            <Text style={[type.bodyStrong, styles.primary]} numberOfLines={1} accessibilityLiveRegion="polite">
-              {head.title}
-            </Text>
-            {head.detail ? (
-              <Text style={[type.caption, styles.secondary]} numberOfLines={1}>
-                {head.detail}
-              </Text>
-            ) : null}
-          </Rise>
-          <Icon name="chev-alt" color={colors.statusInfoText} size={size.icon14} />
-        </Pressable>
-      </View>
+      <DeskSay
+        head={head}
+        onPress={() => (toLibrary ? router.navigate('/library') : openMemo(head.ids[0], head.ids))}
+        hint={toLibrary ? '보관함에서 정리해 둔 것을 봐요' : '그 메모를 꺼내 봐요'}
+      />
       <InDesk.Provider value>
         {features.dueSoon && <DueSoon cards={cards} />}
         {features.nearbyNow && <NearbyNow cards={cards} facets={facets} />}
@@ -73,17 +51,60 @@ export function AgentDesk({ cards, facets, asked }: { cards: Card[]; facets: Fac
   );
 }
 
+/**
+ * 에이전트 자리의 첫 줄: 에이전트 표시 + 한 일(굵은 한 줄 · 작은 한 줄). 메모 탭과 보관함(libraryDesk.tsx)이 같이 쓴다.
+ * 표시를 누르면 에이전트가 일하는 방식·내 정리 기준이 열린다. onPress가 있으면 글을 눌러 그 일로 가고 화살표가 붙는다.
+ */
+export function DeskSay({ head, onPress, hint }: { head: { title: string; detail: string; working: boolean }; onPress?: () => void; hint?: string }) {
+  const label = [head.title, head.detail].filter(Boolean).join(', ');
+  const say = (
+    // 한 일이 바뀌면(정리하는 중 → 정리했어요) 글이 새로 떠오른다.
+    <Rise key={label} style={styles.flex}>
+      <Text style={[type.bodyStrong, styles.primary]} numberOfLines={1} accessibilityLiveRegion="polite">
+        {head.title}
+      </Text>
+      {head.detail ? (
+        <Text style={[type.caption, styles.secondary]} numberOfLines={1}>
+          {head.detail}
+        </Text>
+      ) : null}
+    </Rise>
+  );
+  return (
+    <View style={styles.head}>
+      <Pressable onPress={() => router.navigate('/agent')} accessibilityRole="button" accessibilityLabel="에이전트가 일하는 방식과 내 정리 기준" hitSlop={8}>
+        <Lively working={head.working} beat={head.title}>
+          <AgentMark icon="spark" color={colors.statusInfoText} />
+        </Lively>
+      </Pressable>
+      {onPress ? (
+        <Pressable style={styles.say} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint}>
+          {say}
+          <Icon name="chev-alt" color={colors.statusInfoText} size={size.icon14} />
+        </Pressable>
+      ) : (
+        <View style={styles.say} accessible accessibilityLabel={label}>
+          {say}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** 에이전트 자리의 바탕(메모 탭과 보관함이 같다) */
+export const deskStyle = {
+  backgroundColor: colors.statusInfoBg,
+  borderRadius: radius.card,
+  paddingHorizontal: space.s14,
+  paddingVertical: space.s12,
+  gap: space.s10,
+} as const;
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   primary: { color: colors.textPrimary },
   secondary: { color: colors.textSecondary },
-  desk: {
-    backgroundColor: colors.statusInfoBg,
-    borderRadius: radius.card,
-    paddingHorizontal: space.s14,
-    paddingVertical: space.s12,
-    gap: space.s10,
-  },
+  desk: deskStyle,
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   say: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
 });
