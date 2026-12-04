@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from 'expo';
 import * as SecureStore from 'expo-secure-store';
 import type { Point } from './core/nearby';
 
@@ -13,9 +14,10 @@ let loaded: Location | null | undefined;
 
 function location(): Location | null {
   if (loaded === undefined) {
+    // 네이티브 모듈이 없는 빌드(위치 모듈을 넣기 전의 개발 빌드)에서는 expo-location을 불러오지 않는다.
+    // 불러오면 모듈이 던지는데, Metro가 그 오류를 잡아 치명 오류로 알려 버려서(빨간 화면) try/catch로는 막지 못한다.
     try {
-      // 네이티브 모듈이 없는 빌드에서는 불러오다 던진다. 그때는 없는 것으로 본다.
-      loaded = require('expo-location') as Location;
+      loaded = requireOptionalNativeModule('ExpoLocation') ? (require('expo-location') as Location) : null;
     } catch {
       loaded = null;
     }
