@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { deskStyle } from './agentDesk';
 import { useChecks } from './bundlePlan';
 import { checkKey, doneLabel } from './core/bundlePlan';
 import { bundleEmoji, categoryEmoji } from './core/categories';
@@ -17,6 +18,7 @@ import { FreshGlow, LibraryDesk, useFresh } from './libraryDesk';
 import { BudgetBanner, type Card, OfflineBanner } from './materials';
 import { titleOf } from './memoWall';
 import { openMemo } from './peek';
+import { Recommend, useRecommend } from './recommend';
 import { colors, heldOpacity, radius, screenTop, size, space, type } from './ui';
 
 type Axis = 'kind' | 'region' | 'bundle';
@@ -91,7 +93,21 @@ export function LibraryPanes({
     redraw((n) => n + 1);
   };
   // 보관함의 에이전트 자리(features.libraryDesk): 마지막으로 본 뒤에 에이전트가 새로 넣어 둔 메모를 카테고리와 줄에 표시한다.
-  const fresh = useFresh(cards, features.libraryDesk);
+  const seen = useFresh(cards, features.libraryDesk);
+  // 추천과 승인(features.agentApprove): 추천을 에이전트 자리에서 승인한다. 방금 승인해 넣은 메모는 그 묶음에서 새로 넣은 줄로 보인다.
+  const rec = features.agentApprove ? useRecommend(bundle?.id) : null;
+  const fresh = axis === 'bundle' && rec?.lit.size ? new Set([...seen, ...rec.lit]) : seen;
+  const recommend = rec?.any ? (
+    <Recommend
+      recs={rec.recs}
+      mark={axis === 'bundle' || !features.libraryDesk}
+      onApproved={(id) => {
+        // 승인한 묶음을 바로 보인다.
+        showBundle(id);
+        setAxisState('bundle');
+      }}
+    />
+  ) : null;
   const deskGroups = groups.map((g) => ({ key: keyOf(g), name: g.name, ids: g.cards.map((card) => card.id) }));
   const freshIn = freshCounts(deskGroups, fresh);
   const setAxis = (next: Axis) => {
@@ -145,7 +161,7 @@ export function LibraryPanes({
                 key={key}
                 compact
                 variant={axis === key ? 'selected' : 'page'}
-                label={key === 'bundle' && mine?.asks ? `${label} · 제안 ${mine.asks}` : label}
+                label={key === 'bundle' && mine?.asks && !features.agentApprove ? `${label} · 제안 ${mine.asks}` : label}
                 onPress={() => setAxis(key)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: axis === key }}
@@ -153,7 +169,12 @@ export function LibraryPanes({
             ))}
           </View>
         )}
-        {features.libraryDesk && axis !== 'bundle' && <LibraryDesk axis={axis} groups={deskGroups} cards={cards} fresh={fresh} onJump={pick} />}
+        {features.libraryDesk && axis !== 'bundle' && (
+          <LibraryDesk axis={axis} groups={deskGroups} cards={cards} fresh={fresh} onJump={pick}>
+            {recommend}
+          </LibraryDesk>
+        )}
+        {recommend && (axis === 'bundle' || !features.libraryDesk) && <View style={deskStyle}>{recommend}</View>}
         {axis === 'bundle' && mine && (
           <BundleTop
             questions={mine.questions}

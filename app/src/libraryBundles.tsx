@@ -72,9 +72,8 @@ export function BundleTop({
           onCancel={onCancel}
         />
       )}
-      {questions.map((row) => (
-        <Asked key={row.key} text={row.title} action="보고 정하기" onPress={row.onPress} />
-      ))}
+      {/* 추천과 승인(features.agentApprove): 추천은 에이전트 자리에서 승인·거절한다(recommend.tsx). */}
+      {!features.agentApprove && questions.map((row) => <Asked key={row.key} text={row.title} action="보고 정하기" onPress={row.onPress} />)}
       <AutoFileReport />
     </>
   );
@@ -94,7 +93,7 @@ export function BundleAdd({ onPress }: { onPress: () => void }) {
 export function BundleNotes({ group }: { group: BundleGroup }) {
   return (
     <>
-      {group.unread > 0 && (
+      {!features.agentApprove && group.unread > 0 && (
         <Asked
           text={`넣을 만한 새 메모 ${group.unread}개가 있어요`}
           action="보기"

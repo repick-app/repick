@@ -168,7 +168,8 @@ function ProposalCard({
               {onDecide && (
                 <View style={styles.actions}>
                   <Button kind="secondary" label="지금 값 유지" style={styles.grow} disabled={busy} onPress={() => onDecide(itemId, 'keep')} />
-                  <Button label="제안 적용" style={styles.grow} disabled={busy} onPress={() => onDecide(itemId, 'apply')} />
+                  {/* 추천과 승인(features.agentApprove): 에이전트의 추천을 받아들이는 버튼은 어디서나 ‘승인’이다. */}
+                  <Button label={features.agentApprove ? '승인' : '제안 적용'} style={styles.grow} disabled={busy} onPress={() => onDecide(itemId, 'apply')} />
                 </View>
               )}
             </View>

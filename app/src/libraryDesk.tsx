@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
-import { useCallback, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { DeskSay, deskStyle } from './agentDesk';
 import { type DeskGroup, freshIds, libraryHead, seenUntil } from './core/libraryDesk';
@@ -61,6 +61,7 @@ export function useFresh(cards: Card[], on: boolean): Set<string> {
  * 기능 ‘보관함의 에이전트 자리’(features.libraryDesk): 보관함의 기준 칩 아래에 에이전트가 메모를 어디에 넣어 두었는지 한 줄로 말한다.
  * 메모 탭의 에이전트 자리와 같은 모습이다(agentDesk.tsx의 DeskSay). 새로 넣어 둔 것이 있으면 누를 수 있고, 누르면 그 카테고리가 골라진다.
  * 묶음별에서는 보이지 않는다(묶음은 내가 묶은 것이다. 에이전트의 제안은 그 자리의 띠가 말한다).
+ * children: 같은 자리 안에 이어 놓을 것(추천과 승인, recommend.tsx). 있으면 한 줄이 없어도 자리를 그린다.
  */
 export function LibraryDesk({
   axis,
@@ -68,20 +69,23 @@ export function LibraryDesk({
   cards,
   fresh,
   onJump,
+  children,
 }: {
   axis: 'kind' | 'region';
   groups: DeskGroup[];
   cards: Card[];
   fresh: Set<string>;
   onJump: (key: string) => void;
+  children?: ReactNode;
 }) {
   const working = cards.filter((card) => card.badge === PROCESSING_BADGE.processing).map(titleOf);
   const head = libraryHead(axis, groups, fresh, working, cards.length);
-  if (!head) return null;
-  const { jump } = head;
+  if (!head && !children) return null;
+  const jump = head?.jump;
   return (
     <View style={deskStyle}>
-      <DeskSay head={head} onPress={jump ? () => onJump(jump) : undefined} hint="새로 넣어 둔 카테고리를 봐요" />
+      {head && <DeskSay head={head} onPress={jump ? () => onJump(jump) : undefined} hint="새로 넣어 둔 카테고리를 봐요" />}
+      {children}
     </View>
   );
 }
