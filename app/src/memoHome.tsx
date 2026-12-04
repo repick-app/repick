@@ -8,10 +8,11 @@ import { useJustOrganized } from './agentReport';
 import { suggestionRows } from './aiSuggestions';
 import { useHideSave } from './app/(tabs)/_layout';
 import { askItems } from './askFind';
-import { AutoFileReport } from './autoFile';
+import { AutoFileReport, useFileReports } from './autoFile';
 import { findAsk, parseAsk } from './core/ask';
 import { filterCounts, filterMemos, MEMO_FILTERS, type MemoFilter, type MemoSort, sortByName } from './core/memoWall';
 import { revisitDeck } from './core/revisit';
+import { FileSay } from './deskReport';
 import { BottomSheet, Button, Chip, Logo } from './design';
 import { useFacets } from './facets';
 import { features } from './features';
@@ -79,6 +80,8 @@ export function MemoHome() {
   const asked = suggestionRows(review, null);
   // 에이전트 자리(features.agentDesk): 메모가 있으면 찾기 칸 아래에 늘 있다.
   const desk = features.agentDesk && cards.length > 0;
+  // 에이전트 자리의 배치(features.oneDesk): 에이전트가 알아서 담은 일은 따로 뜬 띠가 아니라 자리의 첫 줄로 말한다.
+  const filed = features.oneDesk ? useFileReports() : [];
   // 오래된 메모 다시 보기(features.libraryRevisit): 보관함 선반이 켜져 있으면 들어가는 곳이 벽 끝이다.
   const old =
     features.libraryShelf && features.libraryRevisit
@@ -177,7 +180,7 @@ export function MemoHome() {
             {!features.memoCompose && <QuickNote cards={cards} />}
             {desk ? (
               // 에이전트 자리: 에이전트가 한 일·꺼내 줄 것·물어볼 것을 한 자리에 모은다(agentDesk.tsx).
-              <AgentDesk cards={cards} facets={facets} asked={asked} />
+              <AgentDesk cards={cards} facets={facets} asked={asked} lead={filed[0] ? <FileSay report={filed[0]} /> : undefined} />
             ) : (
               <>
                 {/* 제때 꺼내 주기: 날짜가 다가오는 메모를 에이전트가 먼저 꺼낸다(timely.tsx). */}
@@ -194,7 +197,7 @@ export function MemoHome() {
                 ))}
               </>
             )}
-            <AutoFileReport />
+            {!(features.oneDesk && desk) && <AutoFileReport />}
             {cards.length > 0 ? (
               <>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">

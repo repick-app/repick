@@ -3,12 +3,14 @@ import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deskStyle } from './agentDesk';
+import { useFileReports } from './autoFile';
 import { useChecks } from './bundlePlan';
 import { checkKey, doneLabel } from './core/bundlePlan';
 import { bundleEmoji, categoryEmoji } from './core/categories';
 import type { FacetIndex, Group } from './core/groups';
 import { doneSplit, listText } from './core/libraryDone';
 import { memoBody } from './core/memoWall';
+import { FileSay } from './deskReport';
 import { Chip } from './design';
 import { features } from './features';
 import { viewGroups } from './groupViews';
@@ -97,17 +99,19 @@ export function LibraryPanes({
   // 추천과 승인(features.agentApprove): 추천을 에이전트 자리에서 승인한다. 방금 승인해 넣은 메모는 그 묶음에서 새로 넣은 줄로 보인다.
   const rec = features.agentApprove ? useRecommend(bundle?.id) : null;
   const fresh = axis === 'bundle' && rec?.lit.size ? new Set([...seen, ...rec.lit]) : seen;
-  const recommend = rec?.any ? (
-    <Recommend
-      recs={rec.recs}
-      mark={axis === 'bundle' || !features.libraryDesk}
-      onApproved={(id) => {
-        // 승인한 묶음을 바로 보인다.
-        showBundle(id);
-        setAxisState('bundle');
-      }}
-    />
-  ) : null;
+  // 그 묶음을 바로 보인다(승인한 묶음 · 에이전트가 알아서 담은 묶음).
+  const toBundle = (id: string) => {
+    showBundle(id);
+    setAxisState('bundle');
+  };
+  // 에이전트 자리의 배치(features.oneDesk): 추천은 늘 에이전트 표시와 함께 혼자 놓이고, 메모를 읽기 전에는 그리지 않는다.
+  const recommend =
+    rec?.any && !(features.oneDesk && !cards.length) ? (
+      <Recommend recs={rec.recs} mark={features.oneDesk || axis === 'bundle' || !features.libraryDesk} onApproved={toBundle} />
+    ) : null;
+  // 한 번에 한 가지만 말한다: 방금 승인한 것 → 알아서 담은 것 → 추천. 아무것도 없으면 넣어 둔 곳을 말한다(LibraryDesk).
+  const filed = features.oneDesk ? useFileReports() : [];
+  const say = !features.oneDesk || !cards.length ? null : filed[0] && !rec?.done ? <FileSay report={filed[0]} onOpen={toBundle} /> : recommend;
   const deskGroups = groups.map((g) => ({ key: keyOf(g), name: g.name, ids: g.cards.map((card) => card.id) }));
   const freshIn = freshCounts(deskGroups, fresh);
   const setAxis = (next: Axis) => {
@@ -169,12 +173,18 @@ export function LibraryPanes({
             ))}
           </View>
         )}
-        {features.libraryDesk && axis !== 'bundle' && (
-          <LibraryDesk axis={axis} groups={deskGroups} cards={cards} fresh={fresh} onJump={pick}>
-            {recommend}
-          </LibraryDesk>
+        {say ? (
+          <View style={deskStyle}>{say}</View>
+        ) : (
+          <>
+            {features.libraryDesk && axis !== 'bundle' && (
+              <LibraryDesk axis={axis} groups={deskGroups} cards={cards} fresh={fresh} onJump={pick}>
+                {recommend}
+              </LibraryDesk>
+            )}
+            {recommend && (axis === 'bundle' || !features.libraryDesk) && <View style={deskStyle}>{recommend}</View>}
+          </>
         )}
-        {recommend && (axis === 'bundle' || !features.libraryDesk) && <View style={deskStyle}>{recommend}</View>}
         {axis === 'bundle' && mine && (
           <BundleTop
             questions={mine.questions}

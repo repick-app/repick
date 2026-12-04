@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { DeskSay } from './agentDesk';
+import { DeskActions, DeskChoice as Choice, DeskSay, DeskSpace } from './agentDesk';
 import { useFinished } from './bundleFinish';
 import { useSuggestions } from './bundles';
 import { store } from './core/expo';
@@ -11,7 +11,7 @@ import { useFixture } from './fixture';
 import { Icon } from './icons';
 import { cardTitle, serverCard } from './materials';
 import { Rise } from './motion';
-import { colors, disabledOpacity, radius, size, space, type } from './ui';
+import { colors, size, space, type } from './ui';
 
 /**
  * 기능 ‘추천과 승인’(features.agentApprove): 에이전트가 내 것을 바꾸자고 추천하면, 그 자리에서 ‘승인’을 눌러야만 바뀐다.
@@ -44,7 +44,7 @@ const NO_RECS: Rec[] = [];
  * 보관함이 쓰는 값: 지금 답할 추천(recs), 방금 승인해 넣은 메모(lit — 그 줄을 반짝이게 한다), 그릴 것이 있는지(any).
  * first: 지금 보고 있는 묶음(그 묶음에 넣자는 추천을 먼저 보인다).
  */
-export function useRecommend(first?: string): { recs: Rec[]; lit: Set<string>; any: boolean } {
+export function useRecommend(first?: string): { recs: Rec[]; lit: Set<string>; any: boolean; done: boolean } {
   const suggestions = useSuggestions();
   const list = suggestions && suggestions !== 'unavailable' ? suggestions : null;
   const finish = useFinished(features.bundleFinish && list ? list.additions.map((a) => a.bundleId) : []);
@@ -53,7 +53,7 @@ export function useRecommend(first?: string): { recs: Rec[]; lit: Set<string>; a
   useFocusEffect(useCallback(() => () => setApproved(null), []));
   const finished = new Set(Object.keys(finish.at).filter((id) => finish.at[id]));
   const recs = list ? recommendations(list, finished, first) : NO_RECS;
-  return { recs, lit: done?.ids ?? NONE, any: recs.length > 0 || !!done };
+  return { recs, lit: done?.ids ?? NONE, any: recs.length > 0 || !!done, done: !!done };
 }
 
 type Loaded = { key: string; ids: string[]; names: string[] };
@@ -193,7 +193,7 @@ export function Recommend({ recs, mark, onApproved }: { recs: Rec[]; mark: boole
   return (
     <View style={styles.rec} accessibilityLiveRegion="polite">
       {mark ? (
-        <DeskSay head={head} onPress={press} hint={hint} />
+        <DeskSay head={head} onPress={press} hint={hint} lines={2} />
       ) : (
         <Pressable
           style={[styles.say, styles.indent]}
@@ -216,7 +216,7 @@ export function Recommend({ recs, mark, onApproved }: { recs: Rec[]; mark: boole
           {press && <Icon name="chev-alt" color={colors.statusInfoText} size={size.icon14} />}
         </Pressable>
       )}
-      <View style={[styles.actions, styles.indent]}>
+      <DeskActions>
         {done ? (
           <>
             <Choice label="되돌리기" onPress={() => void undo()} disabled={!!busy} hint="방금 승인한 것을 되돌려요" />
@@ -237,7 +237,7 @@ export function Recommend({ recs, mark, onApproved }: { recs: Rec[]; mark: boole
               disabled={!!busy}
               hint="같은 근거로는 다시 추천하지 않아요"
             />
-            <View style={styles.flex} />
+            <DeskSpace />
             {position(recs.length) ? (
               <Text style={[type.caption, styles.info]} accessibilityLabel={`추천 ${recs.length}개 가운데 첫 번째`}>
                 {position(recs.length)}
@@ -245,26 +245,9 @@ export function Recommend({ recs, mark, onApproved }: { recs: Rec[]; mark: boole
             ) : null}
           </>
         )}
-      </View>
+      </DeskActions>
       {failed ? <Text style={[type.caption, styles.danger, styles.indent]}>{failed}</Text> : null}
     </View>
-  );
-}
-
-/** 추천 아래의 버튼: ‘승인’은 채운 알약, 나머지는 테두리 알약 */
-function Choice({ label, primary, hint, ...props }: { label: string; primary?: boolean; hint?: string; onPress: () => void; disabled: boolean }) {
-  return (
-    <Pressable
-      {...props}
-      style={[styles.choice, primary ? styles.approve : styles.other, props.disabled && styles.disabled]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      accessibilityState={{ disabled: props.disabled }}
-      hitSlop={6}
-    >
-      <Text style={[type.label, primary ? styles.onAction : styles.primary]}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -274,14 +257,8 @@ const styles = StyleSheet.create({
   secondary: { color: colors.textSecondary },
   info: { color: colors.statusInfoText },
   danger: { color: colors.statusDangerText },
-  onAction: { color: colors.textOnAction },
   rec: { gap: space.s10 },
   // 에이전트 표시(26)와 그 옆 간격만큼 들여, 위의 에이전트 말과 글머리를 맞춘다.
   indent: { marginLeft: size.icon26 + space.s8 },
   say: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
-  choice: { borderRadius: radius.pill, paddingHorizontal: space.s16, paddingVertical: space.s7, borderWidth: size.border },
-  approve: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
-  other: { backgroundColor: colors.bgPage, borderColor: colors.borderSubtle },
-  disabled: { opacity: disabledOpacity },
 });

@@ -8,6 +8,7 @@ import { PlanCard, PlanList, PlanShare, planOf, useChecks } from '../../bundlePl
 import { ActionBar, BackHeader, FailureBand, NameForm, sheetStyles, toggled } from '../../bundles';
 import { checkKey } from '../../core/bundlePlan';
 import { relativeDay } from '../../core/days';
+import { FileNote } from '../../deskReport';
 import { store } from '../../core/expo';
 import type { BundleCandidate, BundleDetail } from '../../core/store';
 import { Button } from '../../design';
@@ -178,7 +179,8 @@ function ClassicBundle() {
         )}
         {/* 묶음에 자동으로 담기(features.autoFile): 켜 두면 추가 후보를 묻지 않고 담고 여기에 알린다. */}
         {plain && features.autoFile && !fixture && !finishedAt && <AutoFileToggle id={id} />}
-        {plain && !fixture && <AutoFileReport bundleId={id} />}
+        {/* 에이전트 자리의 배치(features.oneDesk): 알아서 담은 일을 다른 화면의 에이전트 자리와 같은 모양으로 말한다. */}
+        {plain && !fixture && (features.oneDesk ? <FileNote bundleId={id} /> : <AutoFileReport bundleId={id} />)}
         {plain && !finishedAt && candidates.length > 0 && (
           // 추가 후보 띠(Figma M9 진입): 고른 자료만 넣는다.
           <Pressable

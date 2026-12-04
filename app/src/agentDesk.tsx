@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AgentMark } from './agentMark';
 import type { suggestionRows } from './aiSuggestions';
@@ -12,7 +13,7 @@ import { Lively, Rise } from './motion';
 import { NearbyNow } from './nearbyNow';
 import { openMemo } from './peek';
 import { DueSoon, InDesk, TimelyBand } from './timely';
-import { colors, radius, size, space, type } from './ui';
+import { colors, disabledOpacity, radius, size, space, type } from './ui';
 
 const stateOf = (card: Card): DeskItem['state'] => (!card.badge ? 'done' : card.badge === PROCESSING_BADGE.processing ? 'working' : 'held');
 
@@ -25,8 +26,19 @@ const stateOf = (card: Card): DeskItem['state'] => (!card.badge ? 'done' : card.
  * - 움직임(motion.tsx): 정리하는 동안 표시가 종이를 집듯 들썩이고, 한 일이 바뀌면 표시가 한 번 커지며 글이 떠오른다.
  *   아래 줄도 생길 때 떠오른다. 기기의 ‘동작 줄이기’가 켜져 있으면 움직이지 않는다.
  * 메모가 없으면 보이지 않는다.
+ * lead: 첫 줄 자리에 대신 놓을 것(에이전트 자리의 배치, features.oneDesk — 알아서 담은 일을 먼저 말한다).
  */
-export function AgentDesk({ cards, facets, asked }: { cards: Card[]; facets: FacetIndex | null; asked: ReturnType<typeof suggestionRows> }) {
+export function AgentDesk({
+  cards,
+  facets,
+  asked,
+  lead,
+}: {
+  cards: Card[];
+  facets: FacetIndex | null;
+  asked: ReturnType<typeof suggestionRows>;
+  lead?: ReactNode;
+}) {
   const head = deskHead(
     cards.map((card) => ({ id: card.id, savedAt: card.savedAt, state: stateOf(card), name: titleOf(card), tag: tagsOf(card, facets)[0] ?? '' })),
     new Date(),
@@ -35,11 +47,13 @@ export function AgentDesk({ cards, facets, asked }: { cards: Card[]; facets: Fac
   const toLibrary = head.open === 'library';
   return (
     <View style={styles.desk}>
-      <DeskSay
-        head={head}
-        onPress={() => (toLibrary ? router.navigate('/library') : openMemo(head.ids[0], head.ids))}
-        hint={toLibrary ? '보관함에서 정리해 둔 것을 봐요' : '그 메모를 꺼내 봐요'}
-      />
+      {lead ?? (
+        <DeskSay
+          head={head}
+          onPress={() => (toLibrary ? router.navigate('/library') : openMemo(head.ids[0], head.ids))}
+          hint={toLibrary ? '보관함에서 정리해 둔 것을 봐요' : '그 메모를 꺼내 봐요'}
+        />
+      )}
       <InDesk.Provider value>
         {features.dueSoon && <DueSoon cards={cards} />}
         {features.nearbyNow && <NearbyNow cards={cards} facets={facets} />}
@@ -54,13 +68,24 @@ export function AgentDesk({ cards, facets, asked }: { cards: Card[]; facets: Fac
 /**
  * 에이전트 자리의 첫 줄: 에이전트 표시 + 한 일(굵은 한 줄 · 작은 한 줄). 메모 탭과 보관함(libraryDesk.tsx)이 같이 쓴다.
  * 표시를 누르면 에이전트가 일하는 방식·내 정리 기준이 열린다. onPress가 있으면 글을 눌러 그 일로 가고 화살표가 붙는다.
+ * lines: 굵은 줄을 몇 줄까지 적는가(묻는 말은 끝까지 읽혀야 하므로 두 줄까지 적는다).
  */
-export function DeskSay({ head, onPress, hint }: { head: { title: string; detail: string; working: boolean }; onPress?: () => void; hint?: string }) {
+export function DeskSay({
+  head,
+  onPress,
+  hint,
+  lines = 1,
+}: {
+  head: { title: string; detail: string; working: boolean };
+  onPress?: () => void;
+  hint?: string;
+  lines?: number;
+}) {
   const label = [head.title, head.detail].filter(Boolean).join(', ');
   const say = (
     // 한 일이 바뀌면(정리하는 중 → 정리했어요) 글이 새로 떠오른다.
     <Rise key={label} style={styles.flex}>
-      <Text style={[type.bodyStrong, styles.primary]} numberOfLines={1} accessibilityLiveRegion="polite">
+      <Text style={[type.bodyStrong, styles.primary]} numberOfLines={lines} accessibilityLiveRegion="polite">
         {head.title}
       </Text>
       {head.detail ? (
@@ -91,6 +116,36 @@ export function DeskSay({ head, onPress, hint }: { head: { title: string; detail
   );
 }
 
+/**
+ * 에이전트의 말 아래에 놓는 버튼 줄: 말의 글머리에 맞춰 들여 쓴다. 버튼 뒤에 놓은 것은 오른쪽 끝으로 간다(DeskSpace를 사이에 둔다).
+ * 추천의 ‘승인’·‘거절’, 한 일의 ‘되돌리기’·‘확인’이 모두 이 줄에 같은 모양으로 놓인다.
+ */
+export function DeskActions({ children }: { children: ReactNode }) {
+  return <View style={styles.actions}>{children}</View>;
+}
+
+/** 버튼 줄에서 뒤의 것을 오른쪽 끝으로 민다. */
+export function DeskSpace() {
+  return <View style={styles.flex} />;
+}
+
+/** 버튼 줄의 버튼: primary는 채운 알약(바꾸는 일), 나머지는 테두리 알약 */
+export function DeskChoice({ label, primary, hint, ...props }: { label: string; primary?: boolean; hint?: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable
+      {...props}
+      style={[styles.choice, primary ? styles.approve : styles.other, props.disabled && styles.disabled]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ disabled: !!props.disabled }}
+      hitSlop={6}
+    >
+      <Text style={[type.label, primary ? styles.onAction : styles.primary]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 /** 에이전트 자리의 바탕(메모 탭과 보관함이 같다) */
 export const deskStyle = {
   backgroundColor: colors.statusInfoBg,
@@ -107,4 +162,11 @@ const styles = StyleSheet.create({
   desk: deskStyle,
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   say: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  onAction: { color: colors.textOnAction },
+  // 에이전트 표시(26)와 그 옆 간격만큼 들여, 위의 말과 글머리를 맞춘다.
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.s8, marginLeft: size.icon26 + space.s8 },
+  choice: { borderRadius: radius.pill, paddingHorizontal: space.s16, paddingVertical: space.s7, borderWidth: size.border },
+  approve: { backgroundColor: colors.actionPrimary, borderColor: colors.actionPrimary },
+  other: { backgroundColor: colors.bgPage, borderColor: colors.borderSubtle },
+  disabled: { opacity: disabledOpacity },
 });

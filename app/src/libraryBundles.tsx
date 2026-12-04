@@ -74,7 +74,8 @@ export function BundleTop({
       )}
       {/* 추천과 승인(features.agentApprove): 추천은 에이전트 자리에서 승인·거절한다(recommend.tsx). */}
       {!features.agentApprove && questions.map((row) => <Asked key={row.key} text={row.title} action="보고 정하기" onPress={row.onPress} />)}
-      <AutoFileReport />
+      {/* 에이전트 자리의 배치(features.oneDesk): 알아서 담은 일은 에이전트 자리에서 말한다(deskReport.tsx). */}
+      {!features.oneDesk && <AutoFileReport />}
     </>
   );
 }
