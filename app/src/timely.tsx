@@ -1,8 +1,10 @@
+import { createContext, useContext } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { dueLine, dueSoon } from './core/when';
 import { Icon, type IconName } from './icons';
 import type { Card } from './materials';
 import { titleOf } from './memoWall';
+import { Rise } from './motion';
 import { openMemo } from './peek';
 import { colors, radius, size, space, type } from './ui';
 
@@ -13,7 +15,13 @@ import { colors, radius, size, space, type } from './ui';
  * 앱 안의 한 줄이다(푸시 알림이 아니다). 누르면 그 메모들을 꺼내 보기로 연다.
  */
 
-/** 꺼내 주는 한 줄: 까닭을 알리는 그림 · 글 · 화살표. onClose를 주면 화살표 자리에 닫기(×)가 온다(먼저 묻는 줄). */
+/** 에이전트 자리(features.agentDesk, agentDesk.tsx) 안에 놓였는가. 그 안에서는 띠가 바탕 없는 한 줄이 된다(자리의 바탕을 같이 쓴다). */
+export const InDesk = createContext(false);
+
+/**
+ * 꺼내 주는 한 줄: 까닭을 알리는 그림 · 글 · 화살표. onClose를 주면 화살표 자리에 닫기(×)가 온다(먼저 묻는 줄).
+ * warn이면 답을 기다리는 줄의 색으로 그린다(에이전트 자리의 ‘확인할 내용’).
+ */
 export function TimelyBand({
   icon,
   text,
@@ -21,6 +29,7 @@ export function TimelyBand({
   onPress,
   onClose,
   closeLabel,
+  warn,
 }: {
   icon: IconName;
   text: string;
@@ -28,22 +37,27 @@ export function TimelyBand({
   onPress: () => void;
   onClose?: () => void;
   closeLabel?: string;
+  warn?: boolean;
 }) {
-  return (
-    <Pressable style={styles.band} onPress={onPress} accessibilityRole="button" accessibilityLabel={text} accessibilityHint={hint}>
-      <Icon name={icon} color={colors.statusInfoText} size={size.iconSmall} />
-      <Text style={[type.label, styles.text]} numberOfLines={1}>
+  const inDesk = useContext(InDesk);
+  const color = warn ? colors.statusWarnText : colors.statusInfoText;
+  const band = (
+    <Pressable style={inDesk ? styles.row : styles.band} onPress={onPress} accessibilityRole="button" accessibilityLabel={text} accessibilityHint={hint}>
+      <Icon name={icon} color={color} size={size.iconSmall} />
+      <Text style={[type.label, styles.text, { color }]} numberOfLines={1}>
         {text}
       </Text>
       {onClose ? (
         <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={closeLabel ?? '닫기'} hitSlop={10}>
-          <Icon name="x" color={colors.statusInfoText} size={size.icon14} />
+          <Icon name="x" color={color} size={size.icon14} />
         </Pressable>
       ) : (
-        <Icon name="chev-alt" color={colors.statusInfoText} size={size.icon14} />
+        <Icon name="chev-alt" color={color} size={size.icon14} />
       )}
     </Pressable>
   );
+  // 에이전트 자리 안에서는 줄이 생길 때 떠오른다(에이전트가 방금 꺼내 놓았다는 것).
+  return inDesk ? <Rise>{band}</Rise> : band;
 }
 
 /**
@@ -78,5 +92,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s14,
     paddingVertical: space.s10,
   },
-  text: { flex: 1, color: colors.statusInfoText },
+  // 에이전트 자리 안의 한 줄: 그림이 자리 첫 줄의 에이전트 표시(26) 가운데에 오고 글이 첫 줄의 글과 같은 자리에서 시작한다.
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s11, paddingLeft: space.s3 },
+  text: { flex: 1 },
 });

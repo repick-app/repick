@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AgentDesk } from './agentDesk';
 import { AgentMark } from './agentMark';
 import { useJustOrganized } from './agentReport';
 import { suggestionRows } from './aiSuggestions';
@@ -76,6 +77,8 @@ export function MemoHome() {
   const filtered = cards.filter((c) => wanted.has(c.id));
   const ordered = sort === 'name' ? sortByName(filtered, titleOf) : filtered;
   const asked = suggestionRows(review, null);
+  // 에이전트 자리(features.agentDesk): 메모가 있으면 찾기 칸 아래에 늘 있다.
+  const desk = features.agentDesk && cards.length > 0;
   // 오래된 메모 다시 보기(features.libraryRevisit): 보관함 선반이 켜져 있으면 들어가는 곳이 벽 끝이다.
   const old =
     features.libraryShelf && features.libraryRevisit
@@ -114,9 +117,12 @@ export function MemoHome() {
                 <Text style={[type.label, styles.action]}>{list ? '카드' : '목록'}</Text>
               </Pressable>
             ))}
-          <Pressable onPress={() => router.navigate('/agent')} accessibilityRole="button" accessibilityLabel="에이전트가 일하는 방식과 내 정리 기준" hitSlop={8}>
-            <AgentMark icon="spark" color={colors.actionPrimary} />
-          </Pressable>
+          {/* 에이전트 자리가 보이는 동안에는 에이전트 표시가 그 자리에 있다(같은 표시를 두 번 두지 않는다). */}
+          {!desk && (
+            <Pressable onPress={() => router.navigate('/agent')} accessibilityRole="button" accessibilityLabel="에이전트가 일하는 방식과 내 정리 기준" hitSlop={8}>
+              <AgentMark icon="spark" color={colors.actionPrimary} />
+            </Pressable>
+          )}
           <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" accessibilityLabel="설정" hitSlop={8}>
             <Icon name="account" color={colors.textPrimary} size={size.icon} />
           </Pressable>
@@ -169,18 +175,25 @@ export function MemoHome() {
         ) : (
           <>
             {!features.memoCompose && <QuickNote cards={cards} />}
-            {/* 제때 꺼내 주기: 날짜가 다가오는 메모를 에이전트가 먼저 꺼낸다(timely.tsx). */}
-            {features.dueSoon && <DueSoon cards={cards} />}
-            {/* 근처에서 꺼내기: 맡겨 둔 곳 근처에 오면 꺼낸다(nearbyNow.tsx). */}
-            {features.nearbyNow && <NearbyNow cards={cards} facets={facets} />}
-            {asked.map((row) => (
-              <Pressable key={row.key} style={styles.asked} onPress={row.onPress} accessibilityRole="button" accessibilityLabel={`${row.title}, ${row.detail}`}>
-                <Text style={[type.label, styles.warn, styles.flex]} numberOfLines={1}>
-                  {row.title} · 에이전트가 여쭤볼 게 있어요
-                </Text>
-                <Icon name="chev-alt" color={colors.statusWarnText} size={size.icon14} />
-              </Pressable>
-            ))}
+            {desk ? (
+              // 에이전트 자리: 에이전트가 한 일·꺼내 줄 것·물어볼 것을 한 자리에 모은다(agentDesk.tsx).
+              <AgentDesk cards={cards} facets={facets} asked={asked} />
+            ) : (
+              <>
+                {/* 제때 꺼내 주기: 날짜가 다가오는 메모를 에이전트가 먼저 꺼낸다(timely.tsx). */}
+                {features.dueSoon && <DueSoon cards={cards} />}
+                {/* 근처에서 꺼내기: 맡겨 둔 곳 근처에 오면 꺼낸다(nearbyNow.tsx). */}
+                {features.nearbyNow && <NearbyNow cards={cards} facets={facets} />}
+                {asked.map((row) => (
+                  <Pressable key={row.key} style={styles.asked} onPress={row.onPress} accessibilityRole="button" accessibilityLabel={`${row.title}, ${row.detail}`}>
+                    <Text style={[type.label, styles.warn, styles.flex]} numberOfLines={1}>
+                      {row.title} · 에이전트가 여쭤볼 게 있어요
+                    </Text>
+                    <Icon name="chev-alt" color={colors.statusWarnText} size={size.icon14} />
+                  </Pressable>
+                ))}
+              </>
+            )}
             <AutoFileReport />
             {cards.length > 0 ? (
               <>
