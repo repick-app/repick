@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GrowToggle, useGrowth } from './agentCategories';
 import { deskStyle } from './agentDesk';
 import { useFileReports } from './autoFile';
 import { useChecks } from './bundlePlan';
@@ -119,7 +120,25 @@ export function LibraryPanes({
     ) : null;
   // 한 번에 한 가지만 말한다: 방금 승인한 것 → 알아서 담은 것 → 추천. 아무것도 없으면 넣어 둔 곳을 말한다(LibraryDesk).
   const filed = features.oneDesk ? useFileReports() : [];
-  const say = !features.oneDesk || !cards.length ? null : filed[0] && !rec?.done ? <FileSay report={filed[0]} onOpen={toBundle} /> : recommend;
+  // 에이전트의 카테고리(features.agentCategories): 만든 카테고리는 한 일로 먼저 말하고, 만들자는 물음은 종류별을 볼 때 묶음 추천보다 먼저 놓는다.
+  const names = new Map(cards.map((card) => [card.id, titleOf(card)]));
+  const growth =
+    features.agentCategories && features.myCategories
+      ? useGrowth(
+          sorted,
+          facets,
+          (id) => names.get(id) ?? '',
+          (key) => {
+            lastAxis = 'kind';
+            lastName.kind = key;
+            setAxisState('kind');
+            redraw((n) => n + 1);
+          },
+        )
+      : null;
+  const asks = axis === 'kind' ? (growth?.ask ?? recommend) : (recommend ?? growth?.ask ?? null);
+  const say =
+    !features.oneDesk || !cards.length ? null : rec?.done ? recommend : filed[0] ? <FileSay report={filed[0]} onOpen={toBundle} /> : (growth?.made ?? asks);
   const deskGroups = groups.map((g) => ({ key: keyOf(g), name: g.name, ids: g.cards.map((card) => card.id) }));
   const freshIn = freshCounts(deskGroups, fresh);
   const setAxis = (next: Axis) => {
@@ -212,7 +231,9 @@ export function LibraryPanes({
               setCreating(false);
             }}
             onCancel={() => setCreating(false)}
-          />
+          >
+            {features.agentCategories && <GrowToggle />}
+          </CategoryForm>
         )}
       </View>
       {group ? (
