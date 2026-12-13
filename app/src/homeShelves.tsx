@@ -21,7 +21,7 @@ const PROCESSING_SHOWN = 3;
 const RECENT_SHOWN = 5;
 
 // 홈의 카테고리로 쓸 보기: 타일로 나눌 수 있는 것(종류·지역·출처). 날짜순 목록은 ‘전체 자료’ 화면이 맡는다.
-const CATEGORY_VIEWS = LIBRARY_VIEWS.filter((v) => v.key !== 'recent' && v.key !== 'purpose');
+const CATEGORY_VIEWS = LIBRARY_VIEWS.filter((v) => v.key !== 'recent');
 
 /**
  * 기능 ‘한 화면’(features.oneScreen): 하단 탭으로 나눠 보던 것(보관함의 카테고리, 묶음 탭의 묶음)을 홈 한 화면에 차례로 놓는다.

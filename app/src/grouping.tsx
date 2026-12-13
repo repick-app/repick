@@ -1,9 +1,7 @@
-// [로컬 시연 전용 — 커밋 금지] 보관함 그룹 보기: 목적(AI) · 지역(계층 접기) · 종류(큰 분류).
-import { useEffect, useState } from 'react';
-import { store } from './core/expo';
+// 보관함 그룹 보기의 낱말 규칙: 지역(계층 접기) · 종류(큰 분류). 서버의 자료별 정리 값(features.groupFacets)을 못 받았을 때 쓴다.
 import type { Card } from './materials';
 
-export type GroupView = 'recent' | 'purpose' | 'region' | 'kind';
+export type GroupView = 'recent' | 'region' | 'kind';
 export type Group = { name: string; cards: Card[]; note?: string };
 
 // 나라 이름으로 시작하면 ‘나라 도시’까지, 아니면 첫 낱말(서울·부산·제주…)로 접는다.
@@ -49,38 +47,4 @@ export function groupBy(view: 'region' | 'kind', cards: Card[]): Group[] {
           : undefined,
     }))
     .sort((a, b) => Number(last.has(a.name)) - Number(last.has(b.name)) || b.cards.length - a.cards.length);
-}
-
-/** 목적 그룹: 서버가 AI에 묻는다(지난 그룹 이름 재사용). 어디에도 안 들어간 자료는 ‘기타’. */
-export function usePurposeGroups(active: boolean, cards: Card[]) {
-  const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
-  const [raw, setRaw] = useState<{ name: string; materialIds: string[]; reason: string }[]>([]);
-  const key = cards.map((c) => c.id).join(',');
-  useEffect(() => {
-    if (!active) return;
-    let current = true;
-    setState((s) => (s === 'ready' ? s : 'loading'));
-    void store.materialGroups().then((result) => {
-      if (!current) return;
-      if (result === 'unavailable') return setState('unavailable');
-      setRaw(result.groups);
-      setState('ready');
-    });
-    return () => {
-      current = false;
-    };
-  }, [active, key]);
-
-  const byId = new Map(cards.map((c) => [c.id, c]));
-  const used = new Set<string>();
-  const groups: Group[] = raw
-    .map((g) => {
-      const cs = g.materialIds.map((id) => byId.get(id)).filter((c): c is Card => !!c);
-      cs.forEach((c) => used.add(c.id));
-      return { name: g.name, cards: cs, note: g.reason };
-    })
-    .filter((g) => g.cards.length > 0);
-  const rest = cards.filter((c) => !used.has(c.id));
-  if (state === 'ready' && rest.length) groups.push({ name: '기타', cards: rest });
-  return { state, groups };
 }

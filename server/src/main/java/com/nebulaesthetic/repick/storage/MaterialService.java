@@ -66,7 +66,7 @@ public class MaterialService {
     }
 
     /** `title`은 정리된 설명형 제목이다(정리 전에는 없다). processing: processing / problem / done / waiting_budget */
-    // [로컬 시연 전용 — 커밋 금지] targets·targetType·targetKind: 보관함 줄에 대상 이름·종류를 보인다.
+    // targets·targetType·targetKind·region·topic·targetId: 보관함·메모 카드에 대상 이름·종류·지역·주제를 보이고 대상으로 바로 간다.
     public record Summary(UUID id, String kind, Instant savedAt, String preview, String title, boolean hasThumbnail,
                           String processing, String targets, String targetType, String targetKind,
                           String region, String topic, UUID targetId) {
@@ -307,42 +307,6 @@ public class MaterialService {
                 .param("organized", evaluation.showsOrganization());
         if (ids != null) query = query.param("ids", ids);
         return query.query(Summary.class).list();
-    }
-
-    // [로컬 시연 전용 — 커밋 금지] 목적 그룹: 정리된 자료 목록과 지난 그룹을 AI(릴레이)에 주고, 지난 그룹 이름을 먼저 재사용해
-    // 목적별로 묶게 한다. 자료 구성이 같으면 다시 묻지 않는다(메모리 캐시).
-    private static final java.util.Map<UUID, String[]> GROUPS = new java.util.concurrent.ConcurrentHashMap<>();
-
-    public String purposeGroups(CurrentAccount account) {
-        var rows = summaries(account, null).stream().filter(r -> r.title() != null).toList();
-        var lines = new StringBuilder();
-        for (var r : rows) {
-            lines.append("- id=").append(r.id()).append(" | 제목: ").append(r.title())
-                    .append(" | 대상: ").append(r.targets() == null ? "" : r.targets())
-                    .append(" | 종류: ").append(r.targetKind() == null ? "" : r.targetKind())
-                    .append(" | 지역: ").append(r.region() == null ? "" : r.region())
-                    .append(" | 주제: ").append(r.topic() == null ? "" : r.topic()).append('\n');
-        }
-        var fingerprint = Integer.toHexString(lines.toString().hashCode());
-        var cached = GROUPS.get(account.id());
-        if (cached != null && cached[0].equals(fingerprint)) return cached[1];
-        if (rows.isEmpty()) return "{\"groups\":[]}";
-        var previous = cached == null ? "(없음)" : cached[1];
-        var system = """
-                사용자가 저장한 자료들을 '저장한 목적'별 그룹으로 묶는다. 폴더가 아니라 보는 관점이므로 한 자료가 여러 그룹에 들어갈 수 있다.
-                - 지난 그룹 이름이 맞으면 반드시 그대로 재사용한다. 새 이름은 기존 그룹에 맞지 않을 때만 만든다.
-                - 그룹 이름은 사용자가 떠올릴 목적으로 짧게 쓴다(예: "후쿠오카 여행", "데이트·술집", "살 것"). 지역·종류 이름만으로 짓지 않는다.
-                - 자료가 2개 미만인 그룹은 만들지 않는다. 어디에도 맞지 않는 자료는 넣지 않는다(앱이 '기타'로 보인다).
-                - reason은 왜 묶었는지 한 문장. 자료에서 읽은 근거만 쓴다.
-                주어진 JSON 스키마로만 답한다.""";
-        var schema = """
-                {"type":"object","required":["groups"],"properties":{"groups":{"type":"array","items":{"type":"object",
-                "required":["name","materialIds","reason"],"properties":{"name":{"type":"string"},
-                "materialIds":{"type":"array","items":{"type":"string"}},"reason":{"type":"string"}}}}}}""";
-        var text = "[지난 그룹]\n" + previous + "\n\n[자료]\n" + lines;
-        var answer = com.nebulaesthetic.repick.analysis.CannedClaudeGateway.relay("group", system, schema, List.of(), text);
-        GROUPS.put(account.id(), new String[]{fingerprint, answer});
-        return answer;
     }
 
     public Detail get(CurrentAccount account, UUID id) {

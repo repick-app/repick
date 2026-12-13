@@ -1,13 +1,13 @@
 /**
  * 보관함 묶어 보기의 보기 목록. 보기를 더하려면 VIEWS에 한 줄을 더하고, 빼려면 그 줄의 on을 끈다(보관함 화면은 고치지 않는다).
- * group도 legacy도 없는 보기(최근·목적)는 보관함 화면이 직접 묶는다.
+ * group도 legacy도 없는 보기(최근)는 보관함 화면이 직접 묶는다.
  */
 import { type FacetIndex, type Group, groupByKind, groupByRegion, groupBySource, NO_SOURCE } from './core/groups';
 import { features } from './features';
 import { groupBy } from './grouping';
 import type { Card } from './materials';
 
-export type LibraryView = 'recent' | 'purpose' | 'region' | 'kind' | 'source';
+export type LibraryView = 'recent' | 'region' | 'kind' | 'source';
 
 type ViewDef = {
   key: LibraryView;
@@ -21,8 +21,6 @@ type ViewDef = {
 
 const VIEWS: ViewDef[] = [
   { key: 'recent', label: '최근', on: true },
-  // 겹치는 기능 줄이기(features.lean): 목적별로 모으는 일은 묶음(사용자가 만드는 목적별 묶음·묶음 제안)과 겹쳐 뺀다.
-  { key: 'purpose', label: '목적', on: !features.lean },
   {
     key: 'region',
     label: '지역',

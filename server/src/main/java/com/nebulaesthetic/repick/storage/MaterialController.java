@@ -182,12 +182,6 @@ class MaterialController {
         return new MaterialList(materials.list(account));
     }
 
-    // [로컬 시연 전용 — 커밋 금지] 보관함 목적 그룹
-    @GetMapping(value = "/api/material-groups", produces = MediaType.APPLICATION_JSON_VALUE)
-    String groups(CurrentAccount account) {
-        return materials.purposeGroups(account);
-    }
-
     @GetMapping("/api/materials/{id}")
     MaterialService.Detail get(CurrentAccount account, @PathVariable UUID id) {
         return materials.get(account, id);

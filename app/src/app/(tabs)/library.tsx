@@ -28,7 +28,6 @@ import {
   useMaterials,
 } from '../../materials';
 import { NarrowButton } from '../../narrow';
-import { usePurposeGroups } from '../../grouping';
 import { Icon } from '../../icons';
 import { LibraryBrief } from '../../libraryBrief';
 import { LibrarySwitch } from '../../librarySwitch';
@@ -131,19 +130,18 @@ function ClassicLibrary({ start, onEnd }: { start?: { only?: string[] } | null; 
   }
 
   const visible = hits && hits !== 'unavailable' ? hits : only ? cards.filter((c) => only.has(c.id)) : cards;
-  // [로컬 시연 전용 — 커밋 금지] 종류 걸러 보기 + 날짜별 묶음 목록
+  // 종류 걸러 보기 + 날짜별 묶음 목록
   const [filter, setFilter] = useState('all');
   const count = (f: string) => cards.filter((c) => match(c, f)).length;
   const match = (c: Card, f: string) =>
     f === 'all' || (f === 'pending' ? !!c.badge : f === 'etc' ? !c.badge && !(c.targetType && c.targetType in TYPE_FILTERS) : c.targetType === f);
-  // [로컬 시연 전용] 그룹 보기: 최근(날짜) | 목적(AI) | 지역 | 종류
+  // 그룹 보기: 최근(날짜) | 지역 | 종류 | 출처
   // 카테고리 보관함(features.categoryLibrary): 처음부터 종류 카테고리로 연다.
   // 한 화면(features.oneScreen): 카테고리는 홈에 있으므로 이 화면은 ‘전체 자료’(최근 저장순 목록과 선택)만 맡는다.
   const [view, setView] = useState<LibraryView>(features.categoryLibrary && !features.oneScreen ? 'kind' : 'recent');
   // 서버의 자료별 정리 값(지역 두 단계·큰 종류). 못 받으면 null이고 예전 낱말 규칙으로 묶는다.
   const facets = useFacets(usesFacets, cards.filter((c) => c.badge).length);
   const [closed, setClosed] = useState<Set<string>>(new Set());
-  const purpose = usePurposeGroups(view === 'purpose', cards);
   let groups: Group<Card>[] = [];
   if (view === 'recent') {
     for (const c of cards.filter((c) => match(c, filter))) {
@@ -151,12 +149,10 @@ function ClassicLibrary({ start, onEnd }: { start?: { only?: string[] } | null; 
       if (groups.at(-1)?.name === name) groups.at(-1)!.cards.push(c);
       else groups.push({ name, cards: [c] });
     }
-  } else if (view === 'purpose') {
-    groups = purpose.groups;
   } else {
     groups = viewGroups(view, cards, facets);
   }
-  const categories = features.categoryLibrary && !selected && cards.length > 0 && view !== 'recent' && view !== 'purpose';
+  const categories = features.categoryLibrary && !selected && cards.length > 0 && view !== 'recent';
   const filters = [
     { key: 'all', label: `전체 ${cards.length}` },
     ...Object.keys(TYPE_FILTERS).map((k) => ({ key: k, label: `${TARGET_TYPE[k]} ${count(k)}` })),
@@ -332,15 +328,6 @@ function ClassicLibrary({ start, onEnd }: { start?: { only?: string[] } | null; 
                     ))}
                   </View>
                     </>
-                  )}
-                  {view === 'purpose' && (
-                    <Text style={[type.caption, styles.muted]}>
-                      {purpose.state === 'loading'
-                        ? 'AI가 저장한 목적별로 묶는 중이에요…'
-                        : purpose.state === 'unavailable'
-                          ? '연결되면 목적별로 묶어 볼 수 있어요.'
-                          : 'AI 추정 · 한 자료가 여러 그룹에 들어갈 수 있어요'}
-                    </Text>
                   )}
                   {!features.simpleUi && view === 'recent' && <View style={styles.filters}>
                     {filters.map((f) => (
