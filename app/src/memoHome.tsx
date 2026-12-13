@@ -12,6 +12,7 @@ import { AutoFileReport, useFileReports } from './autoFile';
 import { findAsk, parseAsk } from './core/ask';
 import { filterCounts, filterMemos, MEMO_FILTERS, type MemoFilter, type MemoSort, sortByName } from './core/memoWall';
 import { revisitDeck } from './core/revisit';
+import { findInText } from './core/textFind';
 import { FileSay } from './deskReport';
 import { BottomSheet, Button, Chip, Logo } from './design';
 import { useFacets } from './facets';
@@ -93,11 +94,14 @@ export function MemoHome() {
   const searching = features.memoSearch && asking.length >= SEARCH_MIN;
   const parsed = searching ? parseAsk(asking, new Date(), facets?.kindGroups ?? []) : null;
   const byId = new Map(cards.map((c) => [c.id, c]));
-  const found = parsed
+  const valueHits = parsed
     ? findAsk(askItems(cards, facets), parsed, asking)
         .map((hit) => byId.get(hit.id))
         .filter((c): c is Card => !!c)
     : [];
+  // 메모 속 글도 바로 찾기(features.textFind): 정리한 값에서 못 찾았을 때만 기기에 있는 메모 글에서 찾는다.
+  const inText = searching && features.textFind && !valueHits.length ? findInText(cards, asking) : [];
+  const found = valueHits.length ? valueHits : inText;
   const fullSearch = () => router.push({ pathname: '/search', params: { q: asking } });
 
   return (
@@ -166,7 +170,13 @@ export function MemoHome() {
           <>
             <View style={styles.result}>
               <Text style={[type.label, found.length ? styles.info : styles.secondary]} accessibilityLiveRegion="polite">
-                {found.length ? `메모 ${found.length}개를 찾았어요` : '정리한 값에서는 찾지 못했어요'}
+                {valueHits.length
+                  ? `메모 ${found.length}개를 찾았어요`
+                  : inText.length
+                    ? `메모 글에서 ${inText.length}개를 찾았어요`
+                    : features.textFind
+                      ? '바로 찾지는 못했어요'
+                      : '정리한 값에서는 찾지 못했어요'}
                 {parsed && parsed.understood.length > 0 ? ` · ${parsed.understood.join(' · ')}` : ''}
               </Text>
               <Pressable onPress={fullSearch} accessibilityRole="button" hitSlop={8}>
