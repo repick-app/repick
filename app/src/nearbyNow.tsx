@@ -5,6 +5,7 @@ import { checkKey } from './core/bundlePlan';
 import type { FacetIndex } from './core/groups';
 import { areaOf, nearby, type Point, type Spot } from './core/nearby';
 import type { Card } from './materials';
+import { titleOf } from './memoWall';
 import { openMemo } from './peek';
 import {
   askPlacePermission,
@@ -29,6 +30,31 @@ type Found = { permission: PlacePermission; here: Point | null; points: Record<s
  * 가까운지는 메모의 지역(동네·구는 5km, 도시는 25km 안)으로 본다(core/nearby.ts). 가게의 정확한 자리가 아니다.
  */
 export function NearbyNow({ cards, facets }: { cards: Card[]; facets: FacetIndex | null }) {
+  const nearby = useNearby(cards, facets);
+  if (!nearby) return null;
+  if (nearby.kind === 'ask') {
+    return (
+      <TimelyBand
+        icon="map-pin"
+        text={nearby.text}
+        hint="누르면 위치 권한을 물어요"
+        onPress={nearby.accept}
+        onClose={nearby.decline}
+        closeLabel="근처에서 꺼내기 쓰지 않기"
+      />
+    );
+  }
+  return <TimelyBand icon="map-pin" text={nearby.text} hint="가까운 곳부터 꺼내 봐요" onPress={nearby.open} />;
+}
+
+/**
+ * 근처에서 꺼낼 것: 위치 권한을 아직 묻지 않았으면 켤지 묻는 말(ask), 근처에 맡겨 둔 곳이 있으면 그 말(near), 없으면 null.
+ * NearbyNow와 에이전트 자리(한 번에 한 가지만 말하기)가 같이 쓴다.
+ */
+export function useNearby(
+  cards: Card[],
+  facets: FacetIndex | null,
+): { kind: 'ask'; text: string; accept: () => void; decline: () => void } | { kind: 'near'; text: string; names: string[]; open: () => void } | null {
   const spots: Spot<Card>[] = cards.flatMap((card) => {
     if (card.targetType !== 'place') return [];
     const area = areaOf(facets?.byId.get(card.id)?.regions[0] ?? (card.region ? { name: card.region } : null));
@@ -60,19 +86,15 @@ export function NearbyNow({ cards, facets }: { cards: Card[]; facets: FacetIndex
   if (!found || !spots.length) return null;
   if (found.permission === 'ask') {
     if (found.off) return null;
-    return (
-      <TimelyBand
-        icon="map-pin"
-        text="근처에 오면 맡겨 둔 곳을 꺼내 드릴까요?"
-        hint="누르면 위치 권한을 물어요"
-        onPress={() => void askPlacePermission().then(look).then(setFound)}
-        onClose={() => {
-          writeNearbyOff();
-          setFound({ ...found, off: true });
-        }}
-        closeLabel="근처에서 꺼내기 쓰지 않기"
-      />
-    );
+    return {
+      kind: 'ask',
+      text: '근처에 오면 맡겨 둔 곳을 꺼내 드릴까요?',
+      accept: () => void askPlacePermission().then(look).then(setFound),
+      decline: () => {
+        writeNearbyOff();
+        setFound({ ...found, off: true });
+      },
+    };
   }
   if (found.permission !== 'granted' || !found.here) return null;
   const near = nearby(
@@ -83,16 +105,14 @@ export function NearbyNow({ cards, facets }: { cards: Card[]; facets: FacetIndex
   if (!near || near.label === found.seen) return null;
   // 같은 가게의 메모가 여럿이어도 곳의 수는 하나로 센다.
   const places = new Set(near.cards.map(checkKey)).size;
-  return (
-    <TimelyBand
-      icon="map-pin"
-      text={`근처에 맡겨 둔 곳 ${places}곳 · ${near.label}`}
-      hint="가까운 곳부터 꺼내 봐요"
-      onPress={() => {
-        writeNearbySeen(near.label);
-        setFound({ ...found, seen: near.label });
-        openMemo(near.cards[0].id, near.cards.map((card) => card.id));
-      }}
-    />
-  );
+  return {
+    kind: 'near',
+    text: `근처에 맡겨 둔 곳 ${places}곳 · ${near.label}`,
+    names: near.cards.map(titleOf),
+    open: () => {
+      writeNearbySeen(near.label);
+      setFound({ ...found, seen: near.label });
+      openMemo(near.cards[0].id, near.cards.map((card) => card.id));
+    },
+  };
 }

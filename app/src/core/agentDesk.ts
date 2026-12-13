@@ -10,8 +10,14 @@
  */
 export type DeskItem = { id: string; savedAt: string; state: 'working' | 'done' | 'held'; name: string; tag: string };
 
-/** open: 누르면 열 것. memos면 ids의 메모를 넘겨 보고, library면 보관함으로 간다 */
-export type DeskHead = { title: string; detail: string; open: 'memos' | 'library'; ids: string[]; working: boolean };
+/**
+ * open: 누르면 열 것. memos면 ids의 메모를 넘겨 보고, library면 보관함으로 간다.
+ * fresh: 지금 하는 일이거나 방금(FRESH_MS 안에) 맡긴 것의 일이다(방금 한 행동의 답). 오늘 맡긴 것이라도 그보다 오래되면 fresh가 아니다.
+ */
+export type DeskHead = { title: string; detail: string; open: 'memos' | 'library'; ids: string[]; working: boolean; fresh: boolean };
+
+/** 맡긴 지 이만큼 안이면 ‘방금 한 일’로 보고 꺼내 줄 것보다 먼저 말한다(30분) */
+export const FRESH_MS = 30 * 60 * 1000;
 
 /** 첫 줄 아래에 적는 분류·이름 수 */
 const SHOWN = 3;
@@ -46,7 +52,7 @@ export function deskHead(items: DeskItem[], now: Date): DeskHead | null {
   if (!items.length) return null;
   const working = items.filter((item) => item.state === 'working');
   if (working.length) {
-    return { title: `${working.length}개를 정리하고 있어요`, detail: names(working), open: 'memos', ids: working.map((item) => item.id), working: true };
+    return { title: `${working.length}개를 정리하고 있어요`, detail: names(working), open: 'memos', ids: working.map((item) => item.id), working: true, fresh: true };
   }
   const done = items.filter((item) => item.state === 'done');
   const today = done.filter((item) => sameDay(new Date(item.savedAt), now));
@@ -54,10 +60,26 @@ export function deskHead(items: DeskItem[], now: Date): DeskHead | null {
     // 하나면 그 메모를 어디에 두었는지(‘르템플 → 술집·바’), 여럿이면 어디에 몇 개씩 두었는지 적는다.
     const [one] = today;
     const detail = today.length === 1 ? (one.tag ? `${one.name} → ${one.tag}` : one.name) : tally(today.map((item) => item.tag)) || names(today);
-    return { title: `오늘 맡긴 ${today.length}개를 정리했어요`, detail, open: 'memos', ids: today.map((item) => item.id), working: false };
+    return { title: `오늘 맡긴 ${today.length}개를 정리했어요`, detail, open: 'memos', ids: today.map((item) => item.id), working: false, fresh: today.some((item) => now.getTime() - new Date(item.savedAt).getTime() < FRESH_MS) };
   }
   if (done.length) {
-    return { title: `메모 ${done.length}개를 정리해 두었어요`, detail: tally(done.map((item) => item.tag)), open: 'library', ids: [], working: false };
+    return { title: `메모 ${done.length}개를 정리해 두었어요`, detail: tally(done.map((item) => item.tag)), open: 'library', ids: [], working: false, fresh: false };
   }
-  return { title: `메모 ${items.length}개를 맡아 두고 있어요`, detail: '', open: 'memos', ids: items.map((item) => item.id), working: false };
+  return { title: `메모 ${items.length}개를 맡아 두고 있어요`, detail: '', open: 'memos', ids: items.map((item) => item.id), working: false, fresh: false };
+}
+
+/** 에이전트 자리에 올 수 있는 말 */
+export type DeskLine = 'lead' | 'head' | 'due' | 'near' | 'asked' | 'setup';
+
+/**
+ * 한 번에 한 가지만 말하기(features.deskOne): 에이전트 자리에 놓을 말 하나를 고른다.
+ * 알아서 담은 일(lead) → 지금 하는 일·오늘 맡긴 것의 일(방금 한 행동의 답) → 날짜가 다가온 메모 → 근처에 맡겨 둔 곳
+ * → 여쭤볼 것 → 근처에서 꺼내기를 켤지 묻기(setup) → 그동안 해 둔 일의 요약 순서다.
+ * has: 지금 말할 거리가 있는 것. 첫 줄(head)은 늘 있다.
+ */
+export function deskPick(head: DeskHead, has: Partial<Record<Exclude<DeskLine, 'head'>, boolean>>): DeskLine {
+  if (has.lead) return 'lead';
+  if (head.fresh) return 'head';
+  for (const line of ['due', 'near', 'asked', 'setup'] as const) if (has[line]) return line;
+  return 'head';
 }

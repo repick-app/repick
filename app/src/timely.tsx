@@ -66,20 +66,20 @@ export function TimelyBand({
  * 날짜는 맡긴 글과 에이전트가 붙인 이름에서 읽는다(core/when.ts, 모델을 쓰지 않는다). 그날이 지나면 저절로 내려간다.
  */
 export function DueSoon({ cards }: { cards: Card[] }) {
+  const due = dueOf(cards);
+  if (!due) return null;
+  return <TimelyBand icon="clock" text={due.text} hint="날짜가 다가오는 메모를 꺼내 봐요" onPress={due.open} />;
+}
+
+/** 날짜가 다가오는 메모 가운데 가장 가까운 것의 한 줄과 여는 방법. 없으면 null(에이전트 자리가 한 가지만 고를 때도 쓴다). */
+export function dueOf(cards: Card[]): { text: string; open: () => void } | null {
   const due = dueSoon(
     cards.map((card) => ({ id: card.id, text: [card.given, card.preview].filter(Boolean).join('\n'), savedAt: card.savedAt })),
     new Date(),
   );
   const first = due[0] && cards.find((card) => card.id === due[0].id);
   if (!first) return null;
-  return (
-    <TimelyBand
-      icon="clock"
-      text={dueLine(due[0], titleOf(first), due.length)}
-      hint="날짜가 다가오는 메모를 꺼내 봐요"
-      onPress={() => openMemo(first.id, due.map((d) => d.id))}
-    />
-  );
+  return { text: dueLine(due[0], titleOf(first), due.length), open: () => openMemo(first.id, due.map((d) => d.id)) };
 }
 
 const styles = StyleSheet.create({

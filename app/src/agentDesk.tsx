@@ -3,16 +3,17 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AgentMark } from './agentMark';
 import type { suggestionRows } from './aiSuggestions';
-import { type DeskItem, deskHead } from './core/agentDesk';
+import { type DeskItem, deskHead, deskPick } from './core/agentDesk';
 import type { FacetIndex } from './core/groups';
 import { features } from './features';
 import { Icon } from './icons';
+import { namesLine } from './core/recommend';
 import { type Card, PROCESSING_BADGE } from './materials';
 import { tagsOf, titleOf } from './memoWall';
 import { Lively, Rise } from './motion';
-import { NearbyNow } from './nearbyNow';
+import { NearbyNow, useNearby } from './nearbyNow';
 import { openMemo } from './peek';
-import { DueSoon, InDesk, TimelyBand } from './timely';
+import { DueSoon, dueOf, InDesk, TimelyBand } from './timely';
 import { colors, disabledOpacity, radius, size, space, type } from './ui';
 
 const stateOf = (card: Card): DeskItem['state'] => (!card.badge ? 'done' : card.badge === PROCESSING_BADGE.processing ? 'working' : 'held');
@@ -43,17 +44,46 @@ export function AgentDesk({
     cards.map((card) => ({ id: card.id, savedAt: card.savedAt, state: stateOf(card), name: titleOf(card), tag: tagsOf(card, facets)[0] ?? '' })),
     new Date(),
   );
+  // 한 번에 한 가지만 말하기(features.deskOne): 근처에서 꺼낼 것은 위치를 읽어야 해서 훅으로 미리 본다.
+  const near = features.deskOne && features.nearbyNow ? useNearby(cards, facets) : null;
   if (!head) return null;
   const toLibrary = head.open === 'library';
+  const sayHead = (
+    <DeskSay
+      head={head}
+      onPress={() => (toLibrary ? router.navigate('/library') : openMemo(head.ids[0], head.ids))}
+      hint={toLibrary ? '보관함에서 정리해 둔 것을 봐요' : '그 메모를 꺼내 봐요'}
+    />
+  );
+  if (features.deskOne) {
+    const due = features.dueSoon ? dueOf(cards) : null;
+    const ask = asked[0];
+    const line = deskPick(head, { lead: !!lead, due: !!due, near: near?.kind === 'near', asked: !!ask, setup: near?.kind === 'ask' });
+    const plain = (title: string, detail: string) => ({ title, detail, working: false });
+    return (
+      <View style={styles.desk}>
+        {line === 'lead' && lead}
+        {line === 'head' && sayHead}
+        {line === 'due' && due && <DeskSay head={plain(due.text, '')} onPress={due.open} hint="날짜가 다가오는 메모를 꺼내 봐요" />}
+        {line === 'near' && near?.kind === 'near' && (
+          <DeskSay head={plain(near.text, namesLine(near.names))} onPress={near.open} hint="가까운 곳부터 꺼내 봐요" />
+        )}
+        {line === 'asked' && ask && <DeskSay head={plain(`${ask.title} · 여쭤볼 게 있어요`, ask.detail)} onPress={ask.onPress} hint={ask.detail} lines={2} />}
+        {line === 'setup' && near?.kind === 'ask' && (
+          <>
+            <DeskSay head={plain(near.text, '가 본 적 없는 맡긴 곳 근처에 오면 메모 탭에서 알려 드려요')} lines={2} />
+            <DeskActions>
+              <DeskChoice primary label="켜기" onPress={near.accept} hint="위치 권한을 물어요" />
+              <DeskChoice label="괜찮아요" onPress={near.decline} hint="다시 묻지 않아요" />
+            </DeskActions>
+          </>
+        )}
+      </View>
+    );
+  }
   return (
     <View style={styles.desk}>
-      {lead ?? (
-        <DeskSay
-          head={head}
-          onPress={() => (toLibrary ? router.navigate('/library') : openMemo(head.ids[0], head.ids))}
-          hint={toLibrary ? '보관함에서 정리해 둔 것을 봐요' : '그 메모를 꺼내 봐요'}
-        />
-      )}
+      {lead ?? sayHead}
       <InDesk.Provider value>
         {features.dueSoon && <DueSoon cards={cards} />}
         {features.nearbyNow && <NearbyNow cards={cards} facets={facets} />}
