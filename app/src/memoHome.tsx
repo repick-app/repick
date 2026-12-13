@@ -24,6 +24,7 @@ import { NoteWall, titleOf, useNoteActions } from './memoWall';
 import { NearbyNow } from './nearbyNow';
 import { pickPhotos } from './photos';
 import { QuickNote } from './quickNote';
+import { Recommend, useRecommend } from './recommend';
 import { DueSoon } from './timely';
 import { colors, radius, screenTop, size, space, type } from './ui';
 
@@ -79,6 +80,9 @@ export function MemoHome() {
   const filtered = cards.filter((c) => wanted.has(c.id));
   const ordered = sort === 'name' ? sortByName(filtered, titleOf) : filtered;
   const asked = suggestionRows(review, null);
+  // 바로 고르기(features.deskChoice): 에이전트의 추천을 메모 탭에서도 승인·거절한다(보관함과 같은 카드).
+  const rec = features.deskChoice && features.agentApprove ? useRecommend() : null;
+  const recommend = rec?.any ? <Recommend recs={rec.recs} mark onApproved={() => {}} /> : undefined;
   // 에이전트 자리(features.agentDesk): 메모가 있으면 찾기 칸 아래에 늘 있다.
   const desk = features.agentDesk && cards.length > 0;
   // 에이전트 자리의 배치(features.oneDesk): 에이전트가 알아서 담은 일은 따로 뜬 띠가 아니라 자리의 첫 줄로 말한다.
@@ -190,7 +194,14 @@ export function MemoHome() {
             {!features.memoCompose && <QuickNote cards={cards} />}
             {desk ? (
               // 에이전트 자리: 에이전트가 한 일·꺼내 줄 것·물어볼 것을 한 자리에 모은다(agentDesk.tsx).
-              <AgentDesk cards={cards} facets={facets} asked={asked} lead={filed[0] ? <FileSay report={filed[0]} /> : undefined} />
+              <AgentDesk
+                cards={cards}
+                facets={facets}
+                asked={asked}
+                lead={filed[0] ? <FileSay report={filed[0]} /> : undefined}
+                recommend={recommend}
+                approved={rec?.done}
+              />
             ) : (
               <>
                 {/* 제때 꺼내 주기: 날짜가 다가오는 메모를 에이전트가 먼저 꺼낸다(timely.tsx). */}

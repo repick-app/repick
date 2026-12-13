@@ -1,4 +1,5 @@
-import { createContext, useContext } from 'react';
+import * as SecureStore from 'expo-secure-store';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { dueLine, dueSoon } from './core/when';
 import { Icon, type IconName } from './icons';
@@ -71,15 +72,56 @@ export function DueSoon({ cards }: { cards: Card[] }) {
   return <TimelyBand icon="clock" text={due.text} hint="날짜가 다가오는 메모를 꺼내 봐요" onPress={due.open} />;
 }
 
-/** 날짜가 다가오는 메모 가운데 가장 가까운 것의 한 줄과 여는 방법. 없으면 null(에이전트 자리가 한 가지만 고를 때도 쓴다). */
-export function dueOf(cards: Card[]): { text: string; open: () => void } | null {
+/**
+ * 날짜가 다가오는 메모 가운데 가장 가까운 것의 한 줄과 여는 방법. 없으면 null(에이전트 자리가 한 가지만 고를 때도 쓴다).
+ * closed: 닫은 알림(dueKey). 그 메모의 그 날짜로는 다시 꺼내지 않는다.
+ */
+export function dueOf(cards: Card[], closed: string[] = []): { text: string; key: string; open: () => void } | null {
   const due = dueSoon(
     cards.map((card) => ({ id: card.id, text: [card.given, card.preview].filter(Boolean).join('\n'), savedAt: card.savedAt })),
     new Date(),
-  );
+  ).filter((d) => !closed.includes(dueKey(d)));
   const first = due[0] && cards.find((card) => card.id === due[0].id);
   if (!first) return null;
-  return { text: dueLine(due[0], titleOf(first), due.length), open: () => openMemo(first.id, due.map((d) => d.id)) };
+  return { text: dueLine(due[0], titleOf(first), due.length), key: dueKey(due[0]), open: () => openMemo(first.id, due.map((d) => d.id)) };
+}
+
+/** 닫은 날짜 알림을 가리키는 값: 메모와 그 날짜 */
+const dueKey = (due: { id: string; date: Date }) => `${due.id}@${due.date.toISOString().slice(0, 10)}`;
+
+const CLOSED_KEY = 'due_closed';
+/** 기억해 두는 닫은 알림 수(이 기기의 작은 저장 칸이라 오래된 것부터 버린다) */
+const CLOSED_LIMIT = 50;
+
+/**
+ * 에이전트 자리의 날짜 알림(바로 고르기, features.deskChoice): 가장 가까운 것 하나와 ‘꺼내 보기’·‘닫기’.
+ * 닫은 것은 이 기기에 적어 두고 그 날짜로는 다시 꺼내지 않는다.
+ */
+export function useDue(cards: Card[]): { text: string; open: () => void; close: () => void } | null {
+  const [closed, setClosed] = useState<string[]>([]);
+  useEffect(() => {
+    let current = true;
+    void SecureStore.getItemAsync(CLOSED_KEY)
+      .then((text) => {
+        const parsed: unknown = JSON.parse(text ?? '[]');
+        if (current && Array.isArray(parsed)) setClosed(parsed.filter((key): key is string => typeof key === 'string'));
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, []);
+  const due = dueOf(cards, closed);
+  if (!due) return null;
+  return {
+    text: due.text,
+    open: due.open,
+    close: () => {
+      const next = [...closed.filter((key) => key !== due.key), due.key].slice(-CLOSED_LIMIT);
+      setClosed(next);
+      void SecureStore.setItemAsync(CLOSED_KEY, JSON.stringify(next)).catch(() => {});
+    },
+  };
 }
 
 const styles = StyleSheet.create({

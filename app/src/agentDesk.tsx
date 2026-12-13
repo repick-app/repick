@@ -13,7 +13,7 @@ import { tagsOf, titleOf } from './memoWall';
 import { Lively, Rise } from './motion';
 import { NearbyNow, useNearby } from './nearbyNow';
 import { openMemo } from './peek';
-import { DueSoon, dueOf, InDesk, TimelyBand } from './timely';
+import { DueSoon, dueOf, InDesk, TimelyBand, useDue } from './timely';
 import { colors, disabledOpacity, radius, size, space, type } from './ui';
 
 const stateOf = (card: Card): DeskItem['state'] => (!card.badge ? 'done' : card.badge === PROCESSING_BADGE.processing ? 'working' : 'held');
@@ -28,17 +28,23 @@ const stateOf = (card: Card): DeskItem['state'] => (!card.badge ? 'done' : card.
  *   아래 줄도 생길 때 떠오른다. 기기의 ‘동작 줄이기’가 켜져 있으면 움직이지 않는다.
  * 메모가 없으면 보이지 않는다.
  * lead: 첫 줄 자리에 대신 놓을 것(에이전트 자리의 배치, features.oneDesk — 알아서 담은 일을 먼저 말한다).
+ * recommend: 에이전트의 추천 카드(승인·거절, recommend.tsx의 Recommend — 이 파일을 불러 쓰므로 부르는 쪽이 만들어 넘긴다).
+ * approved: 방금 승인한 추천의 결과가 그 카드에 떠 있다(되돌릴 수 있게 먼저 보인다).
  */
 export function AgentDesk({
   cards,
   facets,
   asked,
   lead,
+  recommend,
+  approved,
 }: {
   cards: Card[];
   facets: FacetIndex | null;
   asked: ReturnType<typeof suggestionRows>;
   lead?: ReactNode;
+  recommend?: ReactNode;
+  approved?: boolean;
 }) {
   const head = deskHead(
     cards.map((card) => ({ id: card.id, savedAt: card.savedAt, state: stateOf(card), name: titleOf(card), tag: tagsOf(card, facets)[0] ?? '' })),
@@ -46,6 +52,8 @@ export function AgentDesk({
   );
   // 한 번에 한 가지만 말하기(features.deskOne): 근처에서 꺼낼 것은 위치를 읽어야 해서 훅으로 미리 본다.
   const near = features.deskOne && features.nearbyNow ? useNearby(cards, facets) : null;
+  // 바로 고르기(features.deskChoice): 날짜 알림을 닫을 수 있게 닫은 것을 기억한다.
+  const dueChoice = features.deskOne && features.deskChoice && features.dueSoon ? useDue(cards) : null;
   if (!head) return null;
   const toLibrary = head.open === 'library';
   const sayHead = (
@@ -56,19 +64,53 @@ export function AgentDesk({
     />
   );
   if (features.deskOne) {
-    const due = features.dueSoon ? dueOf(cards) : null;
+    const choice = features.deskChoice;
+    const due = choice ? dueChoice : features.dueSoon ? dueOf(cards) : null;
     const ask = asked[0];
-    const line = deskPick(head, { lead: !!lead, due: !!due, near: near?.kind === 'near', asked: !!ask, setup: near?.kind === 'ask' });
+    const line = deskPick(head, {
+      lead: !!lead,
+      approved: choice && !!recommend && !!approved,
+      due: !!due,
+      near: near?.kind === 'near',
+      rec: choice && !!recommend,
+      asked: !!ask,
+      setup: near?.kind === 'ask',
+    });
     const plain = (title: string, detail: string) => ({ title, detail, working: false });
+    // 바로 고르기: 알림 아래에 그 자리에서 고를 버튼을 둔다(글을 눌러 다른 화면으로 가지 않아도 된다).
+    const openOrClose = (open: () => void, close: () => void, openHint: string) => (
+      <DeskActions>
+        <DeskChoice primary label="꺼내 보기" onPress={open} hint={openHint} />
+        <DeskChoice label="닫기" onPress={close} hint="이 알림은 다시 꺼내지 않아요" />
+      </DeskActions>
+    );
     return (
       <View style={styles.desk}>
         {line === 'lead' && lead}
         {line === 'head' && sayHead}
-        {line === 'due' && due && <DeskSay head={plain(due.text, '')} onPress={due.open} hint="날짜가 다가오는 메모를 꺼내 봐요" />}
-        {line === 'near' && near?.kind === 'near' && (
-          <DeskSay head={plain(near.text, namesLine(near.names))} onPress={near.open} hint="가까운 곳부터 꺼내 봐요" />
+        {line === 'rec' && recommend}
+        {line === 'due' && due && (
+          <>
+            <DeskSay head={plain(due.text, '')} onPress={choice ? undefined : due.open} hint="날짜가 다가오는 메모를 꺼내 봐요" lines={2} />
+            {choice && dueChoice && openOrClose(dueChoice.open, dueChoice.close, '날짜가 다가오는 메모를 꺼내 봐요')}
+          </>
         )}
-        {line === 'asked' && ask && <DeskSay head={plain(`${ask.title} · 여쭤볼 게 있어요`, ask.detail)} onPress={ask.onPress} hint={ask.detail} lines={2} />}
+        {line === 'near' && near?.kind === 'near' && (
+          <>
+            <DeskSay head={plain(near.text, namesLine(near.names))} onPress={choice ? undefined : near.open} hint="가까운 곳부터 꺼내 봐요" />
+            {choice && openOrClose(near.open, near.close, '가까운 곳부터 꺼내 봐요')}
+          </>
+        )}
+        {line === 'asked' && ask && (
+          <>
+            <DeskSay head={plain(`${ask.title} · 여쭤볼 게 있어요`, ask.detail)} onPress={choice ? undefined : ask.onPress} hint={ask.detail} lines={2} />
+            {choice && (
+              <DeskActions>
+                <DeskChoice primary label="확인하기" onPress={ask.onPress} hint="하나씩 보고 정해요" />
+              </DeskActions>
+            )}
+          </>
+        )}
         {line === 'setup' && near?.kind === 'ask' && (
           <>
             <DeskSay head={plain(near.text, '가 본 적 없는 맡긴 곳 근처에 오면 메모 탭에서 알려 드려요')} lines={2} />

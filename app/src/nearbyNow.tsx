@@ -54,7 +54,7 @@ export function NearbyNow({ cards, facets }: { cards: Card[]; facets: FacetIndex
 export function useNearby(
   cards: Card[],
   facets: FacetIndex | null,
-): { kind: 'ask'; text: string; accept: () => void; decline: () => void } | { kind: 'near'; text: string; names: string[]; open: () => void } | null {
+): { kind: 'ask'; text: string; accept: () => void; decline: () => void } | { kind: 'near'; text: string; names: string[]; open: () => void; close: () => void } | null {
   const spots: Spot<Card>[] = cards.flatMap((card) => {
     if (card.targetType !== 'place') return [];
     const area = areaOf(facets?.byId.get(card.id)?.regions[0] ?? (card.region ? { name: card.region } : null));
@@ -113,6 +113,11 @@ export function useNearby(
       writeNearbySeen(near.label);
       setFound({ ...found, seen: near.label });
       openMemo(near.cards[0].id, near.cards.map((card) => card.id));
+    },
+    // 닫으면 꺼내 본 것과 같이 이 지역은 다시 꺼내지 않는다(다른 지역에 다녀오면 다시 꺼낸다).
+    close: () => {
+      writeNearbySeen(near.label);
+      setFound({ ...found, seen: near.label });
     },
   };
 }

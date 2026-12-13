@@ -78,13 +78,18 @@ describe('deskPick', () => {
     expect(deskPick(today, { near: true, due: true })).toBe('head');
   });
 
+  it('방금 승인한 추천의 결과는 되돌릴 수 있게 바로 말한다', () => {
+    expect(deskPick(today, { approved: true, rec: true, near: true })).toBe('rec');
+  });
+
   it('알아서 담은 일을 가장 먼저 말한다', () => {
     expect(deskPick(today, { lead: true, near: true })).toBe('lead');
   });
 
-  it('꺼내 줄 것은 날짜 → 근처 → 여쭤볼 것 → 켤지 묻기 순서다', () => {
-    expect(deskPick(summary, { setup: true, asked: true, near: true, due: true })).toBe('due');
-    expect(deskPick(summary, { setup: true, asked: true, near: true })).toBe('near');
+  it('꺼내 줄 것은 날짜 → 근처 → 추천 → 확인할 내용 → 켤지 묻기 순서다', () => {
+    expect(deskPick(summary, { setup: true, asked: true, rec: true, near: true, due: true })).toBe('due');
+    expect(deskPick(summary, { setup: true, asked: true, rec: true, near: true })).toBe('near');
+    expect(deskPick(summary, { setup: true, asked: true, rec: true })).toBe('rec');
     expect(deskPick(summary, { setup: true, asked: true })).toBe('asked');
     expect(deskPick(summary, { setup: true })).toBe('setup');
   });

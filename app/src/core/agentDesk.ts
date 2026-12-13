@@ -69,17 +69,19 @@ export function deskHead(items: DeskItem[], now: Date): DeskHead | null {
 }
 
 /** 에이전트 자리에 올 수 있는 말 */
-export type DeskLine = 'lead' | 'head' | 'due' | 'near' | 'asked' | 'setup';
+export type DeskLine = 'lead' | 'head' | 'due' | 'near' | 'rec' | 'asked' | 'setup';
 
 /**
  * 한 번에 한 가지만 말하기(features.deskOne): 에이전트 자리에 놓을 말 하나를 고른다.
- * 알아서 담은 일(lead) → 지금 하는 일·오늘 맡긴 것의 일(방금 한 행동의 답) → 날짜가 다가온 메모 → 근처에 맡겨 둔 곳
- * → 여쭤볼 것 → 근처에서 꺼내기를 켤지 묻기(setup) → 그동안 해 둔 일의 요약 순서다.
+ * 알아서 담은 일(lead) → 방금 승인한 추천의 결과(approved) → 지금 하는 일·방금 맡긴 것의 일(방금 한 행동의 답)
+ * → 날짜가 다가온 메모 → 근처에 맡겨 둔 곳 → 에이전트의 추천(rec, 승인·거절) → 확인할 내용(asked)
+ * → 근처에서 꺼내기를 켤지 묻기(setup) → 그동안 해 둔 일의 요약 순서다.
  * has: 지금 말할 거리가 있는 것. 첫 줄(head)은 늘 있다.
  */
-export function deskPick(head: DeskHead, has: Partial<Record<Exclude<DeskLine, 'head'>, boolean>>): DeskLine {
+export function deskPick(head: DeskHead, has: Partial<Record<Exclude<DeskLine, 'head'> | 'approved', boolean>>): DeskLine {
   if (has.lead) return 'lead';
+  if (has.approved) return 'rec';
   if (head.fresh) return 'head';
-  for (const line of ['due', 'near', 'asked', 'setup'] as const) if (has[line]) return line;
+  for (const line of ['due', 'near', 'rec', 'asked', 'setup'] as const) if (has[line]) return line;
   return 'head';
 }
