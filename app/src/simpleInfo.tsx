@@ -2,7 +2,7 @@ import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBadge } from './design';
 import { Icon } from './icons';
-import { ActionText, BASIS, InfoRow } from './organization';
+import { ActionText, BASIS, InfoRow } from './organizationParts';
 import { colors, radius, size, space, type } from './ui';
 
 type Value = { value: string; basis: string };

@@ -8,18 +8,13 @@ import { openPlaceMap } from './placeMap';
 import type { LinkWork, Organization, Proposal } from './core/store';
 import { enrichable } from './enrich';
 import { SimpleInfoCard } from './simpleInfo';
+import { ActionText, BASIS, InfoRow } from './organizationParts';
 import { colors, radius, size, space, type } from './ui';
 
 type Value = NonNullable<Organization['descriptiveTitle']>;
+// 자료 상세의 공통 조각은 organizationParts.tsx에 있다(simpleInfo.tsx와 서로 불러 순환하지 않게). 쓰던 곳을 위해 여기서도 내보낸다.
+export { ActionText, BASIS, InfoRow };
 type Item = Organization['items'][number];
-
-/** 근거 종류. 사용자 값은 ‘내가 수정함’으로 따로 보인다. */
-export const BASIS: Record<Value['basis'], string> = {
-  original: '원본에서 읽음',
-  inferred: 'AI 추정',
-  searched: '검색 근거',
-  user: '내가 수정함',
-};
 
 export const AXIS: Record<string, string> = { kind: '종류', topic: '주제', region: '지역' };
 
@@ -206,18 +201,7 @@ function linkBadge(link: Item['link']) {
   return null;
 }
 
-/** 항목 행동 줄의 글자 단추(N1 57:738): 앞 단추는 연필 + action/primary, 뒤는 text/secondary */
-export function ActionText({ label, onPress, pencil, edit }: { label: string; onPress: () => void; pencil?: boolean; edit?: boolean }) {
-  return (
-    // edit: 예전 ‘✎ …’ 수정 링크였던 단추라 접근성 이름을 그대로 둔다.
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={edit ? `✎ ${label}` : undefined} hitSlop={8} style={styles.action}>
-      {pencil && <Icon name="pencil" color={colors.actionPrimary} size={size.icon14} />}
-      <Text style={[type.label, { color: pencil ? colors.actionPrimary : colors.textSecondary }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
-// [로컬 시연 전용 — 커밋 금지] 대상 요약 카드: 핵심 정보 최대 3줄(이름표 + 값), 나머지는 ‘자세한 정보’로 접는다.
+// 대상 요약 카드: 핵심 정보 최대 3줄(이름표 + 값), 나머지는 ‘자세한 정보’로 접는다.
 const KEY_FACTS: [string[], string][] = [
   [['주소'], '주소'],
   [['영업시간'], '영업'],
@@ -422,16 +406,6 @@ function ItemRow({
           ))}
         </View>
       )}
-    </View>
-  );
-}
-
-/** 이름 칸 44 + 값(정리된 정보 33:114) */
-export function InfoRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <View style={styles.infoRow}>
-      <Text style={[type.caption, styles.muted, styles.infoLabel]}>{label}</Text>
-      <View style={styles.grow}>{children}</View>
     </View>
   );
 }
