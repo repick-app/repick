@@ -3,6 +3,7 @@
  * 에이전트가 보관함 ‘종류별’에 더할 만한 카테고리를 찾는다. 더한 뒤의 일(메모가 들어가고 빠지는 것)은 core/myCategories.ts와 같다.
  */
 import { norm } from './myCategories';
+import { hasFinal } from './recommend';
 
 /** 에이전트가 더하자는 카테고리 하나. from: 어느 카테고리가 늘어서 나누자는 것인지(맞는 카테고리가 없던 메모면 없다) */
 export type Sprout = { name: string; ids: string[]; from?: { name: string; count: number } };
@@ -47,4 +48,15 @@ export function sprouts(groups: SproutGroup[], taken: string[], off: string[]): 
   return found
     .sort((a, b) => Number(b.loose) - Number(a.loose) || b.ids.length - a.ids.length)
     .map(({ loose: _loose, ...sprout }) => sprout);
+}
+
+/**
+ * 카테고리를 만들자는 까닭 한 줄(알기 쉬운 추천, features.clearAsk).
+ * ‘‘음식점’ 8개 가운데 2개가 ‘라멘집’이에요’ · ‘맞는 카테고리가 없던 메모 2개가 ‘카페’예요’
+ */
+export function sproutWhy(sprout: Sprout): string {
+  const be = hasFinal(sprout.name) ? '이에요' : '예요';
+  return sprout.from
+    ? `‘${sprout.from.name}’ ${sprout.from.count}개 가운데 ${sprout.ids.length}개가 ‘${sprout.name}’${be}`
+    : `맞는 카테고리가 없던 메모 ${sprout.ids.length}개가 ‘${sprout.name}’${be}`;
 }

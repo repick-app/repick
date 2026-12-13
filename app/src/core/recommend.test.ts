@@ -1,4 +1,4 @@
-import { approvedText, namesLine, position, recommendations } from './recommend';
+import { approvedText, askLabel, namesLine, position, recAction, recommendations, whyLine } from './recommend';
 
 const list = {
   questions: [
@@ -66,5 +66,26 @@ describe('position', () => {
   it('추천이 여럿일 때만 몇 번째인지 적는다', () => {
     expect(position(1)).toBe('');
     expect(position(3)).toBe('1/3');
+  });
+});
+
+describe('알기 쉬운 추천의 말', () => {
+  it('머리에 권하는 행동과 몇 번째인지 적는다', () => {
+    expect(askLabel('묶음에 넣기', 3)).toBe('에이전트 추천 · 묶음에 넣기 · 1/3');
+    expect(askLabel('카테고리 만들기', 1)).toBe('에이전트 추천 · 카테고리 만들기');
+  });
+
+  it('추천마다 행동의 이름이 있다', () => {
+    const recs = recommendations(list, new Set());
+    expect(recAction(recs[0])).toBe('묶음 만들기');
+    expect(recAction(recs[2])).toBe('묶음에 넣기');
+  });
+
+  it('많이 나온 단서 두 개로 까닭을 적는다', () => {
+    expect(whyLine(['후쿠오카', '여행', '후쿠오카', '맛집', '여행', '후쿠오카'])).toBe('‘후쿠오카’·‘여행’이 겹치는 메모예요');
+    expect(whyLine(['후쿠오카'])).toBe('‘후쿠오카’가 겹치는 메모예요');
+    expect(whyLine(['서울특별시'])).toBe('‘서울특별시’가 겹치는 메모예요');
+    expect(whyLine(['성수동'])).toBe('‘성수동’이 겹치는 메모예요');
+    expect(whyLine([])).toBe('');
   });
 });

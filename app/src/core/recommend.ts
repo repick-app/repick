@@ -60,3 +60,38 @@ export function approvedText(rec: Rec, result: { name?: string; count?: number }
 export function position(total: number): string {
   return total > 1 ? `1/${total}` : '';
 }
+
+/**
+ * 알기 쉬운 추천(features.clearAsk)에 쓰는 말. 추천 위의 작은 머리: 어떤 행동을 권하는지와 몇 번째인지.
+ * ‘에이전트 추천 · 묶음에 넣기 · 1/3’
+ */
+export function askLabel(what: string, total: number): string {
+  return ['에이전트 추천', what, position(total)].filter(Boolean).join(' · ');
+}
+
+/** 추천이 권하는 행동의 이름 */
+export const recAction = (rec: Rec): string => (rec.kind === 'bundle' ? '묶음 만들기' : '묶음에 넣기');
+
+/**
+ * 왜 추천하는지 한 줄: 서버가 준 단서(지역·주제) 가운데 많이 나온 것부터 두 개.
+ * ‘‘후쿠오카’·‘여행’이 겹치는 메모예요’. 단서가 없으면 빈 문자열이다.
+ */
+export function whyLine(clues: string[]): string {
+  const counts = new Map<string, number>();
+  for (const clue of clues) if (clue.trim()) counts.set(clue, (counts.get(clue) ?? 0) + 1);
+  const top = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([name]) => `‘${name}’`);
+  return top.length ? `${top.join('·')}${subjectParticle(top[top.length - 1])} 겹치는 메모예요` : '';
+}
+
+/** 낱말(따옴표가 있어도 된다)의 마지막 글자에 받침이 있다. 한글이 아니면 없다고 본다. */
+export function hasFinal(word: string): boolean {
+  const last = word.replace(/[’‘]/g, '').slice(-1);
+  const code = last.charCodeAt(0) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 !== 0;
+}
+
+/** 따옴표 안 낱말의 마지막 글자에 받침이 있으면 ‘이’, 없으면 ‘가’ */
+const subjectParticle = (quoted: string) => (hasFinal(quoted) ? '이' : '가');

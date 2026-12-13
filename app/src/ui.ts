@@ -197,6 +197,8 @@ export const size = {
   pendingThumb: 52,
   /** 보관함 정리함의 카테고리 줄 너비(features.libraryPanes, 시안 없음) */
   categoryRail: 84,
+  /** 에이전트 추천에 보이는 메모 이름표의 가장 큰 너비(features.clearAsk, 시안 없음) */
+  askMemo: 150,
   /** 카메라 미리보기 높이(88:1008·131:1495·89:938) */
   cameraFrame: 520,
   /** 셔터 지름·테두리(88:1018) */

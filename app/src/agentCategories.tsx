@@ -1,12 +1,13 @@
 import { File, Paths } from 'expo-file-system';
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { DeskActions, DeskChoice, DeskSay } from './agentDesk';
+import { DeskActions, DeskAsk, DeskChoice, DeskSay } from './agentDesk';
 import { type FacetIndex, NO_TARGET, OTHER_KIND } from './core/groups';
-import { type Sprout, type SproutGroup, sprouts } from './core/agentCategories';
+import { type Sprout, type SproutGroup, sproutWhy, sprouts } from './core/agentCategories';
 import { type MyCategory, categoryKey, norm } from './core/myCategories';
-import { namesLine } from './core/recommend';
+import { askLabel, namesLine } from './core/recommend';
 import { Toggle } from './design';
+import { features } from './features';
 import type { Card } from './materials';
 import { addCategory, removeCategory } from './myCategories';
 import { colors, radius, space, type } from './ui';
@@ -141,6 +142,35 @@ export function useGrowth(
   const report = reports[0];
   const close = (name: string) => setMade(made.filter((other) => other.name !== name));
   const sprout = auto ? undefined : found[0];
+  const buttons = sprout ? (
+    <DeskActions>
+      <DeskChoice
+        primary
+        label="승인"
+        disabled={busy}
+        onPress={() => {
+          setBusy(true);
+          void grow(sprout, names(sprout))
+            .then(onShow)
+            .finally(() => setBusy(false));
+        }}
+        hint="카테고리를 만들고 그 메모를 옮겨요"
+      />
+      <DeskChoice label="거절" disabled={busy} onPress={() => never(sprout.name)} hint="이 이름으로는 다시 묻지 않아요" />
+    </DeskActions>
+  ) : null;
+  // 알기 쉬운 추천(features.clearAsk): 어떤 행동인지 · 물음 · 까닭 · 옮길 메모를 한 장에 보인다.
+  const clear = sprout && features.clearAsk ? (
+    <DeskAsk
+      label={askLabel('카테고리 만들기', found.length)}
+      title={`‘${sprout.name}’ 카테고리를 만들까요?`}
+      why={sproutWhy(sprout)}
+      memos={sprout.ids.map((id) => ({ id, name: nameOf(id) }))}
+      working={busy}
+    >
+      {buttons}
+    </DeskAsk>
+  ) : null;
   return {
     made: report ? (
       <View style={styles.say} accessibilityLiveRegion="polite">
@@ -164,7 +194,7 @@ export function useGrowth(
         </DeskActions>
       </View>
     ) : null,
-    ask: sprout ? (
+    ask: clear ?? (sprout ? (
       <View style={styles.say} accessibilityLiveRegion="polite">
         <DeskSay
           head={{
@@ -190,7 +220,7 @@ export function useGrowth(
           <DeskChoice label="거절" disabled={busy} onPress={() => never(sprout.name)} hint="이 이름으로는 다시 묻지 않아요" />
         </DeskActions>
       </View>
-    ) : null,
+    ) : null),
   };
 }
 

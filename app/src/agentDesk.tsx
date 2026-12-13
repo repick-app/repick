@@ -117,6 +117,92 @@ export function DeskSay({
 }
 
 /**
+ * 알기 쉬운 추천(features.clearAsk): 에이전트가 행동을 권하는 한 장. 묶음 추천(recommend.tsx)과 카테고리 추천(agentCategories.tsx)이 같이 쓴다.
+ * 위에서부터 ① 작은 머리 ‘에이전트 추천 · 묶음에 넣기 · 1/3’ — 이것이 추천이고 어떤 행동인지
+ * ② 굵은 물음 ‘‘후쿠오카 여행’에 메모 3개를 넣을까요?’ ③ 까닭 ‘‘후쿠오카’·‘여행’이 겹치는 메모예요’
+ * ④ 바뀔 메모의 이름표(누르면 그 메모를 꺼내 본다, 세 개까지 · 나머지는 ‘외 N개’) ⑤ 버튼 줄(children).
+ * 에이전트 표시를 누르면 에이전트가 일하는 방식이 열린다(DeskSay와 같다).
+ */
+export function DeskAsk({
+  label,
+  title,
+  why,
+  memos,
+  working,
+  children,
+}: {
+  label: string;
+  title: string;
+  why: string;
+  memos: { id: string; name: string }[];
+  working: boolean;
+  children: ReactNode;
+}) {
+  const shown = memos.slice(0, ASK_MEMOS);
+  const more = memos.length - shown.length;
+  const ids = memos.map((memo) => memo.id);
+  return (
+    <View style={styles.ask}>
+      <View style={styles.head}>
+        <Pressable onPress={() => router.navigate('/agent')} accessibilityRole="button" accessibilityLabel="에이전트가 일하는 방식과 내 정리 기준" hitSlop={8}>
+          <Lively working={working} beat={title}>
+            <AgentMark icon="spark" color={colors.statusInfoText} />
+          </Lively>
+        </Pressable>
+        <Text style={[type.caption, styles.info, styles.flex]} numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+      <Rise key={title} style={styles.indent}>
+        <View accessible accessibilityLabel={[label, title, why].filter(Boolean).join(', ')} accessibilityLiveRegion="polite">
+          <Text style={[type.bodyStrong, styles.primary]} numberOfLines={2}>
+            {title}
+          </Text>
+          {why ? (
+            <Text style={[type.caption, styles.secondary]} numberOfLines={1}>
+              {why}
+            </Text>
+          ) : null}
+        </View>
+      </Rise>
+      {shown.length > 0 && (
+        <View style={[styles.memos, styles.indent]}>
+          {shown.map((memo) => (
+            <Pressable
+              key={memo.id}
+              style={styles.memo}
+              onPress={() => openMemo(memo.id, ids)}
+              accessibilityRole="button"
+              accessibilityLabel={`${memo.name} 메모 꺼내 보기`}
+              hitSlop={4}
+            >
+              <Text style={[type.caption, styles.primary]} numberOfLines={1}>
+                {memo.name}
+              </Text>
+            </Pressable>
+          ))}
+          {more > 0 && <Text style={[type.caption, styles.secondary]}>외 {more}개</Text>}
+        </View>
+      )}
+      {children}
+    </View>
+  );
+}
+
+/** 추천에 이름표로 보이는 메모 수 */
+const ASK_MEMOS = 3;
+
+/** 버튼 줄 오른쪽 끝의 글자 단추(‘하나씩 고르기 ›’) */
+export function DeskLink({ label, onPress, hint }: { label: string; onPress: () => void; hint?: string }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} hitSlop={8} style={styles.link}>
+      <Text style={[type.label, styles.info]}>{label}</Text>
+      <Icon name="chev-alt" color={colors.statusInfoText} size={size.icon14} />
+    </Pressable>
+  );
+}
+
+/**
  * 에이전트의 말 아래에 놓는 버튼 줄: 말의 글머리에 맞춰 들여 쓴다. 버튼 뒤에 놓은 것은 오른쪽 끝으로 간다(DeskSpace를 사이에 둔다).
  * 추천의 ‘승인’·‘거절’, 한 일의 ‘되돌리기’·‘확인’이 모두 이 줄에 같은 모양으로 놓인다.
  */
@@ -159,7 +245,21 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   primary: { color: colors.textPrimary },
   secondary: { color: colors.textSecondary },
+  info: { color: colors.statusInfoText },
   desk: deskStyle,
+  ask: { gap: space.s8 },
+  indent: { marginLeft: size.icon26 + space.s8 },
+  memos: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s6 },
+  memo: {
+    maxWidth: size.askMemo,
+    backgroundColor: colors.bgPage,
+    borderColor: colors.borderSubtle,
+    borderWidth: size.border,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.s10,
+    paddingVertical: space.s4,
+  },
+  link: { flexDirection: 'row', alignItems: 'center', gap: space.s2 },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   say: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   onAction: { color: colors.textOnAction },

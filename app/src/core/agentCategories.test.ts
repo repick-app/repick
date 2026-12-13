@@ -1,4 +1,4 @@
-import { sprouts } from './agentCategories';
+import { sproutWhy, sprouts } from './agentCategories';
 
 describe('sprouts', () => {
   const memo = (id: string, ...kinds: string[]) => ({ id, kinds });
@@ -32,5 +32,15 @@ describe('sprouts', () => {
 
   it('맞는 곳이 없던 것이 먼저다', () => {
     expect(sprouts([food, loose], [], []).map((s) => s.name)).toEqual(['레시피', '라멘집']);
+  });
+});
+
+describe('sproutWhy', () => {
+  it('늘어난 카테고리를 나누자는 까닭을 적는다', () => {
+    expect(sproutWhy({ name: '라멘집', ids: ['a', 'b'], from: { name: '음식점', count: 8 } })).toBe('‘음식점’ 8개 가운데 2개가 ‘라멘집’이에요');
+  });
+
+  it('맞는 카테고리가 없던 메모를 모으자는 까닭을 적는다', () => {
+    expect(sproutWhy({ name: '카페', ids: ['a', 'b', 'c'] })).toBe('맞는 카테고리가 없던 메모 3개가 ‘카페’예요');
   });
 });

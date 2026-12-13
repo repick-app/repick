@@ -1,11 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
-import { DeskActions, DeskChoice as Choice, DeskSay, DeskSpace } from './agentDesk';
+import { DeskActions, DeskAsk, DeskChoice as Choice, DeskLink, DeskSay, DeskSpace } from './agentDesk';
 import { useFinished } from './bundleFinish';
 import { useSuggestions } from './bundles';
 import { store } from './core/expo';
-import { type Rec, approvedText, namesLine, position, recommendations } from './core/recommend';
+import { type Rec, approvedText, askLabel, namesLine, position, recAction, recommendations, whyLine } from './core/recommend';
 import { features } from './features';
 import { useFixture } from './fixture';
 import { Icon } from './icons';
@@ -56,7 +56,8 @@ export function useRecommend(first?: string): { recs: Rec[]; lit: Set<string>; a
   return { recs, lit: done?.ids ?? NONE, any: recs.length > 0 || !!done, done: !!done };
 }
 
-type Loaded = { key: string; ids: string[]; names: string[] };
+/** clues: 서버가 준 추천의 근거(지역·주제 단서 이름, 메모마다 겹칠 수 있다) */
+type Loaded = { key: string; ids: string[]; names: string[]; clues: string[] };
 
 const nameOf = (m: Parameters<typeof serverCard>[0]) => {
   const card = serverCard(m);
@@ -68,11 +69,16 @@ async function load(rec: Rec): Promise<Loaded | null> {
   if (rec.kind === 'add') {
     const candidates = await store.bundleCandidates(rec.bundleId);
     if (candidates === 'unavailable') return null;
-    return { key: rec.key, ids: candidates.map((c) => c.material.id), names: candidates.map((c) => nameOf(c.material)) };
+    return {
+      key: rec.key,
+      ids: candidates.map((c) => c.material.id),
+      names: candidates.map((c) => nameOf(c.material)),
+      clues: candidates.flatMap((c) => c.clues.map((clue) => clue.name)),
+    };
   }
   const detail = await store.suggestion(rec.id);
   if (detail === 'unavailable') return null;
-  return { key: rec.key, ids: detail.materials.map((m) => m.id), names: detail.materials.map(nameOf) };
+  return { key: rec.key, ids: detail.materials.map((m) => m.id), names: detail.materials.map(nameOf), clues: detail.clues.map((clue) => clue.name) };
 }
 
 /** 추천을 승인한다: 바로 반영하고, 한 일과 되돌리는 방법을 돌려준다. 실패하면 오류를 던진다. */
@@ -189,6 +195,46 @@ export function Recommend({ recs, mark, onApproved }: { recs: Rec[]; mark: boole
     : { title: rec.title, detail: shown ? namesLine(shown.names) : '', working: busy === 'approve' };
   const press = done ? undefined : () => open(rec);
   const hint = '하나씩 골라서 정해요';
+  const approveButton = (
+    <Choice
+      primary
+      label={busy === 'approve' ? '승인하는 중…' : '승인'}
+      onPress={() => void run('approve', '승인을 반영하지 못했어요. 묶음은 그대로예요. 다시 눌러 주세요.')}
+      disabled={!!busy}
+      hint="추천한 대로 바로 바꿔요"
+    />
+  );
+  const rejectButton = (
+    <Choice
+      label="거절"
+      onPress={() => void run('reject', '거절을 보내지 못했어요. 추천은 그대로예요. 다시 눌러 주세요.')}
+      disabled={!!busy}
+      hint="같은 근거로는 다시 추천하지 않아요"
+    />
+  );
+
+  // 알기 쉬운 추천(features.clearAsk): 어떤 행동인지 · 물음 · 까닭 · 바뀔 메모 · 버튼과 ‘하나씩 고르기’를 한 장에 보인다.
+  if (features.clearAsk && mark && !done) {
+    return (
+      <View style={styles.rec}>
+        <DeskAsk
+          label={askLabel(recAction(rec), recs.length)}
+          title={rec.title}
+          why={shown ? whyLine(shown.clues) : ''}
+          memos={shown ? shown.ids.map((id, i) => ({ id, name: shown.names[i] })) : []}
+          working={busy === 'approve'}
+        >
+          <DeskActions>
+            {approveButton}
+            {rejectButton}
+            <DeskSpace />
+            <DeskLink label="하나씩 고르기" onPress={() => open(rec)} hint={hint} />
+          </DeskActions>
+        </DeskAsk>
+        {failed ? <Text style={[type.caption, styles.danger, styles.indent]}>{failed}</Text> : null}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.rec} accessibilityLiveRegion="polite">
@@ -224,19 +270,8 @@ export function Recommend({ recs, mark, onApproved }: { recs: Rec[]; mark: boole
           </>
         ) : (
           <>
-            <Choice
-              primary
-              label={busy === 'approve' ? '승인하는 중…' : '승인'}
-              onPress={() => void run('approve', '승인을 반영하지 못했어요. 묶음은 그대로예요. 다시 눌러 주세요.')}
-              disabled={!!busy}
-              hint="추천한 대로 바로 바꿔요"
-            />
-            <Choice
-              label="거절"
-              onPress={() => void run('reject', '거절을 보내지 못했어요. 추천은 그대로예요. 다시 눌러 주세요.')}
-              disabled={!!busy}
-              hint="같은 근거로는 다시 추천하지 않아요"
-            />
+            {approveButton}
+            {rejectButton}
             <DeskSpace />
             {position(recs.length) ? (
               <Text style={[type.caption, styles.info]} accessibilityLabel={`추천 ${recs.length}개 가운데 첫 번째`}>
