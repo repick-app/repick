@@ -121,7 +121,11 @@ function App() {
           <Stack.Screen name="save-link" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save-photos" options={{ presentation: 'modal' }} />
           <Stack.Screen name="camera" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="material/[id]" />
+          {/* 모달(꺼내 보기·다시 보기) 위에서 열면 over=1을 받아 모달로, 그 밖에서는 보통 화면으로 연다. */}
+          <Stack.Screen
+            name="material/[id]"
+            options={({ route }) => ({ presentation: (route.params as { over?: string } | undefined)?.over ? 'modal' : 'card' })}
+          />
           <Stack.Screen name="edit/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="review" />
           <Stack.Screen name="target/[id]" />

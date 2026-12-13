@@ -84,7 +84,7 @@ export default function Revisit() {
             <Text style={[type.caption, styles.muted, styles.center]}>{relativeDay(card.savedAt)}에 맡긴 메모예요</Text>
             <Pressable
               style={styles.card}
-              onPress={() => router.push({ pathname: '/material/[id]', params: { id: card.id } })}
+              onPress={() => router.push({ pathname: '/material/[id]', params: { id: card.id, over: '1' } })}
               accessibilityRole="button"
               accessibilityLabel={[title, body, tags.map((t) => `태그 ${t}`).join(', ')].filter(Boolean).join(', ')}
               accessibilityHint="누르면 이 메모를 열어요"

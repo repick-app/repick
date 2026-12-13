@@ -230,7 +230,7 @@ function Page({
       </View>
       <Pressable
         style={styles.more}
-        onPress={() => router.push({ pathname: '/material/[id]', params: { id: card.id } })}
+        onPress={() => router.push({ pathname: '/material/[id]', params: { id: card.id, over: '1' } })}
         accessibilityRole="button"
         hitSlop={8}
       >
