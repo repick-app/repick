@@ -2,13 +2,22 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AutoFileReport, AutoFileToggle } from '../../autoFile';
+import { FinishAction, useFinished } from '../../bundleFinish';
+import { PlanCard, PlanList, PlanShare, planOf, useChecks } from '../../bundlePlan';
 import { ActionBar, BackHeader, FailureBand, NameForm, sheetStyles, toggled } from '../../bundles';
+import { checkKey } from '../../core/bundlePlan';
+import { relativeDay } from '../../core/days';
+import { FileNote } from '../../deskReport';
 import { store } from '../../core/expo';
 import type { BundleCandidate, BundleDetail } from '../../core/store';
 import { Button } from '../../design';
+import { features } from '../../features';
 import { useFixture, useScreenParams } from '../../fixture';
+import { Icon } from '../../icons';
 import { MaterialCard, serverCard } from '../../materials';
-import { colors, radius, screenTop, space, type } from '../../ui';
+import { TalkBundle } from '../../talkBundle';
+import { colors, radius, screenTop, size, space, type } from '../../ui';
 
 /** 상단 실패 안내(Figma M4). 다시 시도하면 같은 일을 한 번 더 한다. */
 type Failure = { title: string; retry: () => void };
@@ -18,6 +27,12 @@ type Failure = { title: string; retry: () => void };
  * 빼거나 지워도 자료는 보관함에 남고 다른 묶음·대상 연결은 그대로다.
  */
 export default function Bundle() {
+  const fixture = useFixture();
+  // 묶음 방(features.talkBundleRoom): 묶음 상세는 그 묶음을 두고 에이전트와 이어 가는 대화방이다. 디자인 확인 화면은 원래 상세를 그린다.
+  return features.talkBundleRoom && !fixture ? <TalkBundle /> : <ClassicBundle />;
+}
+
+function ClassicBundle() {
   const insets = useSafeAreaInsets();
   const { id } = useScreenParams<{ id: string }>();
   const fixture = useFixture();
@@ -74,8 +89,17 @@ export default function Bundle() {
   const destroy = () =>
     run('묶음을 삭제하지 못했어요', async () => {
       await store.deleteBundle(id);
+      finish.set(id, false);
       router.back();
     });
+
+  // 묶음 쓰기(features.bundleChecklist): 담긴 자료를 챙길 것 목록으로 보인다. 디자인 확인 화면은 원래 목록을 그린다.
+  const cards = bundle && bundle !== 'unavailable' ? bundle.materials.map(serverCard) : [];
+  const checks = useChecks(cards.map(checkKey));
+  const plan = features.bundleChecklist && !fixture ? planOf(cards, checks.isDone) : null;
+  // 묶음 끝내기(features.bundleFinish): 끝낸 묶음은 머리 카드가 정리해 말하고 추가 후보 안내를 멈춘다.
+  const finish = useFinished([id]);
+  const finishedAt = features.bundleFinish && plan ? (finish.at[id] ?? null) : null;
 
   const top = { paddingTop: screenTop(insets.top) };
   if (bundle === null) return <View style={styles.screen} />;
@@ -106,7 +130,11 @@ export default function Bundle() {
               </Pressable>
             ) : (
               <Pressable onPress={() => setMenu('menu')} accessibilityRole="button" accessibilityLabel="묶음 관리" hitSlop={8}>
-                <Text style={[type.heading, styles.secondary]}>•••</Text>
+                {features.unifiedHeads ? (
+                  <Icon name="more" color={colors.textSecondary} size={size.icon} />
+                ) : (
+                  <Text style={[type.heading, styles.secondary]}>•••</Text>
+                )}
               </Pressable>
             )
           }
@@ -138,6 +166,7 @@ export default function Bundle() {
           <View style={styles.row}>
             <Text style={[type.caption, styles.meta]}>
               자료 {count} · {bundle.origin === 'manual' ? '내가 만든 묶음' : '제안으로 만든 묶음'}
+              {finishedAt ? ` · ${relativeDay(finishedAt)} 끝냄` : ''}
             </Text>
             <Pressable
               onPress={() => router.navigate({ pathname: '/library', params: { pick: id } })}
@@ -148,7 +177,11 @@ export default function Bundle() {
             </Pressable>
           </View>
         )}
-        {plain && candidates.length > 0 && (
+        {/* 묶음에 자동으로 담기(features.autoFile): 켜 두면 추가 후보를 묻지 않고 담고 여기에 알린다. */}
+        {plain && features.autoFile && !fixture && !finishedAt && <AutoFileToggle id={id} />}
+        {/* 에이전트 자리의 배치(features.oneDesk): 알아서 담은 일을 다른 화면의 에이전트 자리와 같은 모양으로 말한다. */}
+        {plain && !fixture && (features.oneDesk ? <FileNote bundleId={id} /> : <AutoFileReport bundleId={id} />)}
+        {plain && !finishedAt && candidates.length > 0 && (
           // 추가 후보 띠(Figma M9 진입): 고른 자료만 넣는다.
           <Pressable
             style={[styles.row, styles.candidates]}
@@ -160,8 +193,22 @@ export default function Bundle() {
             <Text style={[type.label, styles.link]}>검토</Text>
           </Pressable>
         )}
+        {plain && plan && count > 0 && (
+          <PlanCard plan={plan} finished={!!finishedAt}>
+            {features.bundleShare && <PlanShare name={bundle.name} plan={plan} isDone={checks.isDone} />}
+            {features.bundleFinish && (
+              <FinishAction
+                finished={!!finishedAt}
+                ready={plan.counts.done >= plan.counts.total}
+                onChange={(on) => finish.set(id, on)}
+              />
+            )}
+          </PlanCard>
+        )}
         {count === 0 ? (
           <Text style={[type.body, styles.empty]}>{'아직 담긴 자료가 없어요.\n‘＋ 자료 추가’로 보관함에서 골라 담아 보세요.'}</Text>
+        ) : plan && !picked ? (
+          <PlanList plan={plan} isDone={checks.isDone} onToggle={checks.toggle} />
         ) : (
           <View style={styles.list}>
             {bundle.materials.map((m) =>

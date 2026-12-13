@@ -2,12 +2,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useEffect, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AgentSay } from '../agentSay';
+import { useAskFind } from '../askFind';
 import { store } from '../core/expo';
 import type { ConditionCandidates, NarrowHit, SearchField, SearchHit, ServerMaterial } from '../core/store';
 import type { components } from '../api/schema';
+import { features } from '../features';
 import { useFixture } from '../fixture';
 import { Icon } from '../icons';
-import { type Evidence, MaterialCard, QuickTerms, serverCard, useOnline } from '../materials';
+import { type Card, type Evidence, MaterialCard, QuickTerms, serverCard, useOnline } from '../materials';
 import {
   AXIS,
   type Filters,
@@ -74,6 +77,8 @@ function evidence(hit: Hit): Evidence[] | undefined {
 }
 
 type Hit = ServerMaterial & Partial<Pick<NarrowHit, 'conditionMatch'>> & Partial<Pick<SearchHit, 'match'>>;
+/** 결과 한 줄: 자료 카드와 그 아래 근거 */
+type Row = { id: string; card: Card; evidence?: string | Evidence[] };
 export type Results = { hits: Hit[]; excluded: ServerMaterial[]; scope?: SearchField[] } | 'unavailable';
 /** 디자인 확인 화면의 다시 찾기 상태 */
 export type SearchFixture = {
@@ -144,6 +149,21 @@ export default function Search() {
 
   const loaded = result && result !== 'unavailable' ? result : null;
   const excludedCount = loaded?.excluded.length ?? 0;
+  const serverRows: Row[] = loaded
+    ? [
+        ...loaded.hits.map((hit) => ({ id: hit.id, card: serverCard(hit), evidence: evidence(hit) })),
+        ...(showExcluded
+          ? loaded.excluded.map((m) => ({ id: m.id, card: serverCard(m), evidence: '조건이 서로 다른 항목에 나뉘어 있어요' }))
+          : []),
+      ]
+    : [];
+  // 말하듯 바로 찾기(features.askFind): 적는 동안은 기기에서 바로 찾은 자료만, 검색을 누른 뒤에는 서버가 더 찾은 자료를 아래에 잇는다.
+  const ask = useAskFind(input, features.askFind && !fixture);
+  const askOn = !!ask && !narrowing && input.trim().length >= 2;
+  const typing = input.trim() !== query.trim();
+  const instant = askOn ? ask.rows : [];
+  const instantIds = new Set(instant.map((row) => row.id));
+  const rows: Row[] = askOn ? [...instant, ...(typing ? [] : serverRows.filter((row) => !instantIds.has(row.id)))] : serverRows;
   const gap = applied ? styles.gapApplied : styles.gap;
 
   return (
@@ -154,7 +174,8 @@ export default function Search() {
             <Icon name="back" color={colors.textPrimary} size={size.icon} />
           </Pressable>
           <Text style={[applied ? type.heading : type.title, styles.text]} accessibilityRole="header">
-            보관함
+            {/* 화면 머리 통일(features.unifiedHeads): 홈에서도 여는 화면이라 하는 일로 부른다. */}
+            {features.unifiedHeads && !fixture ? '다시 찾기' : '보관함'}
           </Text>
         </View>
         <View style={styles.searchRow}>
@@ -182,14 +203,9 @@ export default function Search() {
         {!online && <Text style={[type.caption, styles.muted]}>연결되면 쓸 수 있어요</Text>}
       </View>
       <FlatList
-        data={loaded ? [...loaded.hits, ...(showExcluded ? loaded.excluded : [])] : []}
-        keyExtractor={(m) => m.id}
-        renderItem={({ item, index }) => (
-          <MaterialCard
-            card={serverCard(item)}
-            evidence={loaded && index >= loaded.hits.length ? '조건이 서로 다른 항목에 나뉘어 있어요' : evidence(item)}
-          />
-        )}
+        data={rows}
+        keyExtractor={(row) => row.id}
+        renderItem={({ item }) => <MaterialCard card={item.card} evidence={item.evidence} />}
         contentContainerStyle={[styles.content, applied ? styles.resultsApplied : gap]}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
@@ -197,14 +213,29 @@ export default function Search() {
           <View style={[gap, applied && styles.headApplied]}>
             {panelOpen && online && <NarrowPanel filters={filters} onChange={setFilters} candidates={candidates} />}
             <SelectedFilters filters={filters} onChange={setFilters} withQuery={!applied} />
-            {!active && <QuickTerms onPick={submit} title="내 보관함에서 자주 나온 말" variant="library" />}
-            {loaded && loaded.hits.length > 0 && (
-              <Text style={[type.label, styles.secondary]}>자료 {loaded.hits.length}개</Text>
-            )}
+            {!active && !askOn && <QuickTerms onPick={submit} title="내 보관함에서 자주 나온 말" variant="library" />}
+            {askOn
+              ? rows.length > 0 &&
+                (features.agentSay ? (
+                  // 에이전트 말 통일(features.agentSay): 몇 개를 집었는지와 어떻게 알아들었는지를 같은 모양으로 말한다.
+                  <AgentSay
+                    text={`자료 ${rows.length}개를 집었어요.${ask.understood.length ? ` 알아들은 말: ${ask.understood.join(' · ')}` : ''}`}
+                  />
+                ) : (
+                  <Text style={[type.label, styles.secondary]} accessibilityLiveRegion="polite">
+                    자료 {rows.length}개{ask.understood.length ? ` · ${ask.understood.join(' · ')}` : ''}
+                  </Text>
+                ))
+              : loaded &&
+                loaded.hits.length > 0 && <Text style={[type.label, styles.secondary]}>자료 {loaded.hits.length}개</Text>}
           </View>
         }
         ListFooterComponent={
-          loaded && excludedCount > 0 && loaded.hits.length > 0 ? (
+          askOn && typing ? (
+            rows.length > 0 ? (
+              <Text style={[type.caption, styles.muted]}>원문·메모 속 글까지 찾으려면 키보드의 검색을 눌러 주세요.</Text>
+            ) : undefined
+          ) : loaded && excludedCount > 0 && loaded.hits.length > 0 ? (
             // 안1-3 43:364 제외 안내
             <View style={[styles.excluded, applied && styles.footApplied]}>
               <Text style={[type.caption, styles.excludedText]}>
@@ -226,7 +257,11 @@ export default function Search() {
           ) : undefined
         }
         ListEmptyComponent={
-          !active ? undefined : !result ? (
+          askOn && typing ? (
+            <Text style={[type.caption, styles.muted]}>
+              정리한 값에서는 찾지 못했어요. 키보드의 검색을 누르면 원문·메모 속 글까지 찾아요.
+            </Text>
+          ) : !active ? undefined : !result ? (
             <Text style={[type.caption, styles.muted]}>찾는 중…</Text>
           ) : result === 'unavailable' ? (
             <Text style={[type.caption, styles.muted]}>찾지 못했어요. 연결을 확인하고 다시 시도해 주세요.</Text>
@@ -254,7 +289,8 @@ export default function Search() {
                 {narrowing && (
                   <Tip onPress={clearConditions} label="조건 빼고 다시 찾기">· 좁혀 찾기 조건 ‘{filterLabels(filters).join(' · ')}’를 빼고 다시 찾기</Tip>
                 )}
-                {query.trim() !== '' && <Tip onPress={() => router.push('/targets')} label="대상 탭에서 찾기">· 같은 단어로 대상 탭에서 찾기</Tip>}
+                {/* 한 화면(features.oneScreen): 탭이 없으므로 ‘대상 탭’으로 보내는 줄을 뺀다. */}
+                {query.trim() !== '' && !features.oneScreen && <Tip onPress={() => router.push('/targets')} label="대상 탭에서 찾기">· 같은 단어로 대상 탭에서 찾기</Tip>}
                 {excludedCount > 0 && (
                   <Tip onPress={() => setShowExcluded(true)} label={`넣지 않은 자료 보기 · ${excludedCount}`}>· 다른 항목에만 맞아 넣지 않은 자료 {excludedCount}개 보기</Tip>
                 )}

@@ -28,7 +28,7 @@ public class AccountDataDeletion {
      * 정보값이 먼저 지워져야 분류 값을 지울 수 있다.
      */
     private static final List<String> TABLES_IN_DELETE_ORDER =
-            List.of("share_pages", "suggestions", "bundles", "materials", "targets", "class_values");
+            List.of("agent_rules", "share_pages", "suggestions", "bundles", "materials", "targets", "class_values");
 
     private final JdbcClient db;
     private final OriginalStore originals;

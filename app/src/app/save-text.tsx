@@ -1,3 +1,4 @@
+import { word } from '../words';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, StyleSheet, Text, TextInput } from 'react-native';
@@ -30,7 +31,7 @@ export default function SaveText() {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior="padding">
-      <SaveScreen title="텍스트 메모" footer={<SaveButtons label="저장" onSave={save} disabled={cannotSave} />}>
+      <SaveScreen title="텍스트 메모" footer={<SaveButtons label={word('맡기기', '저장')} onSave={save} disabled={cannotSave} />}>
         <TextInput
           style={[type.body, styles.input]}
           value={text}
@@ -50,7 +51,7 @@ export default function SaveText() {
         <Text style={[type.caption, styles.muted]}>
           글 속 링크도 글의 일부로 남겨 두고, 정리할 때 단서로 써요. 링크 자료로 따로 바꾸지 않아요.
         </Text>
-        <Band row tone="info" icon="spark" title="이름·분류는 넣지 않아도 돼요" body="저장한 뒤 AI가 설명형 제목과 키워드를 붙여요." />
+        <Band row tone="info" icon="spark" title="이름·분류는 넣지 않아도 돼요" body={word('맡은 뒤에 설명형 제목과 키워드를 붙여 둘게요.', '저장한 뒤 AI가 설명형 제목과 키워드를 붙여요.')} />
       </SaveScreen>
     </KeyboardAvoidingView>
   );

@@ -1,9 +1,13 @@
+import { features } from '../features';
+import { AgentEmpty } from '../agentWay';
+import { AgentSay } from '../agentSay';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ReviewList } from '../core/store';
 import { StatusBadge } from '../design';
 import { Icon } from '../icons';
+import { InboxSuggestions, useInboxSuggestions } from '../inbox';
 import { useReview } from '../materials';
 import { colors, radius, screenTop, size, space, type } from '../ui';
 
@@ -122,6 +126,8 @@ export default function Review() {
   const of = (category: Task['category']) => entries.filter((e) => e.tasks.some((t) => t.category === category));
   const suggestionProblems = review && review !== 'unavailable' ? review.suggestionProblems : 0;
   const problems = of('problem');
+  // 묶음 제안도 이 화면에서 함께 보인다(features.inbox). 없거나 기능이 꺼져 있으면 null
+  const inbox = useInboxSuggestions();
 
   return (
     <View style={styles.screen}>
@@ -136,10 +142,17 @@ export default function Review() {
           <Text style={[type.body, styles.empty]}>불러오는 중…</Text>
         ) : review === 'unavailable' ? (
           <Text style={[type.body, styles.empty]}>연결되면 볼 수 있어요.</Text>
-        ) : entries.length === 0 && !suggestionProblems ? (
-          <Text style={[type.body, styles.empty]}>확인할 내용이 없어요.</Text>
+        ) : entries.length === 0 && !suggestionProblems && !inbox ? (
+          features.agentWay ? (
+            <AgentEmpty text="확인을 부탁드릴 것이 없어요. 정리하다 헷갈리는 것이 생기면 여기서 여쭤볼게요." />
+          ) : (
+            <Text style={[type.body, styles.empty]}>확인할 내용이 없어요.</Text>
+          )
         ) : (
           <>
+            {features.agentWay && (
+              <AgentSay text="정리하다 확신이 서지 않은 것이에요. 알려 주시는 대로 고치고, 답하시기 전에는 아무것도 바꾸지 않을게요." />
+            )}
             <Section title="확인 필요" entries={of('confirm')} category="confirm" />
             <Section title="처리 문제" entries={problems} category="problem" count={problems.length + (suggestionProblems ? 1 : 0)} />
             {suggestionProblems > 0 && (
@@ -152,6 +165,7 @@ export default function Review() {
                 <StatusBadge tone="danger" label="제안 문제" />
               </Pressable>
             )}
+            {inbox && <InboxSuggestions fresh={inbox} />}
           </>
         )}
       </ScrollView>

@@ -13,6 +13,9 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
+import { AgentMark } from './agentMark';
+import { features } from './features';
+import { useFixture } from './fixture';
 import { Icon, type IconName } from './icons';
 import { colors, disabledOpacity, fonts, radius, size, space, type } from './ui';
 
@@ -71,7 +74,8 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       {...props}
-      style={[styles.button, BUTTON[kind], pill && styles.pill, props.disabled && styles.disabled, style]}
+      // 둥근 버튼(features.softButtons): 모든 버튼을 알약 모양으로 맞춘다.
+      style={[styles.button, BUTTON[kind], (pill || features.softButtons) && styles.pill, props.disabled && styles.disabled, style]}
     >
       {icon && <Icon name={icon} color={BUTTON_TEXT[kind]} size={size.icon18} />}
       <Text style={[type.bodyStrong, { color: BUTTON_TEXT[kind] }]} numberOfLines={1}>
@@ -232,7 +236,12 @@ export function Band({
   if (row) {
     return (
       <View style={[styles.bandRow, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
-        {icon && <Icon name={icon} color={TONE[tone].text} size={size.iconSmall} />}
+        {icon === 'spark' ? (
+          // 에이전트 표시(features.agentMark): 반짝이 아이콘은 에이전트가 하는 말이라 로고의 종이로 보인다.
+          <AgentMark icon="spark" color={TONE[tone].text} />
+        ) : (
+          icon && <Icon name={icon} color={TONE[tone].text} size={size.iconSmall} />
+        )}
         <View style={styles.bandRowText}>
           <Text style={[type.bodyStrong, { color: TONE[tone].text }]} accessibilityLabel={titleLabel}>
             {title}
@@ -256,7 +265,11 @@ export function Band({
     <View style={[styles.band, loose && styles.bandLoose, medium && styles.bandMedium, { backgroundColor: TONE[tone].bg }]} accessibilityLiveRegion="polite">
       {icon ? (
         <View style={styles.bandHead}>
-          <Icon name={icon} color={TONE[tone].text} size={size.icon18} />
+          {icon === 'spark' ? (
+            <AgentMark small icon="spark-16" color={TONE[tone].text} />
+          ) : (
+            <Icon name={icon} color={TONE[tone].text} size={size.icon18} />
+          )}
           {heading}
         </View>
       ) : (
@@ -337,8 +350,9 @@ export function MaterialCardView({
   /** 카드 아래 덧붙이는 내용(검색 근거 등) */
   footer?: ReactNode;
 }) {
+  const sheet = features.sheetSurface && !useFixture();
   return (
-    <View style={styles.materialCard}>
+    <View style={[styles.materialCard, sheet && styles.materialSheet]}>
       <View style={styles.materialRow}>
         <View style={styles.materialThumb}>
           {image ? (
@@ -556,6 +570,8 @@ const styles = StyleSheet.create({
     padding: space.s12,
     gap: space.s12,
   },
+  // 종이 표면 통일(features.sheetSurface): 테두리 없는 흰 종이, 모서리 16. 디자인 확인 화면은 원래 모양이다.
+  materialSheet: { borderWidth: 0, borderRadius: radius.targetCard },
   materialRow: { flexDirection: 'row', alignItems: 'center', gap: space.s12 },
   materialThumb: {
     width: size.materialThumb,

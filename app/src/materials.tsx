@@ -1,20 +1,37 @@
 import { useNetworkState } from 'expo-network';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useAutoRefresh } from './autoRefresh';
 import { isOnline, store } from './core/expo';
 import type { ImageRef, Kind, LocalMaterial, Processing, ReviewList, ServerMaterial } from './core/store';
 import { relativeDay } from './core/days';
-import { Band, Chip, MaterialCardView, type Tone } from './design';
+import { Band, Chip, MaterialCardView, StatusBadge, type Tone } from './design';
 import { Icon } from './icons';
 import { useFixture } from './fixture';
 import { colors, radius, size, space, type } from './ui';
 
 /** 배지가 없으면(정리됨) 표시하지 않는다. */
-export type Card = { id: string; kind: Kind; savedAt: string; preview: string; badge?: string; image?: ImageRef };
+export type Card = {
+  id: string;
+  kind: Kind;
+  savedAt: string;
+  preview: string;
+  /** 맡긴 그대로의 글(메모 앞부분·링크 주소). 대화 홈의 내 말풍선에 쓴다 */
+  given?: string;
+  badge?: string;
+  image?: ImageRef;
+  // 보관함 줄의 대상 이름·종류
+  targets?: string;
+  targetType?: string;
+  targetKind?: string;
+  region?: string;
+  topic?: string;
+  targetId?: string;
+};
 
 /** 서버 처리 상태의 카드 배지(명세의 배지 일곱 가지 중 서버 쪽) */
-const PROCESSING_BADGE: Record<Processing, string | undefined> = {
+export const PROCESSING_BADGE: Record<Processing, string | undefined> = {
   processing: '저장됨 · 정리 중',
   waiting_budget: '정리 대기',
   problem: '정리 문제',
@@ -27,8 +44,15 @@ export const serverCard = (m: ServerMaterial): Card => ({
   kind: m.kind,
   savedAt: m.savedAt,
   preview: m.title ?? m.preview ?? '',
+  given: m.preview ?? undefined,
   badge: PROCESSING_BADGE[m.processing],
   image: m.thumbnail,
+  targets: (m as { targets?: string }).targets,
+  targetType: (m as { targetType?: string }).targetType,
+  targetKind: (m as { targetKind?: string }).targetKind,
+  region: (m as { region?: string }).region,
+  topic: (m as { topic?: string }).topic,
+  targetId: (m as { targetId?: string }).targetId,
 });
 
 /** 기기에만 있는 자료의 배지. 전송 상태와 대기 사유로 정한다. */
@@ -67,11 +91,13 @@ export function useMaterials() {
       [
         ...pending
           .filter((m) => !onServer.has(m.id))
-          .map((m) => ({ id: m.id, kind: m.kind, savedAt: m.savedAt, preview: m.preview, badge: badgeFor(m), image: m.image })),
+          .map((m) => ({ id: m.id, kind: m.kind, savedAt: m.savedAt, preview: m.preview, given: m.preview, badge: badgeFor(m), image: m.image })),
         ...server.map(serverCard),
       ].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt)),
     );
   }, []);
+  // 정리 중인 자료가 있으면 끝날 때까지 주기적으로 다시 읽는다(화면을 나갔다 오지 않아도 결과가 보인다).
+  useAutoRefresh(!fixture && cards.some((c) => c.badge === PROCESSING_BADGE.processing), refresh);
   useFocusEffect(
     useCallback(() => {
       if (fixture) return;
@@ -363,4 +389,67 @@ const styles = StyleSheet.create({
   },
   quickTitle: { color: colors.textMuted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
+});
+
+// ───────── 보관함 압축 목록 ─────────
+
+export const TARGET_TYPE: Record<string, string> = { place: '장소', product: '상품', content: '콘텐츠', info: '일반 정보', other: '기타' };
+
+/** 날짜 묶음 이름: 오늘 / 어제 / 이번 주 / 이번 달 / 그 전은 ‘YYYY년 M월’ */
+export function dayGroup(iso: string, now = new Date()) {
+  const day = (d: Date) => Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000);
+  const d = new Date(iso);
+  const days = day(now) - day(d);
+  if (days <= 0) return '오늘';
+  if (days === 1) return '어제';
+  if (days < 7) return '이번 주';
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return '이번 달';
+  return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
+}
+
+/** 한 줄 자료: 썸네일 · 대상 이름(없으면 제목) · 종류 줄 · 상태 배지 */
+export function CompactRow({ card }: { card: Card }) {
+  const title = cardTitle(card.preview, card.kind);
+  const primary = card.targets || title;
+  const typeLabel = card.targetType ? TARGET_TYPE[card.targetType] ?? card.targetType : KIND_LABEL[card.kind];
+  const secondary = [typeLabel, card.targetKind, card.targets ? title : undefined].filter(Boolean).join(' · ');
+  return (
+    <Pressable
+      style={compact.row}
+      onPress={() => router.push({ pathname: '/material/[id]', params: { id: card.id } })}
+      accessibilityRole="button"
+      accessibilityLabel={`${primary}, ${secondary}`}
+    >
+      <View style={compact.thumb}>
+        {card.image ? (
+          <Image source={card.image} style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+        ) : (
+          <Text style={[type.caption, { color: colors.textMuted }]}>{KIND_LABEL[card.kind]}</Text>
+        )}
+      </View>
+      <View style={compact.body}>
+        <Text style={[type.bodyStrong, { color: colors.textPrimary }]} numberOfLines={1}>
+          {primary}
+        </Text>
+        <Text style={[type.caption, { color: colors.textMuted }]} numberOfLines={1}>
+          {secondary}
+        </Text>
+      </View>
+      {card.badge ? <StatusBadge tone={badgeTone(card.badge)} label={card.badge.replace('저장됨 · ', '')} /> : null}
+    </Pressable>
+  );
+}
+
+const compact = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.s12, paddingVertical: space.s10 },
+  thumb: {
+    width: 52,
+    height: 52,
+    borderRadius: radius.control,
+    overflow: 'hidden',
+    backgroundColor: colors.bgWallpaper,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  body: { flex: 1, gap: space.s2 },
 });

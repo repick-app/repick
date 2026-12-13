@@ -66,8 +66,10 @@ public class MaterialService {
     }
 
     /** `title`은 정리된 설명형 제목이다(정리 전에는 없다). processing: processing / problem / done / waiting_budget */
+    // targets·targetType·targetKind·region·topic·targetId: 보관함·메모 카드에 대상 이름·종류·지역·주제를 보이고 대상으로 바로 간다.
     public record Summary(UUID id, String kind, Instant savedAt, String preview, String title, boolean hasThumbnail,
-                          String processing) {
+                          String processing, String targets, String targetType, String targetKind,
+                          String region, String topic, UUID targetId) {
     }
 
     /**
@@ -270,7 +272,30 @@ public class MaterialService {
         var query = db.sql("""
                         select m.id, m.kind, m.saved_at, left(coalesce(m.text_body, m.url), :len) as preview,
                                t.value_text as title, m.thumbnail_key is not null as has_thumbnail,
-                               p.processing_state as processing
+                               p.processing_state as processing,
+                               (select string_agg(n.value_text, ' · ' order by i.mention_no) from items i
+                                  join info_values n on n.item_id = i.id and n.field = 'target_name' and n.state = 'current'
+                                  where :organized and i.material_id = m.id) as targets,
+                               (select n.value_text from items i
+                                  join info_values n on n.item_id = i.id and n.field = 'target_type' and n.state = 'current'
+                                  where :organized and i.material_id = m.id order by i.mention_no limit 1) as target_type,
+                               (select n.value_text from items i
+                                  join info_values n on n.item_id = i.id and n.field = 'classification' and n.key = 'kind'
+                                       and n.state = 'current'
+                                  where :organized and i.material_id = m.id order by i.mention_no limit 1) as target_kind,
+                               (select n.value_text from info_values n
+                                  left join items i on i.id = n.item_id
+                                  where :organized and n.material_id = m.id and n.field = 'classification'
+                                        and n.key = 'region' and n.state = 'current'
+                                  order by i.mention_no nulls last limit 1) as region,
+                               (select n.value_text from info_values n
+                                  left join items i on i.id = n.item_id
+                                  where :organized and n.material_id = m.id and n.field = 'classification'
+                                        and n.key = 'topic' and n.state = 'current'
+                                  order by i.mention_no nulls last limit 1) as topic,
+                               (select l.target_id from items i
+                                  join item_links l on l.item_id = i.id and l.status = 'linked'
+                                  where :organized and i.material_id = m.id order by i.mention_no limit 1) as target_id
                         from materials m
                         join material_processing p on p.material_id = m.id
                         left join info_values t on :organized and t.material_id = m.id and t.item_id is null

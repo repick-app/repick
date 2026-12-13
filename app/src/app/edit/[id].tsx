@@ -1,3 +1,5 @@
+import { AgentSay } from '../../agentSay';
+import { features } from '../../features';
 import { router, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -394,6 +396,8 @@ export default function EditOrganization() {
             }
           />
         )}
+        {/* 에이전트가 일하는 방식(features.agentWay): 고치면 배운다. */}
+        {features.agentWay && !fixture && <AgentSay text="고쳐 주신 분류는 기억해 둘게요. 다음 정리부터 따를게요." />}
         {items.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
             {[{ key: MATERIAL, label: '자료 전체' }, ...items.map((i) => ({ key: i.id, label: i.name?.value || '이름 없는 대상' }))].map(

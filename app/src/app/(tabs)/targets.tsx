@@ -5,9 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { store } from '../../core/expo';
 import type { TargetCard, TargetList } from '../../core/store';
 import { BottomSheet, Button, Chip, TargetCard as TargetCardView, type Tone } from '../../design';
+import { features } from '../../features';
 import { useFixture } from '../../fixture';
 import { Icon } from '../../icons';
+import { LibrarySwitch } from '../../librarySwitch';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
+import { type Progress, useProgressMap } from '../../targetActions';
+import { TargetSheetFilters, targetViewLabel } from '../../targetFilters';
 
 type Sort = 'recent' | 'name' | 'count';
 
@@ -31,11 +35,13 @@ const day = (iso?: string | null) => {
 };
 
 // repick/대상 카드(65:737). 검색 결과면 아래에 일치 근거 띠(66:943)가 붙는다.
-function Card({ card }: { card: TargetCard }) {
+function Card({ card, progress }: { card: TargetCard; progress?: Progress }) {
   const linked = day(card.lastLinkedAt);
+  // 진행 상태를 맨 앞에 붙인다.
+  const done = progress === 'done' ? '✓ 해 봄' : progress === 'want' ? '할 일' : null;
   const meta =
     card.materialCount > 0
-      ? [card.kind, `자료 ${card.materialCount}`, linked && `${linked} 연결`].filter(Boolean).join(' · ')
+      ? [done, card.kind, `자료 ${card.materialCount}`, linked && `${linked} 연결`].filter(Boolean).join(' · ')
       : [card.kind, '연결된 자료 없음', card.memo && '직접 남긴 정보 있음'].filter(Boolean).join(' · ');
   return (
     <View>
@@ -73,6 +79,8 @@ export default function Targets() {
   const [sorting, setSorting] = useState(fixture?.sortSheet ?? false);
   const [emptyOpen, setEmptyOpen] = useState(fixture?.emptyOpen ?? false);
   const [reload, setReload] = useState(0);
+  // 진행 상태 거르기(기기에 저장한 값)
+  const [stage, setStage] = useState<'all' | 'want' | 'done'>('all');
 
   // 검색어는 입력이 멈춘 뒤 찾는다.
   useEffect(() => {
@@ -102,6 +110,9 @@ export default function Targets() {
   }, [sort, kind, q, reload, fixture]);
 
   const data = list && list !== 'unavailable' ? list : null;
+  const progress = useProgressMap(data?.targets.map((t) => t.id) ?? [], reload);
+  const hasProgress = Object.values(progress).some(Boolean);
+  const shown = data ? data.targets.filter((t) => stage === 'all' || progress[t.id] === stage) : [];
   const nothingYet = data && !q && !kind && data.targets.length === 0 && data.empty.length === 0;
 
   return (
@@ -111,6 +122,7 @@ export default function Targets() {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={[type.title, styles.text]}>대상</Text>
+        <LibrarySwitch current="targets" />
         {nothingYet ? (
           <>
             <View style={styles.noneTop} />
@@ -142,7 +154,8 @@ export default function Targets() {
                 </Pressable>
               ) : null}
             </View>
-            {!q && data && data.kinds.length > 0 && (
+            {/* 단순한 화면(features.simpleUi): 종류·진행 상태 칩은 ‘보기’ 시트 안에 있다. */}
+            {!features.simpleUi && !q && data && data.kinds.length > 0 && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
                 {[{ id: null, name: '전체' }, ...data.kinds].map((k) => (
                   <Chip
@@ -155,6 +168,26 @@ export default function Targets() {
                 ))}
               </ScrollView>
             )}
+            {!features.simpleUi && !q && hasProgress && (
+              <View style={styles.stages}>
+                {(
+                  [
+                    ['all', '전체'],
+                    ['want', '할 일'],
+                    ['done', '해 봄'],
+                  ] as const
+                ).map(([k, label]) => (
+                  <Chip
+                    key={k}
+                    compact
+                    label={`${label} ${k === 'all' ? (data?.targets.length ?? 0) : Object.values(progress).filter((p) => p === k).length}`}
+                    variant={stage === k ? 'selected' : 'neutral'}
+                    onPress={() => setStage(k)}
+                    accessibilityState={{ selected: stage === k }}
+                  />
+                ))}
+              </View>
+            )}
             {list === 'unavailable' ? (
               <Text style={[type.body, styles.muted]}>연결되면 볼 수 있어요.</Text>
             ) : !data ? (
@@ -163,18 +196,22 @@ export default function Targets() {
               <>
                 <View style={styles.row}>
                   <Text style={[type.label, styles.count]}>
-                    대상 {data.targets.length + (q ? data.empty.length : 0)}개{q ? ' · 이름과 남긴 정보에서 찾음' : ''}
+                    대상 {shown.length + (q ? data.empty.length : 0)}개{q ? ' · 이름과 남긴 정보에서 찾음' : ''}
                   </Text>
                   {!q && (
                     <Pressable onPress={() => setSorting(true)} accessibilityRole="button" style={styles.row}>
-                      <Text style={[type.label, styles.text]}>{SORTS.find((s) => s.key === sort)?.label}</Text>
+                      <Text style={[type.label, styles.text]}>
+                        {features.simpleUi
+                          ? targetViewLabel(SORTS.find((s) => s.key === sort)?.label ?? '', data.kinds.find((k) => k.id === kind)?.name, stage)
+                          : SORTS.find((s) => s.key === sort)?.label}
+                      </Text>
                       <Icon name="down" color={colors.textPrimary} size={size.icon14} />
                     </Pressable>
                   )}
                 </View>
                 <View style={styles.list}>
-                  {(q ? [...data.targets, ...data.empty] : data.targets).map((card) => (
-                    <Card key={card.id} card={card} />
+                  {(q ? [...shown, ...data.empty] : shown).map((card) => (
+                    <Card key={card.id} card={card} progress={progress[card.id]} />
                   ))}
                   {!q && data.empty.length > 0 && (
                     <>
@@ -244,7 +281,7 @@ export default function Targets() {
           </>
         )}
       </ScrollView>
-      <BottomSheet visible={sorting} onClose={() => setSorting(false)} title="정렬">
+      <BottomSheet visible={sorting} onClose={() => setSorting(false)} title={features.simpleUi ? '보기' : '정렬'}>
         {SORTS.map((s) => (
           <Pressable
             key={s.key}
@@ -260,6 +297,30 @@ export default function Targets() {
             {s.key === sort && <Icon name="check-alt" color={colors.actionPrimary} size={size.iconSmall} />}
           </Pressable>
         ))}
+        {features.simpleUi && data && !q && (
+          <TargetSheetFilters
+            kinds={data.kinds}
+            kind={kind}
+            onKind={(id) => {
+              setKind(id);
+              setSorting(false);
+            }}
+            stage={stage}
+            onStage={(next) => {
+              setStage(next);
+              setSorting(false);
+            }}
+            stageCounts={
+              hasProgress
+                ? {
+                    all: data.targets.length,
+                    want: Object.values(progress).filter((p) => p === 'want').length,
+                    done: Object.values(progress).filter((p) => p === 'done').length,
+                  }
+                : undefined
+            }
+          />
+        )}
       </BottomSheet>
     </View>
   );
@@ -286,6 +347,7 @@ const styles = StyleSheet.create({
   // iOS TextInput은 lineHeight로 높이를 잡지 않아 줄 높이만큼 높이를 준다.
   searchInput: { flex: 1, color: colors.textPrimary, padding: 0, height: type.body.lineHeight },
   chips: { gap: space.s6 },
+  stages: { flexDirection: 'row', gap: space.s6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
   count: { flex: 1, color: colors.textSecondary },
   list: { gap: space.s10 },

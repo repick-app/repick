@@ -49,6 +49,11 @@ class OidcSocialIdentityVerifier implements SocialIdentityVerifier {
 
     @Override
     public VerifiedIdentity verify(SocialProvider provider, String idToken) {
+        // 개발 전용 시연 로그인: 서버를 REPICK_DEV_LOGIN=1로 띄웠을 때만 'dev:<nonce>' 토큰을 시연 계정(demo@local)으로 받는다.
+        // 운영 서버에는 이 환경 변수를 두지 않는다(두면 누구나 시연 계정으로 들어온다).
+        if ("1".equals(System.getenv("REPICK_DEV_LOGIN")) && idToken != null && idToken.startsWith("dev:")) {
+            return new VerifiedIdentity("dev-demo", "demo@local", idToken.substring(4));
+        }
         var tokens = switch (provider) {
             case GOOGLE -> google;
             case KAKAO -> kakao;

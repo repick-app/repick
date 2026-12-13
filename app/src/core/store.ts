@@ -88,6 +88,8 @@ export type NewMaterial =
       locationEnabled: boolean;
       /** 보완 사진이면 원래 항목. 별도 자료로 저장되고, 서버가 받으면 그 항목을 다시 알아본다. */
       supplementForItemId?: string;
+      /** 저장하며 덧붙인 한마디(features.memoAnywhere). 서버가 정리할 때 단서로 쓴다. */
+      memo?: string;
     };
 
 /** 저장 전에 거절하거나 기기에 쓰지 못한 이유 */
@@ -357,10 +359,9 @@ export function createStore({
       let file: unknown;
       let preview: unknown;
       if (row.kind === 'text') fields.text = await files.read(row.original_path);
-      if (row.kind === 'link') {
-        fields.url = await files.read(row.original_path);
-        if (row.memo) fields.memo = row.memo;
-      }
+      if (row.kind === 'link') fields.url = await files.read(row.original_path);
+      // 저장하며 붙인 메모는 링크와 사진 모두 함께 보낸다(글 자료는 글 자체가 메모다).
+      if (row.kind !== 'text' && row.memo) fields.memo = row.memo;
       if (row.kind === 'image') {
         const type = row.content_type ?? 'image/jpeg';
         file = await files.formPart(row.original_path, `${row.id}.${EXTENSIONS[type] ?? 'bin'}`, type);
@@ -727,7 +728,7 @@ export function createStore({
             image?.location?.lat ?? null,
             image?.location?.lng ?? null,
             image?.locationEnabled ? 1 : 0,
-            (input.kind === 'link' ? input.memo?.trim() : null) || null,
+            (input.kind === 'text' ? null : input.memo?.trim()) || null,
             image?.sharedUrl ?? null,
             image?.sharedText ?? null,
             image?.supplementForItemId ?? null,
@@ -960,6 +961,12 @@ export function createStore({
         .GET('/api/search/quick-terms', { headers: authHeader(session.token) })
         .catch(() => ({ data: undefined }));
       return data?.terms ?? [];
+    },
+
+    /** 서버에 있는 사진 자료의 원본 이미지(꺼내 보기가 썸네일 위에 선명하게 그린다). 로그인 전이면 null */
+    async originalImage(id: string): Promise<ImageRef | null> {
+      const session = await auth.current();
+      return session ? serverImage(id, 'original', session.token) : null;
     },
 
     /**
@@ -1295,6 +1302,61 @@ export function createStore({
       });
       if (!response.ok) throw new Error(`decide failed: ${response.status}`);
       notify();
+    },
+
+    /** 보관함 묶어 보기에 쓰는 자료별 정리 값(features.groupFacets). 못 읽거나 서버 기능이 꺼져 있으면 `unavailable`이다. */
+    async materialFacets(): Promise<import('./groups').Facets | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      try {
+        const response = await fetch(`${baseUrl}/api/material-facets`, { headers: authHeader(session.token) });
+        if (!response.ok) return 'unavailable';
+        return await response.json();
+      } catch {
+        return 'unavailable';
+      }
+    },
+
+    /** 내 정리 기준(features.myRules). 못 읽거나 서버 기능이 꺼져 있으면 `unavailable`이다. */
+    async agentRules(): Promise<{ rules: string; maxLength: number } | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      try {
+        const response = await fetch(`${baseUrl}/api/agent/rules`, { headers: authHeader(session.token) });
+        if (!response.ok) return 'unavailable';
+        return await response.json();
+      } catch {
+        return 'unavailable';
+      }
+    },
+
+    /** 에이전트가 배운 것(고친 분류의 최근 예, 자주 쓰는 분류값). 못 읽거나 서버 기능이 꺼져 있으면 `unavailable`이다. */
+    async agentState(): Promise<{ learned: string[]; vocabulary: Record<string, string[]> } | 'unavailable'> {
+      const session = await auth.current();
+      if (!session) return 'unavailable';
+      try {
+        const response = await fetch(`${baseUrl}/api/agent/state`, { headers: authHeader(session.token) });
+        if (!response.ok) return 'unavailable';
+        return await response.json();
+      } catch {
+        return 'unavailable';
+      }
+    },
+
+    /** 내 정리 기준을 바꾼다(비우면 없앤다). 저장했으면 true */
+    async saveAgentRules(rules: string): Promise<boolean> {
+      const session = await auth.current();
+      if (!session) return false;
+      try {
+        const response = await fetch(`${baseUrl}/api/agent/rules`, {
+          method: 'PUT',
+          headers: { ...authHeader(session.token), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rules }),
+        });
+        return response.ok;
+      } catch {
+        return false;
+      }
     },
 
     /** 대상 탭 목록. 연결이 없거나 서버를 못 읽으면 `unavailable`이다. */

@@ -2,15 +2,25 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AgentReport } from '../../agentReport';
 import { ActionBar, RangeRow, toggled, useAddToBundle } from '../../bundles';
+import { CategoryGrid } from '../../categoryGrid';
 import { store } from '../../core/expo';
+import type { Group } from '../../core/groups';
 import { useDeleteMaterials } from '../../deletion';
-import { Button } from '../../design';
+import { Button, Chip } from '../../design';
+import { useFacets } from '../../facets';
+import { features } from '../../features';
 import { useFixture, useScreenParams } from '../../fixture';
+import { GroupRows } from '../../groupRows';
+import { BackToHome } from '../../homeShelves';
+import { LIBRARY_VIEWS, type LibraryView, usesFacets, viewGroups } from '../../groupViews';
 import {
   BudgetBanner,
   type Card,
+  dayGroup,
   MaterialCard,
+  TARGET_TYPE,
   OfflineBanner,
   QuickTerms,
   SearchBar,
@@ -18,10 +28,41 @@ import {
   useMaterials,
 } from '../../materials';
 import { NarrowButton } from '../../narrow';
+import { Icon } from '../../icons';
+import { LibraryBrief } from '../../libraryBrief';
+import { LibrarySwitch } from '../../librarySwitch';
+import type { Step } from '../../core/libraryTalk';
+import { TalkLibrary } from '../../talkLibrary';
+import { MemoTags, type TagView } from '../../memoTags';
 import { colors, radius, screenTop, size, space, type } from '../../ui';
+import { ViewPicker } from '../../viewPicker';
+import { showBundle } from '../../libraryPanes';
 import { useHideSave } from './_layout';
 
+/**
+ * 보관함 대화(features.talkLibrary): 보관함은 에이전트와 주고받으며 꺼내는 대화다(talkLibrary.tsx).
+ * 자료를 고르는 동안(선택 모드·묶음에서 자료를 더하러 왔을 때)과 디자인 확인 화면·한 화면에서는 원래 보관함을 그린다.
+ */
 export default function Library() {
+  const { pick } = useScreenParams<{ pick?: string }>();
+  const fx = useFixture();
+  // 대화에서 주고받은 것. 고르기 화면에 다녀와도 남게 여기서 든다.
+  const [steps, setSteps] = useState<Step[]>([]);
+  // 스마트 폴더·태그에서 열어 본 서랍(안쪽으로 좁혀 들어간 순서). 고르기 화면에 다녀와도 남게 여기서 든다.
+  const [stack, setStack] = useState<TagView[]>([]);
+  // 대화에서 연 고르기 화면(only: 그 자료만 놓고 고른다). null이면 대화다.
+  const [select, setSelect] = useState<{ only?: string[] } | null>(null);
+  if (features.talkLibrary && !fx && !features.oneScreen && !pick && !select) {
+    return <TalkLibrary steps={steps} onSteps={setSteps} onSelect={(only) => setSelect({ only })} />;
+  }
+  // 스마트 폴더와 태그(features.memoTags): 보관함은 메모 앱의 정리 화면이다(memoTags.tsx). 고르는 동안은 원래 보관함(선택 모드)을 그린다.
+  if (features.memoTags && !fx && !features.oneScreen && !pick && !select) {
+    return <MemoTags stack={stack} onStack={setStack} onSelect={(only) => setSelect({ only })} />;
+  }
+  return <ClassicLibrary start={select} onEnd={() => setSelect(null)} />;
+}
+
+function ClassicLibrary({ start, onEnd }: { start?: { only?: string[] } | null; onEnd?: () => void }) {
   // pick: 묶음 상세 ‘＋ 자료 추가’에서 왔다(선택 모드로 열고 그 묶음을 미리 고른다).
   const { pick } = useScreenParams<{ pick?: string }>();
   const cards = useMaterials();
@@ -31,7 +72,7 @@ export default function Library() {
   const fixture = fx?.librarySelect;
   // null = 선택 모드가 아님(Figma C5·M5)
   const [selected, setSelected] = useState<Set<string> | null>(
-    fixture ? new Set(fixture.selected) : fx?.selected ? new Set(fx.selected) : null,
+    fixture ? new Set(fixture.selected) : fx?.selected ? new Set(fx.selected) : start ? new Set() : null,
   );
   // 선택 모드 안에서 찾기. 결과가 있으면 그 결과가 ‘현재 결과’다.
   const [query, setQuery] = useState(fixture?.query ?? '');
@@ -40,8 +81,13 @@ export default function Library() {
   const found = useRef(new Set<string>(fixture?.hits?.map((c) => c.id)));
   // 늦게 온 이전 찾기 응답이 새 결과를 덮지 않게 마지막 요청만 반영한다.
   const searches = useRef(0);
+  // 보관함 한마디(features.libraryBrief)의 ‘묶음에 없는 자료 골라 담기’: 선택 모드의 목록을 이 자료로 좁힌다.
+  const [only, setOnly] = useState<Set<string> | null>(start?.only ? new Set(start.only) : null);
   const end = () => {
+    // 보관함 대화에서 연 고르기 화면이면 대화로 돌아간다.
+    onEnd?.();
     setSelected(null);
+    setOnly(null);
     setQuery('');
     setHits(null);
     found.current.clear();
@@ -53,7 +99,10 @@ export default function Library() {
   const bundling = useAddToBundle((bundleId) => {
     end();
     // 묶음 상세에서 왔으면 그 묶음으로 돌아간다(이미 열려 있으면 새로 쌓지 않는다).
-    if (pick) router.navigate({ pathname: '/bundle/[id]', params: { id: bundleId } });
+    // 묶음 쓰기(features.bundleChecklist): 담은 뒤에는 그 묶음으로 가서 이어서 쓴다.
+    // 보관함의 묶음(features.libraryBundles): 보관함에서 골라 담았으면 보관함의 그 묶음을 보인다(묶음 상세로 떠나지 않는다).
+    if (!pick && features.libraryBundles && features.libraryPanes) showBundle(bundleId);
+    else if (pick || features.bundleChecklist) router.navigate({ pathname: '/bundle/[id]', params: { id: bundleId } });
   });
   const hideSave = useHideSave();
   const selecting = selected !== null;
@@ -80,7 +129,36 @@ export default function Library() {
     setHits(next);
   }
 
-  const visible = hits && hits !== 'unavailable' ? hits : cards;
+  const visible = hits && hits !== 'unavailable' ? hits : only ? cards.filter((c) => only.has(c.id)) : cards;
+  // 종류 걸러 보기 + 날짜별 묶음 목록
+  const [filter, setFilter] = useState('all');
+  const count = (f: string) => cards.filter((c) => match(c, f)).length;
+  const match = (c: Card, f: string) =>
+    f === 'all' || (f === 'pending' ? !!c.badge : f === 'etc' ? !c.badge && !(c.targetType && c.targetType in TYPE_FILTERS) : c.targetType === f);
+  // 그룹 보기: 최근(날짜) | 지역 | 종류 | 출처
+  // 카테고리 보관함(features.categoryLibrary): 처음부터 종류 카테고리로 연다.
+  // 한 화면(features.oneScreen): 카테고리는 홈에 있으므로 이 화면은 ‘전체 자료’(최근 저장순 목록과 선택)만 맡는다.
+  const [view, setView] = useState<LibraryView>(features.categoryLibrary && !features.oneScreen ? 'kind' : 'recent');
+  // 서버의 자료별 정리 값(지역 두 단계·큰 종류). 못 받으면 null이고 예전 낱말 규칙으로 묶는다.
+  const facets = useFacets(usesFacets, cards.filter((c) => c.badge).length);
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  let groups: Group<Card>[] = [];
+  if (view === 'recent') {
+    for (const c of cards.filter((c) => match(c, filter))) {
+      const name = dayGroup(c.savedAt);
+      if (groups.at(-1)?.name === name) groups.at(-1)!.cards.push(c);
+      else groups.push({ name, cards: [c] });
+    }
+  } else {
+    groups = viewGroups(view, cards, facets);
+  }
+  const categories = features.categoryLibrary && !selected && cards.length > 0 && view !== 'recent';
+  const filters = [
+    { key: 'all', label: `전체 ${cards.length}` },
+    ...Object.keys(TYPE_FILTERS).map((k) => ({ key: k, label: `${TARGET_TYPE[k]} ${count(k)}` })),
+    { key: 'etc', label: `기타 ${count('etc')}` },
+    { key: 'pending', label: `정리 중 ${count('pending')}` },
+  ].filter((f) => f.key === 'all' || f.key === filter || !f.label.endsWith(' 0'));
   // 지워졌거나 목록에서 빠진 자료는 선택에서도 뺀다.
   const present = new Set(cards.map((c) => c.id));
   const chosen = selected ? [...selected].filter((id) => present.has(id) || found.current.has(id)) : [];
@@ -96,15 +174,36 @@ export default function Library() {
 
   return (
     <SafeAreaView style={styles.screen} edges={[]}>
-      <FlatList
-        data={selected && hits === 'unavailable' ? [] : visible}
-        keyExtractor={(card) => card.id}
+      <FlatList<Card | Group<Card>>
+        // 카테고리 보관함: 그룹은 목록 대신 머리의 카테고리 타일로 보인다(날짜순·목적 보기는 목록 그대로).
+        data={selected ? (hits === 'unavailable' ? [] : visible) : categories ? [] : groups}
+        keyExtractor={(row) => ('id' in row ? row.id : `g:${row.name}`)}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item }) =>
-          selected ? (
-            <MaterialCard card={item} selected={selected.has(item.id)} onPress={() => toggle(item.id)} />
+          'id' in item ? (
+            <MaterialCard card={item} selected={selected?.has(item.id)} onPress={selected ? () => toggle(item.id) : undefined} />
           ) : (
-            <MaterialCard card={item} />
+            <View style={styles.group}>
+              <Pressable
+                style={styles.groupHead}
+                onPress={() => view !== 'recent' && setClosed((s) => toggled(s, item.name) ?? new Set())}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: !closed.has(item.name) }}
+              >
+                <Text style={[view === 'recent' ? type.label : type.bodyStrong, view === 'recent' ? styles.muted : styles.title]}>
+                  {item.name} · {item.cards.length}
+                </Text>
+                {view !== 'recent' && (
+                  <View style={closed.has(item.name) ? undefined : styles.up}>
+                    <Icon name="down" color={colors.textSecondary} size={size.icon18} />
+                  </View>
+                )}
+              </Pressable>
+              {'note' in item && typeof item.note === 'string' && item.note ? <Text style={[type.caption, styles.secondary]}>{item.note}</Text> : null}
+              {!closed.has(item.name) && <View style={styles.groupCard}>
+                <GroupRows group={item} facets={facets} fold={view !== 'recent'} />
+              </View>}
+            </View>
           )
         }
         ListHeaderComponent={
@@ -134,7 +233,7 @@ export default function Library() {
               />
               {hits === 'unavailable' && <Text style={[type.caption, styles.muted]}>연결되면 찾을 수 있어요.</Text>}
               <RangeRow
-                text={`${hits ? '현재 검색 결과' : '보관함'} ${hits === 'unavailable' ? 0 : visible.length}개 중 ${shownChosen}개`}
+                text={`${hits ? '현재 검색 결과' : only ? (start ? '꺼내 놓은 자료' : '묶음에 없는 자료') : '보관함'} ${hits === 'unavailable' ? 0 : visible.length}개 중 ${shownChosen}개`}
                 onAll={() => selectAll(true)}
                 onNone={() => selectAll(false)}
               />
@@ -150,9 +249,10 @@ export default function Library() {
           ) : (
             // D1 130:1218 보관함 홈
             <View style={styles.head}>
+              {features.oneScreen && <BackToHome />}
               <View style={styles.header}>
                 <Text style={[type.title, styles.title]} accessibilityRole="header">
-                  보관함
+                  {features.oneScreen ? `전체 자료 ${cards.length}` : '보관함'}
                 </Text>
                 {cards.length > 0 && (
                   <Pressable onPress={() => setSelected(new Set())} accessibilityRole="button" hitSlop={8}>
@@ -160,26 +260,97 @@ export default function Library() {
                   </Pressable>
                 )}
               </View>
+              <LibrarySwitch current="library" />
               <OfflineBanner />
               <BudgetBanner cards={cards} />
+              {!features.separate && <AgentReport cards={cards} />}
+              {features.libraryBrief && !fx && !features.oneScreen && (
+                <LibraryBrief
+                  cards={cards}
+                  groups={groups}
+                  view={view}
+                  facets={facets}
+                  onPick={(ids) => {
+                    setOnly(new Set(ids));
+                    setSelected(new Set());
+                  }}
+                />
+              )}
+              {/* 겹치는 기능 줄이기(features.lean): 검색은 홈에 있다(둘 다 같은 다시 찾기 화면을 연다). */}
+              {!features.lean && (
               <View style={styles.searchRow}>
                 <View style={styles.searchField}>
                   <SearchBar variant="library" />
                 </View>
-                <NarrowButton onPress={() => router.push({ pathname: '/search', params: { narrow: '1' } })} />
+                {/* 단순한 화면(features.simpleUi): 좁혀 찾기와 자주 나온 말은 검색 칸을 누르면 나오는 다시 찾기 화면에 있다. */}
+                {!features.simpleUi && (
+                  <NarrowButton onPress={() => router.push({ pathname: '/search', params: { narrow: '1' } })} />
+                )}
               </View>
-              <QuickTerms title="내 보관함에서 자주 나온 말" variant="library" />
+              )}
+              {!features.simpleUi && <QuickTerms title="내 보관함에서 자주 나온 말" variant="library" />}
               {cards.length > 0 && (
-                <View style={styles.recent}>
-                  <Text style={[type.heading, styles.title]}>최근 저장</Text>
-                  <Text style={[type.caption, styles.muted]}>자료 {cards.length}</Text>
-                </View>
+                <>
+                  {/* 단순한 화면: 보기 탭 다섯 개와 거르기 칩을 ‘보기’ 버튼 하나(아래 시트)로 모은다. */}
+                  {features.simpleUi && !features.oneScreen && (
+                    <ViewPicker
+                      // 보관함 한마디가 자료 수를 말하므로 이 줄은 카테고리 수를 적는다.
+                      title={features.libraryBrief && !fx && categories ? `카테고리 ${groups.length}` : undefined}
+                      count={cards.length}
+                      views={LIBRARY_VIEWS}
+                      view={view}
+                      onView={(k) => setView(k as LibraryView)}
+                      // 겹치는 기능 줄이기: 장소·상품으로 거르기는 ‘종류별’ 보기와 겹쳐 뺀다.
+                      filters={features.lean ? [] : filters}
+                      filter={filter}
+                      onFilter={setFilter}
+                    />
+                  )}
+                  {!features.simpleUi && (
+                    <>
+                  <View style={styles.recent}>
+                    <Text style={[type.heading, styles.title]}>최근 저장</Text>
+                    <Text style={[type.caption, styles.muted]}>자료 {cards.length}</Text>
+                  </View>
+                  <View style={styles.views}>
+                    {LIBRARY_VIEWS.map(({ key: k, label }) => (
+                      <Pressable
+                        key={k}
+                        style={[styles.viewTab, view === k && styles.viewTabOn]}
+                        onPress={() => setView(k)}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: view === k }}
+                      >
+                        <Text style={[view === k ? type.bodyStrong : type.body, view === k ? styles.text : styles.secondary]}>
+                          {label}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                    </>
+                  )}
+                  {!features.simpleUi && view === 'recent' && <View style={styles.filters}>
+                    {filters.map((f) => (
+                      <Chip
+                        key={f.key}
+                        compact
+                        variant={filter === f.key ? 'selected' : 'card'}
+                        label={f.label}
+                        onPress={() => setFilter(f.key)}
+                        accessibilityState={{ selected: filter === f.key }}
+                      />
+                    ))}
+                  </View>}
+                  {categories && <CategoryGrid view={view} groups={groups} />}
+                </>
               )}
             </View>
           )
         }
         ListEmptyComponent={
-          <Text style={[type.body, styles.empty]}>{selected && hits ? '찾은 자료가 없어요.' : '저장한 자료가 여기에 모여요.'}</Text>
+          categories ? undefined : (
+            <Text style={[type.body, styles.empty]}>{selected && hits ? '찾은 자료가 없어요.' : features.agentWords ? '맡긴 자료가 여기에 모여요.' : '저장한 자료가 여기에 모여요.'}</Text>
+          )
         }
         contentContainerStyle={[styles.content, { paddingTop: screenTop(insets.top) }]}
       />
@@ -210,7 +381,24 @@ export default function Library() {
   );
 }
 
+
+const TYPE_FILTERS = { place: true, product: true, content: true };
+
 const styles = StyleSheet.create({
+  group: { gap: space.s6 },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: space.s8 },
+  up: { transform: [{ rotate: '180deg' }] },
+  views: {
+    flexDirection: 'row',
+    backgroundColor: colors.statusNeutralBg,
+    borderRadius: radius.control,
+    padding: space.s4,
+    gap: space.s4,
+  },
+  viewTab: { flex: 1, alignItems: 'center', paddingVertical: space.s8, borderRadius: radius.thumb },
+  viewTabOn: { backgroundColor: colors.bgPage },
+  groupCard: { backgroundColor: colors.bgPage, borderRadius: radius.card, paddingHorizontal: space.s14, paddingVertical: space.s4 },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s6 },
   screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { paddingHorizontal: space.s16, paddingBottom: 160, gap: space.s14 },
   head: { gap: space.s14 },

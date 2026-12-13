@@ -9,7 +9,7 @@ import type { SuggestionDetail } from '../../core/store';
 import { Button } from '../../design';
 import { useFixture, useScreenParams } from '../../fixture';
 import { MaterialCard, serverCard } from '../../materials';
-import { colors, radius, screenTop, size, space, type } from '../../ui';
+import { colors, radius, screenTop, sheet, size, space, type } from '../../ui';
 
 type Answer = 'review' | 'confirm' | 'reject' | 'later';
 type Failure = { title: string; body: string; retry: () => void };
@@ -189,6 +189,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s14,
     paddingVertical: space.s16,
     gap: space.s10,
+    ...sheet,
   },
   clues: { color: colors.statusInfoText },
   name: { gap: space.s6 },

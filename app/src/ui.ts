@@ -1,4 +1,5 @@
 import type { TextStyle } from 'react-native';
+import { features } from './features';
 
 // Figma(repick, QrCMwDaMt0TSoDjQaSBnRd) 변수·글자 스타일과 같은 값. 시안과 같게 구현한다(#112). 값을 바꾸려면 Figma를 먼저 바꾼다.
 // 색 키 규칙: Figma 변수 이름의 '/'·'-'를 없애고 camelCase로 쓴다(bg/page → bgPage, status/info-bg → statusInfoBg).
@@ -173,7 +174,8 @@ export const size = {
   /** 보완 사진 촬영 후 미리보기 높이(S2 108:1002, 모서리 radius.panel) */
   capturePreview: 380,
   /** 헤더 줄 안의 빈 Frame 높이(131:1419·108:945 등). 같은 화면의 다른 프레임과 다르면 오케스트레이터 결정을 따른다. */
-  headerSpacer: 100,
+  // 화면 머리 통일(features.unifiedHeads): 다른 화면의 머리 줄과 같은 높이로 맞춘다(시안 값은 100).
+  headerSpacer: features.unifiedHeads ? 28 : 100,
   /** 설정 줄의 아이콘 상자(115:991) */
   rowIcon: 40,
   /** 첫 실행 화면 위 여백(115:959) */
@@ -193,6 +195,10 @@ export const size = {
   sharePreviewImage: 110,
   /** 보내지 못한 자료 줄의 썸네일(B3 120:1118, 모서리 radius.thumb) */
   pendingThumb: 52,
+  /** 보관함 정리함의 카테고리 줄 너비(features.libraryPanes, 시안 없음) */
+  categoryRail: 84,
+  /** 에이전트 추천에 보이는 메모 이름표의 가장 큰 너비(features.clearAsk, 시안 없음) */
+  askMemo: 150,
   /** 카메라 미리보기 높이(88:1008·131:1495·89:938) */
   cameraFrame: 520,
   /** 셔터 지름·테두리(88:1018) */
@@ -241,3 +247,10 @@ export const unsupportedOpacity = 0.45;
 export const heldOpacity = 0.55;
 
 export const screenTop = (insetTop: number) => insetTop + 56 - 47;
+
+/**
+ * 종이 표면 통일(features.sheetSurface): 내용을 담는 카드 스타일 끝에 펼쳐 넣는다(`...sheet`).
+ * 켜져 있으면 테두리 없는 흰 종이가 되고, 꺼져 있으면 아무것도 바꾸지 않는다. 적는 칸에는 쓰지 않는다.
+ * 바탕이 흰 화면(정리 정보 수정·지도 정보·공유 페이지 만들기 같은 입력 화면)의 카드에도 쓰지 않는다(흰 종이가 바탕에 묻힌다).
+ */
+export const sheet = features.sheetSurface ? ({ borderWidth: 0, backgroundColor: colors.bgPage } as const) : {};

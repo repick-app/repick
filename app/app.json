@@ -73,6 +73,16 @@
         }
       ],
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "근처에 맡겨 둔 곳을 알려 드릴 때 지금 위치를 써요.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {

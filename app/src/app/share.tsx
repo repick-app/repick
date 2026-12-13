@@ -1,3 +1,4 @@
+import { word } from '../words';
 import { router } from 'expo-router';
 import { useShareIntentContext } from 'expo-share-intent';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -7,7 +8,9 @@ import { store } from '../core/expo';
 import { planShare } from '../core/share';
 import { SaveError } from '../core/store';
 import { Band, Button, StatusBadge } from '../design';
+import { features } from '../features';
 import { useFixture } from '../fixture';
+import { MemoField, withMemo } from '../memoField';
 import { Icon } from '../icons';
 import { useOnline } from '../materials';
 import { colors, radius, size, space, type } from '../ui';
@@ -33,6 +36,8 @@ export default function Share() {
   // 다시 시도할 때 이미 처리한 자료를 또 저장하지 않도록 처리한 수를 기억한다.
   const doneCount = useRef(0);
   const [tooLarge, setTooLarge] = useState(0);
+  // 받은 사진·링크에 붙는 한마디(글은 글 자체가 메모라 붙이지 않는다)
+  const [memo, setMemo] = useState('');
 
   useEffect(() => () => clearTimeout(closeTimer.current), []);
 
@@ -70,7 +75,7 @@ export default function Share() {
     try {
       for (const material of plan.materials.slice(doneCount.current)) {
         try {
-          await store.save(material);
+          await store.save(withMemo(material, memo));
         } catch (e) {
           // 너무 큰 사진은 다시 시도해도 안 되니 빼고 다음 것을 저장한다.
           if (!(e instanceof SaveError && e.reason === 'too_large')) throw e;
@@ -134,7 +139,7 @@ export default function Share() {
         <View style={[styles.handle, styles.handleWide]} />
         <View style={styles.header}>
           <Text style={[type.heading, styles.primaryText, styles.title]}>
-            repick에 저장
+            {word('repick에 맡기기', 'repick에 저장')}
           </Text>
           <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="닫기" hitSlop={8}>
             <Icon name="x-22" color={colors.textSecondary} size={size.icon22} />
@@ -198,6 +203,11 @@ export default function Share() {
                 사진마다 따로 저장돼요. 저장하면 보던 화면으로 돌아가고, 정리는 repick에서 이어서 해요.
               </Text>
             )}
+            {features.memoAnywhere && plan.materials.some((m) => m.kind !== 'text') && (
+              <View style={styles.fill}>
+                <MemoField value={memo} onChange={setMemo} disabled={state === 'saving'} />
+              </View>
+            )}
           </>
         )}
         {state === 'failed' ? (
@@ -209,9 +219,9 @@ export default function Share() {
           plan.materials.length > 0 && (
             <Button
               label={
-                images.length > 1 ? `${plan.refused > 0 ? '사진 ' : ''}${images.length}장 저장` : '저장'
+                images.length > 1 ? `${plan.refused > 0 ? '사진 ' : ''}${images.length}장 ${word('맡기기', '저장')}` : word('맡기기', '저장')
               }
-              accessibilityLabel={images.length > 1 ? `${images.length}장 저장` : '저장'}
+              accessibilityLabel={images.length > 1 ? `${images.length}장 ${word('맡기기', '저장')}` : word('맡기기', '저장')}
               disabled={state === 'saving'}
               onPress={save}
               style={styles.fill}

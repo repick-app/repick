@@ -20,6 +20,29 @@ logging:
 
 # 시작값. 실제 운영 수치는 정하지 않았다(명세 #43 ‘수치를 정하지 않은 설정값’).
 repick:
+  # 기능 스위치. false로 두면 그 기능만 꺼지고 나머지는 그대로 동작한다(실행할 때 --repick.features.<이름>=false로도 끈다).
+  # 기능마다 스위치·파일·커밋은 docs/features.md에 있다. 앱 쪽 스위치는 app/src/features.ts다.
+  features:
+    # 정리할 때 이 보관함의 기존 분류값을 모델에 보여 주고 같은 뜻이면 그 값을 다시 쓰게 한다.
+    class-vocabulary: true
+    # 정리할 때 대상마다 아래 broad-kinds 목록에서 큰 종류 하나를 종류 분류로 함께 넣게 한다.
+    broad-kinds: true
+    # 보관함을 묶어 보는 데 쓰는 자료별 값(분류·출처·대상·묶음)을 주는 읽기 전용 API(/api/material-facets).
+    material-facets: true
+    # 검색어에 낱말이 둘 이상이면 낱말마다 찾아 합친다(전체 일치 → 모든 낱말 일치 → 가장 많은 낱말 일치 순).
+    multi-word-search: true
+    # 사용자가 자기 말로 적은 정리 기준을 저장하고(/api/agent/rules) 정리할 때마다 따르게 한다.
+    my-rules: true
+    # 사용자가 분류를 직접 고친 최근 예를 다음 정리에 보여 줘 같은 고침을 되풀이하지 않게 한다.
+    learn-corrections: true
+    # 말하듯 적은 검색어의 낱말이 그대로는 맞지 않으면 조사를 떼고 한 번 더 찾는다(‘후쿠오카에서’ → ‘후쿠오카’).
+    spoken-query: true
+    # 사진·글 자료에 사용자가 남긴 메모를 정리할 때 단서로 쓴다(링크 자료의 메모는 원래 쓰인다).
+    memo-clue: true
+    # 에이전트가 배운 것(고친 분류의 최근 예, 자주 쓰는 분류값)을 사용자에게 보여 주는 읽기 전용 API(/api/agent/state).
+    agent-state: true
+  # 큰 종류 목록(쉼표로 구분). 보관함 ‘종류’로 묶어 보기의 그룹 이름이 된다. 바꾸면 그 뒤에 정리되는 자료부터 적용된다.
+  broad-kinds: 음식점, 카페·디저트, 술집·바, 숙소, 관광·명소, 매장·쇼핑, 패션, 뷰티, 식품, 생활·주방, 가전·디지털, 책·글, 영상·음악, 행사·공연
   auth:
     session-ttl: 90d
     # 소셜 로그인 nonce(서버가 로그인마다 주는 일회용 값)의 유효 시간

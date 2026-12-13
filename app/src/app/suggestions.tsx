@@ -1,3 +1,5 @@
+import { AgentEmpty } from '../agentWay';
+import { features } from '../features';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -156,11 +158,14 @@ export default function Suggestions() {
               onPress={() => openQuestion(q)}
             />
           ))}
-          {empty && (
-            <Text style={[type.body, styles.empty]}>
-              {'아직 제안이 없어요.\n서로 다른 자료가 같은 지역·주제로 모이면 여기에서 물어볼게요.'}
-            </Text>
-          )}
+          {empty &&
+            (features.agentWay ? (
+              <AgentEmpty text="아직 제안할 묶음이 없어요. 서로 다른 자료가 같은 지역·주제로 모이면 여기서 여쭤볼게요." />
+            ) : (
+              <Text style={[type.body, styles.empty]}>
+                {'아직 제안이 없어요.\n서로 다른 자료가 같은 지역·주제로 모이면 여기에서 물어볼게요.'}
+              </Text>
+            ))}
           {ready!.dismissed > 0 && (
             <Band
               tone="neutral"
@@ -203,7 +208,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgGround },
   content: { paddingHorizontal: space.s16, paddingBottom: 40, gap: space.s14 },
   // 시안 헤더 줄은 빈 Frame(130:1358, 높이 100) 때문에 높이가 100이다.
-  header: { height: 100, flexDirection: 'row', alignItems: 'center' },
+  // 다른 화면의 머리 줄과 같은 공통 값을 쓴다(화면 머리 통일이 꺼져 있으면 시안 값 100).
+  header: { height: size.headerSpacer, flexDirection: 'row', alignItems: 'center' },
   back: { flexDirection: 'row', alignItems: 'center', gap: space.s6 },
   text: { color: colors.textPrimary },
   muted: { color: colors.textMuted },

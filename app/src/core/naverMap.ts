@@ -19,6 +19,17 @@ const join = (parts: (string | null | undefined)[], sep: string) => parts.filter
 /** 지도에서 찾을 말: 주소가 있으면 주소, 아니면 이름과 지역 */
 export const searchQuery = (info: MapInfo) => info.address || join([info.placeName, info.regionText], ' ');
 
+/** 확인된 지도 정보가 없는 장소를 찾을 검색 단서: 이름과 지역뿐이다(검색 결과가 그 장소라는 뜻은 아니다). */
+export const searchClue = (name: string, region?: string | null): MapInfo => ({
+  kind: 'search_clue',
+  placeName: name,
+  regionText: region ?? null,
+  url: null,
+  lat: null,
+  lng: null,
+  address: null,
+});
+
 /** app: 먼저 여는 주소, web: 대체 수단 ‘웹 지도’ */
 export function mapLaunch(info: MapInfo): { app: string; web: string } {
   if (info.kind === 'map_link' && info.url) return { app: info.url, web: info.url };

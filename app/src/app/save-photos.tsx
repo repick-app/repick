@@ -1,10 +1,13 @@
+import { word } from '../words';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { store } from '../core/expo';
 import { SaveError } from '../core/store';
 import { Band, Toggle } from '../design';
+import { features } from '../features';
 import { useFixture } from '../fixture';
+import { MemoField, withMemo } from '../memoField';
 import { type PickedPhoto, lastPicked, toNewMaterial } from '../photos';
 import { DeviceFullSheet, type Failure, FailureBand, SaveButtons, SaveScreen, failureOf } from '../saving';
 import { colors, radius, size, space, type } from '../ui';
@@ -27,6 +30,8 @@ export default function SavePhotos() {
   );
   const [failure, setFailure] = useState<Failure>(fixture?.failure ?? null);
   const [busy, setBusy] = useState(false);
+  // 고른 사진 모두에 붙는 한마디(보완 사진에는 붙이지 않는다)
+  const [memo, setMemo] = useState('');
   const savable = items.filter((item) => !item.refused);
 
   // 장마다 따로 저장한다. 저장된 사진은 목록에서 빼서, 다시 저장할 때 남은 것만 저장한다.
@@ -36,7 +41,7 @@ export default function SavePhotos() {
     let left = items;
     for (const item of savable) {
       try {
-        await store.save(toNewMaterial(item, 'photo_import', item.useLocation, supplementFor));
+        await store.save(withMemo(toNewMaterial(item, 'photo_import', item.useLocation, supplementFor), supplementFor ? '' : memo));
         left = left.filter((x) => x.key !== item.key);
       } catch (e) {
         const reason = refusal(e);
@@ -60,8 +65,8 @@ export default function SavePhotos() {
         <SaveButtons
           label={
             failure === 'retry'
-              ? '다시 저장'
-              : `${savable.length}장 ${supplementFor ? '저장하고 알아보기' : '저장'}`
+              ? word('다시 맡기기', '다시 저장')
+              : `${savable.length}장 ${supplementFor ? word('맡기고 알아보기', '저장하고 알아보기') : word('맡기기', '저장')}`
           }
           onSave={save}
           disabled={busy || savable.length === 0}
@@ -93,6 +98,9 @@ export default function SavePhotos() {
           </View>
         ))}
       </ScrollView>
+      {features.memoAnywhere && !supplementFor && items.length > 0 && (
+        <MemoField value={memo} onChange={setMemo} disabled={busy} />
+      )}
       {failure === 'retry' ? (
         <FailureBand body="기기에 저장하지 못했어요." />
       ) : (

@@ -1,3 +1,5 @@
+import { features } from '../features';
+import { AgentEmpty } from '../agentWay';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -78,7 +80,11 @@ export default function Pending() {
           <Text style={[type.caption, styles.muted]}>앱을 열어 두면 연결됐을 때 이어서 보내요. 서버에 보낼 때까지 이 기기에만 있어요.</Text>
         )}
         {items.length === 0 ? (
-          <Text style={[type.body, styles.empty]}>모든 자료를 보냈어요.</Text>
+          features.agentWay ? (
+            <AgentEmpty text="보내지 못한 자료가 없어요. 맡기신 것은 모두 서버에 보내 두었어요." />
+          ) : (
+            <Text style={[type.body, styles.empty]}>모든 자료를 보냈어요.</Text>
+          )
         ) : (
           <View style={styles.card}>
             {items.map((item) => {

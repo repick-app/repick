@@ -10,6 +10,7 @@ import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isOnline, session, store } from '../core/expo';
 import type { SessionState } from '../core/session';
+import { features } from '../features';
 import { useFixture } from '../fixture';
 import { colors, radius, size, space, type } from '../ui';
 
@@ -113,10 +114,18 @@ function App() {
           <Stack.Screen name="share" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save" options={{ presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' }} />
           <Stack.Screen name="save-text" options={{ presentation: 'modal' }} />
+          {/* 메모 쓰기(features.memoCompose): 메모 탭의 ‘＋ 새 메모’가 연다. */}
+          <Stack.Screen name="note" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="revisit" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="peek" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save-link" options={{ presentation: 'modal' }} />
           <Stack.Screen name="save-photos" options={{ presentation: 'modal' }} />
           <Stack.Screen name="camera" options={{ presentation: 'fullScreenModal' }} />
-          <Stack.Screen name="material/[id]" />
+          {/* 모달(꺼내 보기·다시 보기) 위에서 열면 over=1을 받아 모달로, 그 밖에서는 보통 화면으로 연다. */}
+          <Stack.Screen
+            name="material/[id]"
+            options={({ route }) => ({ presentation: (route.params as { over?: string } | undefined)?.over ? 'modal' : 'card' })}
+          />
           <Stack.Screen name="edit/[id]" options={{ presentation: 'modal' }} />
           <Stack.Screen name="review" />
           <Stack.Screen name="target/[id]" />
@@ -140,7 +149,7 @@ function App() {
         {/* 같은 id라 새 링크는 화면을 쌓지 않고 이 화면의 프레임만 바꾼다(이전 프레임의 열린 시트가 남지 않게). */}
         <Stack.Screen name="design/[frame]" dangerouslySingular={() => 'design'} />
       </Stack>
-      {notice && <NoticeToast text={notice} aboveTabs={segments[0] === '(tabs)'} />}
+      {notice && <NoticeToast text={notice} aboveTabs={segments[0] === '(tabs)' && !features.oneScreen} />}
     </AuthState.Provider>
   );
 }

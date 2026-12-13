@@ -8,7 +8,9 @@ import type { BundleCard, BundleChoices, SuggestionList } from './core/store';
 import { type Card, MaterialCard } from './materials';
 import { type Fixture, useFixture } from './fixture';
 import { Button } from './design';
-import { colors, radius, size, space, type } from './ui';
+import { features } from './features';
+import { Icon } from './icons';
+import { colors, radius, sheet, size, space, type } from './ui';
 
 /** 서버 읽기 하나를 화면에 올 때와 자료·묶음이 바뀔 때마다 다시 읽는다(늦게 온 이전 응답은 버린다). */
 function useLive<K extends 'bundles' | 'suggestions'>(key: K, read: () => Promise<NonNullable<Fixture[K]>>) {
@@ -66,7 +68,12 @@ export function BackHeader({ title, right }: { title: string; right?: ReactNode 
   return (
     <View style={styles.header}>
       <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="뒤로" hitSlop={8}>
-        <Text style={[type.heading, styles.primaryText]}>←</Text>
+        {/* 화면 머리 통일(features.unifiedHeads): 다른 화면과 같은 뒤로 아이콘을 쓴다. */}
+        {features.unifiedHeads ? (
+          <Icon name="back" color={colors.textPrimary} size={size.icon} />
+        ) : (
+          <Text style={[type.heading, styles.primaryText]}>←</Text>
+        )}
       </Pressable>
       <Text style={[type.heading, styles.headerTitle]} numberOfLines={1}>
         {title}
@@ -207,6 +214,7 @@ export function NameForm({
   failedText,
   onSubmit,
   onCancel,
+  placeholder = '묶음 이름',
 }: {
   label: string;
   initial?: string;
@@ -215,6 +223,8 @@ export function NameForm({
   failedText: string;
   onSubmit: (name: string) => Promise<void>;
   onCancel: () => void;
+  /** 이름 칸의 안내 글(내 카테고리가 같은 칸을 쓴다) */
+  placeholder?: string;
 }) {
   const [name, setName] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -241,7 +251,7 @@ export function NameForm({
         onChangeText={setName}
         autoFocus={!initialFailed}
         maxLength={100}
-        placeholder="묶음 이름"
+        placeholder={placeholder}
         accessibilityLabel={label}
         onSubmitEditing={() => !empty && !busy && void save()}
       />
@@ -498,6 +508,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     borderWidth: size.border,
     borderRadius: radius.card,
+    ...sheet,
   },
   thumbs: { flexDirection: 'row', gap: space.s4 },
   // 시안 썸네일 28×36, 빈 묶음 92×36(52:539, 52:571)
@@ -520,6 +531,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.s14,
     paddingVertical: space.s12,
     gap: space.s8,
+    ...sheet,
   },
   input: {
     borderColor: colors.borderSubtle,
