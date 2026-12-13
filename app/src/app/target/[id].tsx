@@ -170,7 +170,7 @@ export default function Target() {
                 <Text style={[type.body, styles.muted]}>{target.kinds.values.map((k) => k.value).join(' · ')}</Text>
               )}
             </View>
-            {/* [로컬 시연 전용] 진행 상태 + 종류별 바로가기 */}
+            {/* 진행 상태 + 종류별 바로가기 */}
             {features.nextSteps && (
               <TargetNextSteps
                 id={id}

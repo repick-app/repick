@@ -21,7 +21,7 @@ export type Card = {
   given?: string;
   badge?: string;
   image?: ImageRef;
-  // [로컬 시연 전용 — 커밋 금지] 보관함 줄의 대상 이름·종류
+  // 보관함 줄의 대상 이름·종류
   targets?: string;
   targetType?: string;
   targetKind?: string;
@@ -391,7 +391,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.s8 },
 });
 
-// ───────── [로컬 시연 전용 — 커밋 금지] 보관함 압축 목록 ─────────
+// ───────── 보관함 압축 목록 ─────────
 
 export const TARGET_TYPE: Record<string, string> = { place: '장소', product: '상품', content: '콘텐츠', info: '일반 정보', other: '기타' };
 

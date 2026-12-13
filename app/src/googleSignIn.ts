@@ -10,7 +10,7 @@ const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
  * nonce는 서버가 이 로그인에 준 값이며 SDK가 그대로 토큰의 nonce에 담는다.
  */
 export async function obtainGoogleIdToken(nonce: string): Promise<ProviderOutcome> {
-  // [로컬 시연 전용 — 커밋 금지] 개발 빌드는 서버의 시연 로그인(REPICK_DEV_LOGIN=1)을 쓴다.
+  // 개발 빌드(__DEV__)는 Google 대신 서버의 시연 로그인(REPICK_DEV_LOGIN=1)을 쓴다. 출시 빌드에는 들어가지 않는다.
   if (__DEV__) return { type: 'token', idToken: `dev:${nonce}` };
   if (!webClientId) return { type: 'unavailable' };
   // 이 모듈이 없는 예전 개발 빌드에서도 로그인 화면이 열리도록 누를 때 불러온다.

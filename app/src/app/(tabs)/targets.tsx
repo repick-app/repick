@@ -37,7 +37,7 @@ const day = (iso?: string | null) => {
 // repick/대상 카드(65:737). 검색 결과면 아래에 일치 근거 띠(66:943)가 붙는다.
 function Card({ card, progress }: { card: TargetCard; progress?: Progress }) {
   const linked = day(card.lastLinkedAt);
-  // [로컬 시연 전용] 진행 상태를 맨 앞에 붙인다.
+  // 진행 상태를 맨 앞에 붙인다.
   const done = progress === 'done' ? '✓ 해 봄' : progress === 'want' ? '할 일' : null;
   const meta =
     card.materialCount > 0
@@ -79,7 +79,7 @@ export default function Targets() {
   const [sorting, setSorting] = useState(fixture?.sortSheet ?? false);
   const [emptyOpen, setEmptyOpen] = useState(fixture?.emptyOpen ?? false);
   const [reload, setReload] = useState(0);
-  // [로컬 시연 전용] 진행 상태 거르기(기기에 저장한 값)
+  // 진행 상태 거르기(기기에 저장한 값)
   const [stage, setStage] = useState<'all' | 'want' | 'done'>('all');
 
   // 검색어는 입력이 멈춘 뒤 찾는다.

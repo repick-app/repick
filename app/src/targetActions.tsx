@@ -1,4 +1,4 @@
-// [로컬 시연 전용 — 커밋 금지] 대상 바로가기(검색·지도·쇼핑)와 진행 상태(가고 싶어요 → 가 봤어요).
+// 대상 바로가기(검색·지도·쇼핑)와 진행 상태(가고 싶어요 → 가 봤어요).
 // 진행 상태는 서버 API가 없어 이 기기에만 저장한다(expo-secure-store).
 import * as SecureStore from 'expo-secure-store';
 import { useEffect, useState } from 'react';

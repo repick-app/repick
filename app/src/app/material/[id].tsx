@@ -514,7 +514,7 @@ export default function MaterialDetail() {
             {detail.processing === 'processing' && !band && <Text style={[type.caption, styles.muted]}>저장됨 · 정리 중</Text>}
             {detail.snapshot.kind === 'image' &&
               (detail.image ? (
-                // [로컬 시연 전용 — 커밋 금지] 정리 결과가 있으면 원본은 짧은 미리보기로 접어 결과가 첫 화면에 보이게 한다.
+                // 정리 결과가 있으면 원본은 짧은 미리보기로 접어 결과가 첫 화면에 보이게 한다.
                 <Pressable onPress={() => setFullImage(!fullImage)} accessibilityRole="button" accessibilityLabel={fullImage ? '원본 접기' : '원본 전체 보기'}>
                   <Image
                     source={detail.image}
