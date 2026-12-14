@@ -1,4 +1,4 @@
-# 데이터 모델 v1 — 최소 설계 (2026-11-03)
+# 데이터 모델 v1 — 최소 설계
 
 [#43 repick 첫 MVP 명세](https://github.com/repick-app/repick/issues/43)가 요구하는 동작을 가장 적은 테이블로 지키는 데이터 모델이다. 결정 티켓은 [#73](https://github.com/repick-app/repick/issues/73)이다.
 
