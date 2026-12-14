@@ -2,9 +2,9 @@
 
 확인일: 2026-10-30 (Asia/Seoul)
 
-조사 티켓: [모듈형 API·분석 워커의 저장·전달·결과 적용 기술을 비교한다](https://github.com/Nebulaesthetic/repick/issues/20)
+조사 티켓: [모듈형 API·분석 워커의 저장·전달·결과 적용 기술을 비교한다](https://github.com/repick-app/repick/issues/20)
 
-후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
 상태: 공식 문서 조사다. 제품 코드·설치·서비스 계정·유료 API 호출·성능 측정·장애 실험을 수행하지 않았다. 문서가 설명하는 기능, repick에 대한 설계 해석, 추천과 미확인을 구분한다. 링크의 `current`·`stable`·버전 없는 문서는 이후 바뀔 수 있으므로 실제 도입 전에 호환 버전을 고정해야 한다. 이번 조회에서 PostgreSQL 문서는 18, RabbitMQ 가이드는 4.4, Celery stable은 5.6.3으로 표시되었으나 이 버전들을 채택한 것은 아니다.
 
@@ -98,7 +98,7 @@ PostgreSQL 문서는 `FOR UPDATE SKIP LOCKED`를 여러 소비자가 접근하�
 
 ## 늦은 결과와 사용자 결정 보호: 적용 전에 확인할 계약
 
-다음은 기존 [연결 판단 정책](https://github.com/Nebulaesthetic/repick/issues/7#issuecomment-6462601412), [논리 데이터 구조](https://github.com/Nebulaesthetic/repick/issues/10#issuecomment-6484650962), [사진 위치 활용 해제 정책](https://github.com/Nebulaesthetic/repick/issues/9#issuecomment-6490947115)을 기술 경계로 옮기는 **설계 제안**이다. 알고리즘·전체 schema의 채택이 아니다.
+다음은 기존 [연결 판단 정책](https://github.com/repick-app/repick/issues/7#issuecomment-6462601412), [논리 데이터 구조](https://github.com/repick-app/repick/issues/10#issuecomment-6484650962), [사진 위치 활용 해제 정책](https://github.com/repick-app/repick/issues/9#issuecomment-6490947115)을 기술 경계로 옮기는 **설계 제안**이다. 알고리즘·전체 schema의 채택이 아니다.
 
 - 작업 계약에 보관함·자료·항목·처리 회차, 분석 입력/근거 버전, 사용자 결정·위치 활용 선택의 기준 버전, schema 버전을 식별할 정보를 둔다. 이름·배열 순서만으로 재분석 항목을 대응시키지 않는다.
 - worker는 생성한 결과와 근거를 반환하며 현재 사용자 결정을 임의로 덮어쓰지 않는다. 도메인 변경의 소유자는 한 적용 경계로 모으는 안을 추천한다. worker의 직접 DB 접근 여부는 결과/작업 영역으로 제한할지 별도로 결정한다.
@@ -123,4 +123,4 @@ PostgreSQL 문서는 `FOR UPDATE SKIP LOCKED`를 여러 소비자가 접근하�
 4. **후보 전달 방식 비교:** 같은 작업 schema와 준비된 AI 응답을 사용해 RabbitMQ+outbox와 DB queue의 접수·대기·최종 완료·재시도·오류·DB/broker 자원을 비교할 수 있다. 소규모 확인에서의 결과를 대규모 처리 보장으로 일반화하지 않는다.
 5. **버전·운영 환경:** JDK·Spring 계열·Python·client·RabbitMQ queue type·PostgreSQL/드라이버의 호환 조합, 종료 유예·동시성·timeout·lease·최대 재시도·보존 기간·관측 항목을 구체화한다. Spring/NestJS transporter의 기본 직렬화가 Python 계약과 맞는지도 확인한다. Nest의 RabbitMQ transporter는 기본 `noAck: true`이며 수동 ack는 명시적으로 설정해야 한다. [NestJS RabbitMQ](https://docs.nestjs.com/microservices/rabbitmq)
 
-현재 미확인은 실측 성능·실제 운영비·무료 서버 조건·외부 API의 멱등 기능·기기에서 서버로 전달되는 실제 입력·첨부 저장 경로와 cache·공개 철회 반영 시간이다. 선택한 구조만으로 식별 정확성이나 장애 복구 성공률을 주장하지 않는다. 기존 [공통 평가 계획](https://github.com/Nebulaesthetic/repick/issues/8#issuecomment-6463395778)과 [기능별 통합 결정](https://github.com/Nebulaesthetic/repick/issues/8#issuecomment-6484485601)의 표본·분할·비교·추가 비용 상한을 변경하지 않는다.
+현재 미확인은 실측 성능·실제 운영비·무료 서버 조건·외부 API의 멱등 기능·기기에서 서버로 전달되는 실제 입력·첨부 저장 경로와 cache·공개 철회 반영 시간이다. 선택한 구조만으로 식별 정확성이나 장애 복구 성공률을 주장하지 않는다. 기존 [공통 평가 계획](https://github.com/repick-app/repick/issues/8#issuecomment-6463395778)과 [기능별 통합 결정](https://github.com/repick-app/repick/issues/8#issuecomment-6484485601)의 표본·분할·비교·추가 비용 상한을 변경하지 않는다.

@@ -2,11 +2,11 @@
 
 확인일: 2026-10-30 (Asia/Seoul)
 
-조사 티켓: [React Native 오프라인 원본 보관과 재전송의 구현 경계를 조사한다](https://github.com/Nebulaesthetic/repick/issues/21)
+조사 티켓: [React Native 오프라인 원본 보관과 재전송의 구현 경계를 조사한다](https://github.com/repick-app/repick/issues/21)
 
-후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
-선행 조사: [React Native 공통 개발과 공유 입력의 구현 경계를 확인한다](https://github.com/Nebulaesthetic/repick/issues/19)
+선행 조사: [React Native 공통 개발과 공유 입력의 구현 경계를 확인한다](https://github.com/repick-app/repick/issues/19)
 
 상태: 공식 문서 조사다. 제품 코드·공유 확장·큐·전송 처리를 구현하거나 패키지 설치, 실제 빌드·실기기 시험·가입·결제·API 호출을 수행하지 않았다. 아래 후보는 특정 패키지·최소 OS·보존 기간·파일 제한·암호화·로그아웃 삭제 정책을 채택한 결정이 아니다.
 

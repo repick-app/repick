@@ -1,144 +1,177 @@
+<div align="center">
+
+<img src="docs/assets/logo.png" width="140" alt="repick 로고">
+
 # repick
 
-repick 프로젝트 저장소입니다.
+**흩어져 저장한 취향과 관심사를 AI가 정리하고, 같은 대상끼리 이어 다시 꺼내 쓰게 돕는 앱**
 
-repick은 분야와 관계없이 여러 곳에서 발견한 취향과 관심 정보를 한곳에 저장하고 정리해, 필요한 순간 다시 활용할 수 있도록 돕는 앱입니다.
+![Expo SDK 58](https://img.shields.io/badge/Expo_SDK-58-000020?logo=expo&logoColor=white)
+![React Native 0.88](https://img.shields.io/badge/React_Native-0.88-20232A?logo=react&logoColor=61DAFB)
+![Java 21](https://img.shields.io/badge/Java-21-437291?logo=openjdk&logoColor=white)
+![Spring Boot 4.1](https://img.shields.io/badge/Spring_Boot-4.1-6DB33F?logo=springboot&logoColor=white)
+![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
+![Claude API](https://img.shields.io/badge/Claude-API-D97757?logo=claude&logoColor=white)
 
-기획은 [기획 브리프 v0.1](docs/planning/brief-v0.1.md)과 [기획·설계 Map](https://github.com/Nebulaesthetic/repick/issues/1)에서 이어갑니다. 문서와 결정 기록의 위치는 [기획 안내](docs/planning/README.md)를 참고합니다.
+</div>
 
-| 폴더 | 내용 |
+## 소개
+
+마음에 드는 장소나 물건을 발견하면 캡처하고, 링크를 복사하고, 메모를 남깁니다. 하지만 저장한 곳이 제각각이라 정작 필요할 때는 잊어버리거나 다시 찾기 어렵습니다.
+repick은 글·링크·사진을 한곳에 저장하면 AI가 제목·요약·분류를 정리합니다. 서로 다른 자료가 같은 가게나 같은 상품을 가리키면 하나의 **대상**으로 이어 주고, 확실하지 않으면 사용자에게 묻습니다.
+이렇게 모은 대상은 앱이 없는 사람에게도 웹 링크로 공유할 수 있습니다.
+
+## 화면
+
+<table>
+<tr>
+<td align="center"><b>메모</b></td><td align="center"><b>보관함</b></td><td align="center"><b>자료 상세</b></td><td align="center"><b>대상</b></td><td align="center"><b>공유 웹</b></td>
+</tr>
+<tr>
+<td><img src="docs/assets/screen-memo.png" width="180" alt="저장한 메모를 날짜별 카드로 보여 주는 메모 탭"></td>
+<td><img src="docs/assets/screen-library.png" width="180" alt="종류별로 정리된 보관함 탭"></td>
+<td><img src="docs/assets/screen-material.png" width="180" alt="AI가 찾은 대상과 요약, 원본 글을 보여 주는 자료 상세"></td>
+<td><img src="docs/assets/screen-target.png" width="180" alt="자료 2개의 정보를 모아 보여 주는 대상 화면"></td>
+<td><img src="docs/assets/screen-share-web.png" width="180" alt="받는 사람이 웹 브라우저에서 보는 공유 페이지"></td>
+</tr>
+</table>
+
+실제 앱을 iOS 시뮬레이터에서 찍은 화면입니다. 저장한 글과 정리 결과는 예시이며, 가게·상품·전시 이름은 지어낸 것입니다.
+
+## 주요 기능
+
+- **저장**: 다른 앱의 공유, 사진첩, 카메라, 링크, 글로 저장합니다. 원본을 기기에 먼저 보관하므로 오프라인에서도 저장되고, 연결되면 서버로 보냅니다.
+- **AI 정리**: 제목·요약·키워드를 만들고 종류·주제·지역으로 분류합니다. 단서가 부족하면 웹 검색으로 보완하고, 원본에서 읽은 값과 추정한 값을 구분합니다.
+- **같은 대상 연결**: 이름과 지점·모델 같은 구분 단서가 모두 맞을 때만 자동으로 잇습니다. 모호하면 보류하고 사용자가 확인합니다.
+- **다시 찾기**: 메모와 보관함에서 종류·지역·묶음별로 보고 검색합니다. 날짜가 다가온 메모와 근처에 저장해 둔 곳을 먼저 꺼내 보여 줍니다.
+- **위치와 지도**: 장소 대상의 위치를 확인하고 네이버 지도로 엽니다.
+- **웹 공유**: 고른 자료만 담은 공유 페이지를 만듭니다. 받는 사람은 로그인 없이 보고, 공유를 끝내면 더는 볼 수 없습니다.
+- **로그인**: Google과 카카오를 지원합니다.
+
+## 구조
+
+### 시스템 구성
+
+```mermaid
+flowchart LR
+    subgraph Phone["사용자 기기"]
+        App["repick 앱<br/>Expo · React Native"]
+        Local[("기기 보관<br/>SQLite · 파일")]
+        App <--> Local
+    end
+    Visitor["공유받은 사람<br/>웹 브라우저"]
+
+    subgraph Server["서버 · Spring Boot"]
+        Api["REST API"]
+        Worker["분석 작업"]
+        Share["공유 웹<br/>Thymeleaf"]
+    end
+
+    DB[("PostgreSQL<br/>자료 · 대상 · 작업 대기열")]
+    Files[("원본 파일")]
+    Claude["Claude API"]
+    Map["네이버 지도"]
+
+    App <-->|"OpenAPI 계약"| Api
+    App -->|"외부 열기"| Map
+    Visitor --> Share
+    Api <--> DB
+    Api <--> Files
+    Share --> DB
+    Share --> Files
+    Worker <--> DB
+    Worker --> Files
+    Worker <-->|"정리 · 웹 검색 · 연결 판단"| Claude
+```
+
+서버는 기능별 모듈로 나눈 하나의 애플리케이션입니다. 별도 메시지 큐 없이 PostgreSQL의 작업 표를 대기열로 씁니다.
+
+### 자료가 정리되는 흐름
+
+```mermaid
+flowchart TD
+    Save["저장<br/>기기에 원본 보관 후 서버로 전송"] --> Identify["식별<br/>Claude가 내용 · 대상 · 단서 추출"]
+    Identify --> Enough{"단서가<br/>충분한가?"}
+    Enough -->|"부족"| Search["웹 검색으로 보완"] --> Candidate
+    Enough -->|"충분"| Candidate["후보<br/>이름이 비슷한 기존 대상 찾기"]
+    Candidate -->|"후보 있음"| Judge{"판단<br/>Claude 판단과<br/>구분 단서 확인"}
+    Candidate -->|"후보 없음"| Known{"식별된<br/>대상인가?"}
+    Judge -->|"하나만 같음"| Link["기존 대상에 자동 연결"]
+    Judge -->|"모호함"| Hold["보류<br/>사용자가 확인"]
+    Judge -->|"모두 다름"| Known
+    Known -->|"예"| New["새 대상 만들기"]
+    Known -->|"아니요"| Unknown["미확인으로 남김"]
+```
+
+## 기술 스택
+
+| 영역 | 기술 |
 | --- | --- |
-| `api/openapi.yaml` | 앱↔서버 계약(OpenAPI). 앱의 TS 클라이언트를 여기서 생성한다. |
-| `server/` | Spring Boot 모듈러 모놀리스(Java 21, PostgreSQL) |
-| `app/` | Expo SDK 58(RN 0.88) 개발 빌드 앱 |
-| `compose.yaml` | 로컬 PostgreSQL |
+| 앱 | Expo SDK 58, React Native 0.88, TypeScript, Expo Router, SQLite |
+| 서버 | Java 21, Spring Boot 4.1, Flyway, Thymeleaf |
+| DB | PostgreSQL 18 (`pg_trgm` 유사도로 연결 후보 검색) |
+| AI | Claude API (`claude-sonnet-5-5`, 구조화 출력, 웹 검색) |
 
-## 준비물
+## 시작하기
 
-- Docker
-- JDK 21
-- Node.js 22.13 이상(Expo 58 요구)
-- Android: Android Studio와 에뮬레이터 / iOS: Xcode 최신 버전과 시뮬레이터
+Docker, JDK 21, Node.js 22.13 이상이 필요합니다. Android는 Android Studio, iOS는 Xcode도 설치합니다.
 
-## 로컬 실행
-
-1. DB를 띄운다.
-
-   ```sh
-   docker compose up -d
-   ```
-
-   - PostgreSQL: `localhost:5432` (DB·사용자·비밀번호 모두 `repick`)
-
-2. 서버를 실행한다. 시작할 때 Flyway가 스키마를 만든다.
-
-   ```sh
-   cd server
-   ./gradlew bootRun
-   ```
-
-   서버는 `http://localhost:8080`에서 뜬다. 저장한 자료를 Claude로 정리하려면 `ANTHROPIC_API_KEY`(또는 `ant auth login` 프로필)가 있어야 한다. 키가 없어도 서버는 뜨고, 정리 작업은 ‘정리 문제’로 남는다. HEIC 사진을 정리하려면 `heif-convert`(libheif)나 ImageMagick이 설치돼 있어야 한다(macOS는 기본 `sips`로도 된다). 작업 스레드 수·재시도·모델 ID는 `repick.analysis`에서 바꾼다. 세션 수명·로그인 nonce 유효 시간은 `server/src/main/resources/application.yml`의 `repick.auth`에서 바꾼다. 업로드한 원본은 `server/data/originals`에 쌓인다(`REPICK_ORIGINALS_DIR`로 바꾼다).
-
-3. 앱을 개발 빌드로 실행한다.
-
-   ```sh
-   cd app
-   npm install
-   npm run android   # 또는 npm run ios
-   ```
-
-   앱은 Android 에뮬레이터에서 `http://10.0.2.2:8080`, iOS 시뮬레이터에서 `http://localhost:8080`으로 서버를 부른다. 다른 주소는 `EXPO_PUBLIC_API_URL`로 지정한다.
-
-4. 첫 화면에서 ‘Google로 계속하기’ 또는 ‘카카오로 계속하기’로 로그인하면 홈이 열린다.
-   두 버튼은 아래 [Google 로그인 설정](#google-로그인-설정)·[카카오 로그인 설정](#카카오-로그인-설정)을 마친 개발 빌드와 서버에서만 된다. 설정 전에는 눌러도 로그인 화면에 남아 이유를 보인다.
-
-## Google 로그인 설정
-
-앱은 [react-native-nitro-google-signin](https://github.com/react-native-nitro-google-sign-in/google-signin) 2.3.1
-(Android Credential Manager, iOS Google Sign-In SDK, `react-native-nitro-modules` 0.37.2)로 Google ID 토큰을 받고,
-서버가 Google 공개 키로 서명·발급자·대상(aud)·만료와 서버가 이 로그인에 준 일회용 nonce를 확인해
-(공급자, Google `sub`)의 계정을 찾거나 만든다.
-이메일이 같아도 다른 로그인 수단의 계정과 합치지 않는다. 클라이언트 ID는 저장소에 넣지 않는다.
-
-- [ ] [Google Cloud 콘솔](https://console.cloud.google.com/)에서 프로젝트를 만들고 OAuth 동의 화면(Google 인증 플랫폼)을 설정한다.
-      사용자 유형은 외부, 게시 상태는 테스트, 범위는 `openid`·`email`·`profile`. 시험할 Google 계정을 테스트 사용자로 더한다.
-- [ ] OAuth 클라이언트 **웹 애플리케이션**을 만든다. 이 ID가 `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`이고, Android에서 받은 ID 토큰의 aud다.
-- [ ] OAuth 클라이언트 **Android**를 만든다. 패키지 이름 `com.nebulaesthetic.repick`, SHA-1은 개발 빌드의 서명 인증서다.
-      `cd app && npx expo prebuild --platform android` 뒤
-      `keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android -keypass android`로 본다.
-      배포(release·Play 앱 서명) 인증서는 SHA-1이 달라 따로 더한다.
-- [ ] OAuth 클라이언트 **iOS**를 만든다. 번들 ID `com.nebulaesthetic.repick`. 이 ID가 `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`다.
-- [ ] 앱 환경 변수를 `app/.env.local`(커밋하지 않는다)에 둔다.
-
-      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=<웹 클라이언트 ID>.apps.googleusercontent.com
-      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=<iOS 클라이언트 ID>.apps.googleusercontent.com
-
-- [ ] 서버에 받아들일 클라이언트 ID(웹·iOS, 쉼표로 구분)를 준다. 비어 있으면 Google 로그인은 모두 `identity_invalid`로 거절된다.
-
-      REPICK_AUTH_GOOGLE_CLIENT_IDS=<웹 클라이언트 ID>,<iOS 클라이언트 ID> ./gradlew bootRun
-
-- [ ] 개발 빌드를 다시 만든다(네이티브 모듈과 iOS URL scheme이 바뀐다. Metro만 다시 띄워서는 안 된다).
-      `cd app && npx expo prebuild --clean && npm run android` / `npm run ios`.
-      iOS URL scheme(역순 클라이언트 ID)은 `app.config.ts`가 `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`에서 만든다.
-- [ ] Android 에뮬레이터(Google Play 이미지, Google 계정 로그인)와 iOS 시뮬레이터에서 확인한다.
-      로그인 → 홈, 같은 Google 계정으로 다른 기기에서 로그인 → 같은 보관함(`/api/me`의 `accountId`가 같음),
-      계정 선택 취소 → 로그인 화면에 ‘Google 로그인을 취소했어요.’
-
-## 카카오 로그인 설정
-
-앱은 [@react-native-kakao/core·user](https://github.com/mym0404/react-native-kakao) 3.2.0
-(카카오 공식 SDK의 커뮤니티 RN 브리지. 카카오 Android SDK 2.25.1, iOS SDK 2.29.0을 Swift Package Manager로 받는다)으로
-카카오 OIDC ID 토큰을 받는다. 카카오톡이 있으면 카카오톡으로, 없으면 카카오계정(브라우저)으로 로그인한다.
-서버는 [카카오 OIDC 검증 절차](https://developers.kakao.com/docs/ko/kakaologin/utilize#oidc)대로
-카카오 공개 키(`https://kauth.kakao.com/.well-known/jwks.json`)로 RS256 서명, 발급자 `https://kauth.kakao.com`,
-대상(aud = SDK를 초기화한 네이티브 앱 키), 만료와 서버가 이 로그인에 준 일회용 nonce를 확인해
-(공급자, 카카오 회원번호 `sub`)의 계정을 찾거나 만든다. 이메일이 같아도 Google 계정과 합치지 않는다.
-네이티브 앱 키는 저장소에 넣지 않는다. REST API 키·Client Secret은 쓰지 않는다.
-카카오 Android SDK는 Maven Central이 아니라 카카오 저장소에 있어 `app.json`의 `expo-build-properties`가
-`https://devrepo.kakao.com/nexus/content/groups/public/`을 더한다(키가 없어도 모듈이 링크되므로 늘 둔다).
-iOS에서는 같은 플러그인이 개발 클라이언트의 네트워크 검사기를 끈다(`"ios": { "networkInspector": false }`).
-검사기(`ExpoRequestInterceptorProtocol`)가 카카오 iOS SDK가 쓰는 Alamofire의 URLSession 델리게이트를 다른 큐에서 불러,
-로그인 뒤 토큰 요청에서 `Session.request(for:)`의 `dispatchPrecondition`에 걸려 앱이 죽기 때문이다
-(Podfile.properties.json의 `EX_DEV_CLIENT_NETWORK_INSPECTOR`가 `false`가 된다. 개발 빌드를 다시 만들어야 적용된다).
-
-- [ ] [카카오 Developers](https://developers.kakao.com/)에서 앱을 만든다. 앱 키 중 **네이티브 앱 키**를 쓴다.
-- [ ] 카카오 로그인을 사용 설정(ON)하고, **OpenID Connect**도 활성화한다. 꺼져 있으면 ID 토큰이 오지 않아
-      로그인 화면에 ‘카카오 로그인을 마치지 못했어요. … (no_id_token)’이 보인다.
-- [ ] 동의항목은 필수로 받을 것이 없다(계정은 회원번호로만 찾는다). 이메일(`account_email`)은 비즈 앱·테스트 앱 권한이 필요해 받지 않아도 된다.
-- [ ] 플랫폼 **Android**를 등록한다. 패키지명 `com.nebulaesthetic.repick`, 키 해시는 개발 빌드 서명 인증서의 SHA-1을 Base64로 바꾼 값이다.
-      `cd app && npx expo prebuild --platform android` 뒤
-      `keytool -exportcert -alias androiddebugkey -keystore android/app/debug.keystore -storepass android | openssl sha1 -binary | openssl base64`로 본다.
-      배포(release·Play 앱 서명) 인증서의 키 해시는 따로 더한다.
-- [ ] 플랫폼 **iOS**를 등록한다. 번들 ID `com.nebulaesthetic.repick`.
-- [ ] 앱 환경 변수를 `app/.env.local`(커밋하지 않는다)에 둔다.
-
-      EXPO_PUBLIC_KAKAO_NATIVE_APP_KEY=<네이티브 앱 키>
-
-- [ ] 서버에 받아들일 앱 키(ID 토큰의 aud, 쉼표로 여러 개)를 준다. 비어 있으면 카카오 로그인은 모두 `identity_invalid`로 거절된다.
-      카카오 회원번호는 앱마다 달라, 다른 카카오 앱의 키를 섞으면 같은 사람이 다른 계정이 된다. 한 앱의 키만 넣는다.
-
-      REPICK_AUTH_KAKAO_APP_KEYS=<네이티브 앱 키> ./gradlew bootRun
-
-- [ ] 개발 빌드를 다시 만든다(네이티브 모듈과 `kakao{네이티브 앱 키}` scheme이 바뀐다. Metro만 다시 띄워서는 안 된다).
-      `cd app && npx expo prebuild --clean && npm run android` / `npm run ios`.
-      `app.config.ts`가 키가 있을 때만 SDK 플러그인을 넣어 Android `AuthCodeHandlerActivity`(`kakao{키}://oauth`),
-      iOS URL scheme·`LSApplicationQueriesSchemes`(`kakaokompassauth`·`kakaolink`·`kakaoplus`)·카카오톡 복귀 URL 처리를 만든다.
-- [ ] Android 에뮬레이터와 iOS 시뮬레이터에서 확인한다(카카오톡이 없으니 카카오계정 브라우저 로그인).
-      로그인 → 홈, 같은 카카오 계정으로 다른 기기에서 로그인 → 같은 보관함(`/api/me`의 `accountId`가 같고 `provider`가 `kakao`),
-      Google 계정과 이메일이 같아도 다른 `accountId`, 로그인 창을 닫으면 → 로그인 화면에 ‘카카오 로그인을 취소했어요.’
-
-## 테스트
+**1. DB**
 
 ```sh
-cd server && ./gradlew test   # S1: 실제 PostgreSQL(Testcontainers, Docker 필요) + HTTP 호출
-cd app && npm test            # S2: 앱 기기 보관 코어(메모리 구현 주입)
-cd app && npm run typecheck
+docker compose up -d
 ```
 
-## API 계약 바꾸기
-
-`api/openapi.yaml`을 고친 뒤 앱 클라이언트 타입을 다시 생성한다.
+**2. 서버** (`http://localhost:8080`)
 
 ```sh
-cd app && npm run api:generate
+cd server
+REPICK_DEV_LOGIN=1 ANTHROPIC_API_KEY=<API 키> ./gradlew bootRun
 ```
+
+- API 키가 없어도 서버는 뜨지만 AI 정리는 되지 않습니다.
+- `REPICK_DEV_LOGIN=1`은 로컬 시연 로그인용입니다. 누구나 시연 계정으로 들어올 수 있으므로 **운영 서버에서는 절대 켜지 마세요.**
+
+**3. 앱**
+
+```sh
+cd app
+npm install
+npm run android   # 또는 npm run ios
+```
+
+- 개발 빌드에서 ‘Google로 계속하기’를 누르면 실제 Google 계정 대신 시연 계정으로 들어갑니다.
+- iOS는 Google iOS 클라이언트 ID가 있어야 빌드됩니다. 실제 로그인 설정과 함께 [Google 로그인 설정](docs/setup/social-login.md#google-로그인-설정), [카카오 로그인 설정](docs/setup/social-login.md#카카오-로그인-설정)을 참고하세요.
+- 다른 서버 주소를 쓰려면 `EXPO_PUBLIC_API_URL`로 지정합니다.
+
+**테스트**
+
+```sh
+cd server && ./gradlew test                  # Docker 필요
+cd app && npm test && npm run typecheck
+```
+
+`api/openapi.yaml`을 고치면 `cd app && npm run api:generate`로 앱의 API 타입을 다시 만듭니다.
+
+## 개발 방식
+
+- Spec 이슈를 구현 티켓으로 나누고, 티켓마다 PR을 올려 Squash and merge로 병합했습니다.
+- 화면은 Figma 시안과 실제 앱을 나란히 비교하며 맞췄습니다([#112](https://github.com/repick-app/repick/issues/112)). 이후 메모·보관함 구조로 바꾸면서 시안에 없는 화면이 더해졌습니다([#139](https://github.com/repick-app/repick/pull/139)).
+- Claude Code와 Codex 에이전트를 함께 썼고, 에이전트가 지킬 Git·PR·디자인 규칙은 [`CLAUDE.md`](CLAUDE.md)에 정했습니다.
+
+## 문서
+
+| 위치 | 내용 |
+| --- | --- |
+| [`docs/planning/`](docs/planning/README.md) | 기획 브리프와 결정 기록 |
+| [`docs/research/`](docs/research) | 플랫폼·기술 선택을 위한 조사 |
+| [`docs/design/`](docs/design/data-model-draft.md) | 데이터 모델 설계 |
+| [`docs/features.md`](docs/features.md) | 기능 목록과 켜고 끄는 방법 |
+| [`GLOSSARY.md`](GLOSSARY.md) | 자료·대상·연결 같은 용어 정의 |
+
+## 팀
+
+| 이름 | 역할 |
+| --- | --- |
+| 임성운 ([@Nebulaesthetic](https://github.com/Nebulaesthetic)) | 기획, 데이터 모델·아키텍처 설계, 서버·앱 구현 |
+| 이동윤 ([@dongyunoss](https://github.com/dongyunoss)) | 기획, 캡처 즉시 저장 구현 계획, 메모·보관함 두 탭 구조와 에이전트 추천 구현 |

@@ -2,9 +2,9 @@
 
 확인일: 2026-10-29 (Asia/Seoul)
 
-조사 티켓: [iPhone·Android 캡처 공유 입력의 공식 지원 경로와 제약을 조사한다](https://github.com/Nebulaesthetic/repick/issues/18)
+조사 티켓: [iPhone·Android 캡처 공유 입력의 공식 지원 경로와 제약을 조사한다](https://github.com/repick-app/repick/issues/18)
 
-후속 결정: [화면 설계로 핵심 흐름과 상태를 검토한다](https://github.com/Nebulaesthetic/repick/issues/9), [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [화면 설계로 핵심 흐름과 상태를 검토한다](https://github.com/repick-app/repick/issues/9), [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
 상태: 공식 사용자·개발자 문서와 구현 상태의 원본 자료를 조사했다. repick 앱·공유 확장을 구현하거나 실제 iPhone·Android에서 동작을 시험하지 않았다. 아래 구현 후보·설계 제안은 플랫폼·기술스택의 채택이나 사용자 화면 검토의 완료를 뜻하지 않는다. 자료 보존 브랜치·커밋은 조사 해결 댓글에서 연결한다.
 

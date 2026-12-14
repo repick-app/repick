@@ -2,9 +2,9 @@
 
 확인일: 2026-10-30 (Asia/Seoul)
 
-조사 티켓: [Sonnet 5.5의 자료별 비용과 포함 크레딧 처리량을 검증한다](https://github.com/Nebulaesthetic/repick/issues/26)
+조사 티켓: [Sonnet 5.5의 자료별 비용과 포함 크레딧 처리량을 검증한다](https://github.com/repick-app/repick/issues/26)
 
-후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
 상태: 공개 공식 문서와 산술 계산으로 확인했다. 개인 계정·잔액·활성화·키를 조회하거나 API 호출·결제·제품 구현·실제 표본 측정을 수행하지 않았다. 아래 처리량은 명시한 가정을 넣은 계산값이며 실제 품질·처리량 보장이 아니다.
 

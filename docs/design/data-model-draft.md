@@ -1,6 +1,6 @@
 # 데이터 모델 v1 — 최소 설계 (2026-11-03)
 
-[#43 repick 첫 MVP 명세](https://github.com/Nebulaesthetic/repick/issues/43)가 요구하는 동작을 가장 적은 테이블로 지키는 데이터 모델이다. 결정 티켓은 [#73](https://github.com/Nebulaesthetic/repick/issues/73)이다.
+[#43 repick 첫 MVP 명세](https://github.com/repick-app/repick/issues/43)가 요구하는 동작을 가장 적은 테이블로 지키는 데이터 모델이다. 결정 티켓은 [#73](https://github.com/repick-app/repick/issues/73)이다.
 
 - 서버 PostgreSQL: 테이블 17개 + 뷰 3개 → [`schema-draft.sql`](schema-draft.sql)
 - 앱 SQLite(기기 보관 코어 S2): 테이블 3개 → [`device-schema-draft.sql`](device-schema-draft.sql)

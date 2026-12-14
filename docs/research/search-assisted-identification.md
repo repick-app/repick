@@ -1,9 +1,9 @@
 # 검색 보완을 통한 술·장소 식별: 가능성과 검증 경계
 
 확인일: 2026-10-28 (Asia/Seoul)
-범위 참고: [분야 제한 없는 지원 원칙과 동일 대상의 식별 예시를 정한다](https://github.com/Nebulaesthetic/repick/issues/4#issuecomment-6461574578)의 정정에 따라 술·장소는 설명용 예시다. 아래 조사·실험 제안을 지원 분야나 고정 평가 범위로 읽지 않는다. 다른 분야의 성능을 새로 검증한 기록도 아니다. 검색 실행·모호한 결과의 최신 선택은 [지원 입력과 식별 단서 부족·실패 처리를 정한다](https://github.com/Nebulaesthetic/repick/issues/6#issuecomment-6461759735)의 최종 결정 댓글을 따른다.
+범위 참고: [분야 제한 없는 지원 원칙과 동일 대상의 식별 예시를 정한다](https://github.com/repick-app/repick/issues/4#issuecomment-6461574578)의 정정에 따라 술·장소는 설명용 예시다. 아래 조사·실험 제안을 지원 분야나 고정 평가 범위로 읽지 않는다. 다른 분야의 성능을 새로 검증한 기록도 아니다. 검색 실행·모호한 결과의 최신 선택은 [지원 입력과 식별 단서 부족·실패 처리를 정한다](https://github.com/repick-app/repick/issues/6#issuecomment-6461759735)의 최종 결정 댓글을 따른다.
 
-조사 티켓: [검색 보완으로 술·장소 식별을 개선할 방법과 검증 경계를 조사한다](https://github.com/Nebulaesthetic/repick/issues/15)
+조사 티켓: [검색 보완으로 술·장소 식별을 개선할 방법과 검증 경계를 조사한다](https://github.com/repick-app/repick/issues/15)
 상태: 공식 문서 조사. 공급자·검색 발동·확정/보류 정책을 채택한 결정이나 성능 실측 결과가 아니다. 계정 가입·구매·키 발급·실제 API 호출·정확도 실험은 수행하지 않았다.
 
 ## 결론

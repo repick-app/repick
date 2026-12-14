@@ -2,11 +2,11 @@
 
 확인일: 2026-10-30 (Asia/Seoul)
 
-조사 티켓: [React Native 공통 개발과 공유 입력의 구현 경계를 확인한다](https://github.com/Nebulaesthetic/repick/issues/19)
+조사 티켓: [React Native 공통 개발과 공유 입력의 구현 경계를 확인한다](https://github.com/repick-app/repick/issues/19)
 
-후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
-관련 결정: [화면 설계로 핵심 흐름과 상태를 검토한다](https://github.com/Nebulaesthetic/repick/issues/9), [iPhone·Android 캡처 공유 입력의 공식 지원 경로와 제약을 조사한다](https://github.com/Nebulaesthetic/repick/issues/18)
+관련 결정: [화면 설계로 핵심 흐름과 상태를 검토한다](https://github.com/repick-app/repick/issues/9), [iPhone·Android 캡처 공유 입력의 공식 지원 경로와 제약을 조사한다](https://github.com/repick-app/repick/issues/18)
 
 상태: React Native·Expo 공식 문서를 조사했다. 앱·공유 확장·수신 화면을 구현하거나 패키지 설치, 실제 빌드·배포·결제·API 호출·실기기 시험을 수행하지 않았다. 아래 구현 후보와 설계상 판단은 Expo, 특정 수신 라이브러리, SDK 버전, 최소 지원 OS, 양쪽 OS 동시 출시를 채택한 결정이 아니다.
 
