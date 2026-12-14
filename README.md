@@ -52,31 +52,9 @@ repick은 글·링크·사진을 한곳에 저장하면 AI가 제목·요약·�
 
 ### 시스템 구성
 
-```mermaid
-flowchart TB
-    App["repick 앱<br/>Expo · React Native"]
-    Local[("기기 보관<br/>SQLite · 파일")]
-    Map["네이버 지도"]
-    Visitor["공유받은 사람<br/>웹 브라우저"]
+<a href="docs/assets/architecture.png"><img src="docs/assets/architecture.png" alt="repick 시스템 구성도. 앱과 공유 링크 수신자가 Spring Boot 단일 서버에 접속하고, 서버의 Core API와 Analysis Module이 PostgreSQL, 로컬 디스크, Claude API, 소셜 로그인을 사용한다"></a>
 
-    subgraph Server["서버 · Spring Boot"]
-        Worker["분석 작업"]
-        Api["REST API"]
-        Share["공유 웹<br/>Thymeleaf"]
-    end
-
-    Claude["Claude API"]
-    Store[("저장소<br/>PostgreSQL · 원본 파일")]
-
-    App <--> Local
-    App -->|"외부 열기"| Map
-    App <-->|"OpenAPI 계약"| Api
-    Visitor --> Share
-    Worker <-->|"정리 · 웹 검색<br/>연결 판단"| Claude
-    Worker <--> Store
-    Api <--> Store
-    Share --> Store
-```
+실선은 동기, 파란 점선 화살표는 비동기 흐름이고, 회색 점선 상자는 외부 요소입니다.
 
 서버는 기능별 모듈로 나눈 하나의 애플리케이션입니다. 별도 메시지 큐 없이 PostgreSQL의 작업 표를 대기열로 씁니다.
 
@@ -151,7 +129,6 @@ cd app && npm test && npm run typecheck
 
 - Spec 이슈를 구현 티켓으로 나누고, 티켓마다 PR을 올려 Squash and merge로 병합했습니다.
 - 화면은 Figma 시안과 실제 앱을 나란히 비교하며 맞췄습니다([#112](https://github.com/repick-app/repick/issues/112)). 이후 메모·보관함 구조로 바꾸면서 시안에 없는 화면이 더해졌습니다([#139](https://github.com/repick-app/repick/pull/139)).
-- Claude Code와 Codex 에이전트를 함께 썼고, 에이전트가 지킬 Git·PR·디자인 규칙은 [`CLAUDE.md`](CLAUDE.md)에 정했습니다.
 
 ## 문서
 
