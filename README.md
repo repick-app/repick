@@ -53,35 +53,29 @@ repick은 글·링크·사진을 한곳에 저장하면 AI가 제목·요약·�
 ### 시스템 구성
 
 ```mermaid
-flowchart LR
-    subgraph Phone["사용자 기기"]
-        App["repick 앱<br/>Expo · React Native"]
-        Local[("기기 보관<br/>SQLite · 파일")]
-        App <--> Local
-    end
+flowchart TB
+    App["repick 앱<br/>Expo · React Native"]
+    Local[("기기 보관<br/>SQLite · 파일")]
+    Map["네이버 지도"]
     Visitor["공유받은 사람<br/>웹 브라우저"]
 
     subgraph Server["서버 · Spring Boot"]
-        Api["REST API"]
         Worker["분석 작업"]
+        Api["REST API"]
         Share["공유 웹<br/>Thymeleaf"]
     end
 
-    DB[("PostgreSQL<br/>자료 · 대상 · 작업 대기열")]
-    Files[("원본 파일")]
     Claude["Claude API"]
-    Map["네이버 지도"]
+    Store[("저장소<br/>PostgreSQL · 원본 파일")]
 
-    App <-->|"OpenAPI 계약"| Api
+    App <--> Local
     App -->|"외부 열기"| Map
+    App <-->|"OpenAPI 계약"| Api
     Visitor --> Share
-    Api <--> DB
-    Api <--> Files
-    Share --> DB
-    Share --> Files
-    Worker <--> DB
-    Worker --> Files
-    Worker <-->|"정리 · 웹 검색 · 연결 판단"| Claude
+    Worker <-->|"정리 · 웹 검색<br/>연결 판단"| Claude
+    Worker <--> Store
+    Api <--> Store
+    Share --> Store
 ```
 
 서버는 기능별 모듈로 나눈 하나의 애플리케이션입니다. 별도 메시지 큐 없이 PostgreSQL의 작업 표를 대기열로 씁니다.
@@ -90,7 +84,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    Save["저장<br/>기기에 원본 보관 후 서버로 전송"] --> Identify["식별<br/>Claude가 내용 · 대상 · 단서 추출"]
+    Save["저장<br/>기기에 원본 보관<br/>후 서버로 전송"] --> Identify["식별<br/>Claude가 내용과<br/>대상 · 단서 추출"]
     Identify --> Enough{"단서가<br/>충분한가?"}
     Enough -->|"부족"| Search["웹 검색으로 보완"] --> Candidate
     Enough -->|"충분"| Candidate["후보<br/>이름이 비슷한 기존 대상 찾기"]
