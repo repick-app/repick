@@ -2,9 +2,9 @@
 
 확인일: 2026-10-28 (Asia/Seoul)
 
-조사 티켓: [네이버 지도 외부 열기·검색과 웹 대체 경로의 공식 지원 범위를 조사한다](https://github.com/Nebulaesthetic/repick/issues/17)
+조사 티켓: [네이버 지도 외부 열기·검색과 웹 대체 경로의 공식 지원 범위를 조사한다](https://github.com/repick-app/repick/issues/17)
 
-후속 결정: [장소 재사용에서 지도 확인을 지원할 범위를 정한다](https://github.com/Nebulaesthetic/repick/issues/14), [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [장소 재사용에서 지도 확인을 지원할 범위를 정한다](https://github.com/repick-app/repick/issues/14), [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
 상태: 공식 문서 조사다. 앱·웹 동작 시험, API 호출, 계정 등록, 결제, 제품 구현을 수행하지 않았다. 조사 파일은 로컬 `research/naver-map-handoff` 브랜치에 보관한다. 아래 **설계 제안**과 **미확인**은 검증 결과나 사용자를 대신한 결정이 아니다.
 

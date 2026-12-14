@@ -2,9 +2,9 @@
 
 확인일: 2026-10-30 (Asia/Seoul)
 
-조사 티켓: [카카오 로그인 추가의 공식 경로와 공급자 구성을 조사한다](https://github.com/Nebulaesthetic/repick/issues/25)
+조사 티켓: [카카오 로그인 추가의 공식 경로와 공급자 구성을 조사한다](https://github.com/repick-app/repick/issues/25)
 
-후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
 선행 조사: [소셜 로그인 공식 경로와 계정 경계](social-authentication.md)
 

@@ -2,9 +2,9 @@
 
 확인일: 2026-10-30 (Asia/Seoul)
 
-조사 티켓: [권장 서버 스택의 운영 적합성과 확장 한계를 재검토한다](https://github.com/Nebulaesthetic/repick/issues/22)
+조사 티켓: [권장 서버 스택의 운영 적합성과 확장 한계를 재검토한다](https://github.com/repick-app/repick/issues/22)
 
-후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
 상태: 공식 문서·프로젝트 자료에 대한 조사다. 설치·제품 구현·실제 모델/API 호출·성능/장애 실험·배포·계정 변경을 하지 않았다. 문서화된 기능과 repick에 대한 설계 판단·추천을 구분한다. 이 노트는 기술군의 재검토 근거이며 최종 채택 기록은 후속 결정 티켓에 남긴다. 현행 문서와 지원표는 나중에 바뀔 수 있다.
 
@@ -115,7 +115,7 @@ PostgreSQL도 복제·장애 전환·백업은 별도 운영 주제다. API나 w
 6. **단계별 시험:** 준비된 AI 응답으로 API/DB/queue 병목을 먼저 분리하고 실제 AI/검색의 시간·실패·비용은 별도로 측정한다. broker confirm 전후, DB commit 전후, AI 호출 후 결과 기록 전, 결과 기록 후 ack 전의 종료·중복·재시도를 점검한다. 장기 호출과 ack timeout의 상호작용은 queue 종류/버전에 맞춰 확인한다. [Consumers](https://www.rabbitmq.com/docs/consumers#acknowledgement-timeout)
 7. **측정 뒤 확장 결정:** 첫 개선용 측정에서 병목과 운영 목표를 정하고 검증 전에 고정한다. API CPU가 원인이면 API/runtime, DB query·잠금이 원인이면 질의/모델, 외부 quota가 원인이면 호출/대기 정책을 먼저 바꾼다. 무조건 worker·queue·서비스를 추가하지 않는다.
 
-기존 [공통 평가 계획](https://github.com/Nebulaesthetic/repick/issues/8#issuecomment-6463395778)과 [기능별 통합 결정](https://github.com/Nebulaesthetic/repick/issues/8#issuecomment-6484485601)의 120건·개선/검증 분할, 재사용 24회, 준비된 AI 응답 부하 시험과 실제 연동의 구분, 추가 지출 상한을 유지한다. 그 부하 조건의 결과는 해당 workload의 관측이지 실제 동시 사용자 수 보장으로 환산하지 않는다.
+기존 [공통 평가 계획](https://github.com/repick-app/repick/issues/8#issuecomment-6463395778)과 [기능별 통합 결정](https://github.com/repick-app/repick/issues/8#issuecomment-6484485601)의 120건·개선/검증 분할, 재사용 24회, 준비된 AI 응답 부하 시험과 실제 연동의 구분, 추가 지출 상한을 유지한다. 그 부하 조건의 결과는 해당 workload의 관측이지 실제 동시 사용자 수 보장으로 환산하지 않는다.
 
 더 큰 규모의 경계를 찾으려면 기존 120/1,000건 × 동시 작업 1/5/10의 본 평가를 고쳐 쓰는 대신 **별도 capacity 확인 계획**으로 둔다. 데이터량·요청 도착률·작업 크기·AI 실행 지연/할당량을 따로 변화시키며 queue 적체가 안정화되는지, 오류·지연·자원이 어디서 악화되는지 찾는 제안이다. 이번 조사에서는 이 확인을 실행하지 않았고 새 수치 목표·보장 용량을 정하지 않았다.
 

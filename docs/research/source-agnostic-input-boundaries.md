@@ -1,7 +1,7 @@
 # 출처를 미리 제한하지 않는 입력의 기술적 경계
 
 확인일: 2026-10-28 (Asia/Seoul)  
-범위 참고: 현재 제품 방향은 [분야 제한 없는 지원 원칙과 동일 대상의 식별 예시를 정한다](https://github.com/Nebulaesthetic/repick/issues/4#issuecomment-6461574578)의 정정 댓글을 따른다. 이 메모의 술·장소는 예시다. 아래 ‘미정’은 작성 당시의 논의 상태이며 이후 입력 정책의 선택은 [지원 입력과 식별 단서 부족·실패 처리를 정한다](https://github.com/Nebulaesthetic/repick/issues/6#issuecomment-6461759735)의 최종 결정 댓글에서 확인한다.
+범위 참고: 현재 제품 방향은 [분야 제한 없는 지원 원칙과 동일 대상의 식별 예시를 정한다](https://github.com/repick-app/repick/issues/4#issuecomment-6461574578)의 정정 댓글을 따른다. 이 메모의 술·장소는 예시다. 아래 ‘미정’은 작성 당시의 논의 상태이며 이후 입력 정책의 선택은 [지원 입력과 식별 단서 부족·실패 처리를 정한다](https://github.com/repick-app/repick/issues/6#issuecomment-6461759735)의 최종 결정 댓글에서 확인한다.
 
 상태: 대화 중인 기획 결정을 돕는 사실 확인 메모. **지원 출처·추출 방식·실패 처리·AI 공급자는 미정**이다. 실제 사이트 표본을 수집하거나 구현·접근 실험을 수행한 결과가 아니다.
 

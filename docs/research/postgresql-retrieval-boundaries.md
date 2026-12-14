@@ -2,11 +2,11 @@
 
 확인일: 2026-10-30 (Asia/Seoul)
 
-조사 티켓: [PostgreSQL 기반 재검색·동일 대상 후보 생성의 공식 경계를 조사한다](https://github.com/Nebulaesthetic/repick/issues/28)
+조사 티켓: [PostgreSQL 기반 재검색·동일 대상 후보 생성의 공식 경계를 조사한다](https://github.com/repick-app/repick/issues/28)
 
-후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
-선행 구조: [자료·대상·연결·출처를 표현할 데이터 구조를 정한다](https://github.com/Nebulaesthetic/repick/issues/10#issuecomment-6484650962)
+선행 구조: [자료·대상·연결·출처를 표현할 데이터 구조를 정한다](https://github.com/repick-app/repick/issues/10#issuecomment-6484650962)
 
 상태: 공개 공식 문서·공식 소스 조사다. 제품 코드·스키마·인덱스/확장 설치·모델 다운로드·추론/API 호출·품질/부하 실험은 수행하지 않았다. 권고와 사용자 채택, 문서상 지원과 실제 한국어 품질·성능을 구분한다.
 

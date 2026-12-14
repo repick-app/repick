@@ -1,8 +1,8 @@
 # 재사용·동일 대상 연결 평가의 비교 기준과 공식 근거
 
 확인일: 2026-10-28 (Asia/Seoul)  
-조사 티켓: [재사용·동일 대상 연결 평가의 비교 기준과 공식 근거를 조사한다](https://github.com/Nebulaesthetic/repick/issues/16)  
-후속 결정: [연결 정확성과 재사용 효용의 평가 계획을 정한다](https://github.com/Nebulaesthetic/repick/issues/8)
+조사 티켓: [재사용·동일 대상 연결 평가의 비교 기준과 공식 근거를 조사한다](https://github.com/repick-app/repick/issues/16)  
+후속 결정: [연결 정확성과 재사용 효용의 평가 계획을 정한다](https://github.com/repick-app/repick/issues/8)
 
 상태: 공식 문서·연구 원문 조사다. 서비스 실사용 비교, 실제 데이터 수집, API 호출, 부하 시험, 정확도 측정을 하지 않았다. 아래 **설계 제안**은 연구자의 해석이며 사용자 대신 채택한 평가 계획이 아니다. 조사 파일은 로컬 `research/evaluation-evidence` 브랜치에 보관한다.
 

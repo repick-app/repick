@@ -2,11 +2,11 @@
 
 확인일: 2026-10-30 (Asia/Seoul)
 
-조사 티켓: [Expo·Spring Boot 소셜 로그인의 공식 경로와 계정 경계를 조사한다](https://github.com/Nebulaesthetic/repick/issues/23)
+조사 티켓: [Expo·Spring Boot 소셜 로그인의 공식 경로와 계정 경계를 조사한다](https://github.com/repick-app/repick/issues/23)
 
-후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
-관련 합의: [Expo 개발 빌드·소셜 로그인·서버 보관 후 기기 사본 정리](https://github.com/Nebulaesthetic/repick/issues/11#issuecomment-6516330984), [Android·iOS 양쪽 지원과 미전송 자료의 계정 정책](https://github.com/Nebulaesthetic/repick/issues/11#issuecomment-6516077926)
+관련 합의: [Expo 개발 빌드·소셜 로그인·서버 보관 후 기기 사본 정리](https://github.com/repick-app/repick/issues/11#issuecomment-6516330984), [Android·iOS 양쪽 지원과 미전송 자료의 계정 정책](https://github.com/repick-app/repick/issues/11#issuecomment-6516077926)
 
 상태: 공개 공식 문서 조사다. 공급자·인증 중개 서비스·세션 방식의 채택, 계정 등록·설정·키 발급, 앱 빌드·로그인·실기기 시험·결제·제품 구현을 수행하지 않았다. 개인 Developer 계정·공급자 프로젝트의 존재와 자격도 확인하지 않았다.
 

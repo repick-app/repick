@@ -2,11 +2,11 @@
 
 확인일: 2026-10-30 (Asia/Seoul)
 
-조사 티켓: [Claude Max 포함 API 자원과 분석·검색 연동 조건을 조사한다](https://github.com/Nebulaesthetic/repick/issues/24)
+조사 티켓: [Claude Max 포함 API 자원과 분석·검색 연동 조건을 조사한다](https://github.com/repick-app/repick/issues/24)
 
-후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
-관련 결정: [연결 정확성과 재사용 효용의 평가 계획을 정한다 — 최종 통합](https://github.com/Nebulaesthetic/repick/issues/8#issuecomment-6484485601)
+관련 결정: [연결 정확성과 재사용 효용의 평가 계획을 정한다 — 최종 통합](https://github.com/repick-app/repick/issues/8#issuecomment-6484485601)
 
 상태: 공개 공식 문서 조사다. 개인 계정의 자격·연결·잔액·키·한도를 확인하지 않았으며, 로그인·크레딧 활성화·키 발급·유료 호출·가입·결제·제품 구현·실측을 수행하지 않았다. 아래 후보·권고는 모델·검색 공급자·수치 기준의 채택과 구분한다.
 

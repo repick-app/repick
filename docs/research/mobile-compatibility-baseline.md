@@ -2,9 +2,9 @@
 
 확인일: 2026-10-30 (Asia/Seoul)
 
-조사 티켓: [Expo·로그인 SDK의 안정 버전과 최소 지원 OS 후보를 확인한다](https://github.com/Nebulaesthetic/repick/issues/29)
+조사 티켓: [Expo·로그인 SDK의 안정 버전과 최소 지원 OS 후보를 확인한다](https://github.com/repick-app/repick/issues/29)
 
-후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/Nebulaesthetic/repick/issues/11)
+후속 결정: [구현 여건과 확인 실험을 근거로 플랫폼·기술스택을 정한다](https://github.com/repick-app/repick/issues/11)
 
 상태: 공개 공식 문서·릴리스·공식 소스와 선택된 로컬 도구 버전의 읽기 전용 확인이다. 설치·업그레이드·앱 생성·빌드·가상/실기기 시험·공급자 등록·인증/API 호출·결제·배포는 수행하지 않았다. 아래 후보는 사용자 채택·전체 의존성 호환 확인과 구분한다.
 
